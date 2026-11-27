@@ -30,6 +30,7 @@ export const useRegistersStore = defineStore('registers', () => {
   let itemRequestSequence = 0
   let itemRequestRegisterId = null
   let listRequestSequence = 0
+  let pendingListRefreshes = null
   const projectionRevisions = new Map()
   const chargeSnapshots = new Map()
   const readOnlyConflicts = new Map()
@@ -338,6 +339,8 @@ export const useRegistersStore = defineStore('registers', () => {
 
   async function getAll({ mode = OP_MODE_PAPERWORK } = {}) {
     const requestSequence = ++listRequestSequence
+    const refreshedRowIds = new Set()
+    pendingListRefreshes = refreshedRowIds
     const registerWatermark = getRegisterSnapshotWatermark()
     const authStore = useAuthStore()
     const warehouseMode = mode === OP_MODE_WAREHOUSE
@@ -365,14 +368,20 @@ export const useRegistersStore = defineStore('registers', () => {
       })
 
       if (requestSequence !== listRequestSequence) return
-      // API format with pagination metadata
-      items.value = (response.items || []).map(register => mergeRegisterSnapshot(register, registerWatermark))
+      // Keep rows refreshed since this list read began while taking the page and its order from the response.
+      const refreshedRows = new Map(items.value
+        .filter(row => refreshedRowIds.has(Number(row?.id)))
+        .map(row => [Number(row.id), row]))
+      items.value = (response.items || []).map(register =>
+        refreshedRows.get(Number(register?.id)) ?? mergeRegisterSnapshot(register, registerWatermark))
       totalCount.value = response.pagination?.totalCount || 0
       hasNextPage.value = response.pagination?.hasNextPage || false
       hasPreviousPage.value = response.pagination?.hasPreviousPage || false
     } catch (err) {
       error.value = err
       throw err
+    } finally {
+      if (pendingListRefreshes === refreshedRowIds) pendingListRefreshes = null
     }
   }
 
@@ -440,11 +449,11 @@ export const useRegistersStore = defineStore('registers', () => {
       return await fetchWrapper.get(`${baseUrl}/${registerId}/split/${encodeURIComponent(operationId)}`)
     } catch (err) { error.value = err; throw err }
   }
-  async function startReconciliation(registerId, file, operationId) {
+  async function startReconciliation(registerId, files, operationId) {
     error.value = null
     try {
       const formData = new FormData()
-      formData.append('file', file)
+      for (const file of files) formData.append('files', file)
       return await fetchWrapper.postFile(`${baseUrl}/${registerId}/reconciliation?operationId=${encodeURIComponent(operationId)}`, formData)
     } catch (err) {
       error.value = err
@@ -483,9 +492,10 @@ export const useRegistersStore = defineStore('registers', () => {
     useBoxesStore().invalidateDerived(id)
   }
 
-  function refreshDerived(id) {
+  function refreshDerived(id, { afterMutation = false } = {}) {
     const key = Number(id)
     if (!Number.isInteger(key) || key <= 0) return Promise.resolve()
+    if (afterMutation) useParcelsStore().invalidateDerived(key)
     const existing = derivedRefreshes.get(key)
     if (existing) { existing.dirty ||= existing.revision !== (projectionRevisions.get(key) ?? 0); return existing.promise }
     const state = { dirty: false, promise: null, revision: projectionRevisions.get(key) ?? 0 }
@@ -510,12 +520,14 @@ export const useRegistersStore = defineStore('registers', () => {
         setDestinationField(register)
         // A successful terminal snapshot supersedes older reads, including loading/error
         // detail placeholders. A newer list/filter change or detail navigation keeps ownership.
-        if (listSequence === listRequestSequence) ++listRequestSequence
         if (sequence === itemRequestSequence && isCurrent()) {
           ++itemRequestSequence
           item.value = register
         }
-        items.value = items.value.map(r => Number(r.id) === key ? register : r)
+        if (listSequence === listRequestSequence && items.value.some(row => Number(row?.id) === key)) {
+          pendingListRefreshes?.add(key)
+          items.value = items.value.map(row => Number(row?.id) === key ? register : row)
+        }
         await useBoxesStore().refreshDerived(id)
         // The visible parcel page must follow the authoritative register/box refresh.
         await useParcelsStore().refreshVisibleDerived(id)

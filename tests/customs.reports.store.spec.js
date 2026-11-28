@@ -26,16 +26,18 @@ describe('customs.reports.store', () => {
     vi.resetAllMocks()
   })
 
-  it('coalesces and caches decision source metadata for the current account', async () => {
+  it('coalesces and caches decision metadata for the current account', async () => {
     const store = useCustomsReportsStore()
     const decisionSources = [{ value: 0, name: 'Отчёт о выпуске' }]
-    fetchWrapper.get.mockResolvedValue({ decisionSources })
+    const decisionBadges = [{ value: 'decUpdated', name: 'Обновлено' }]
+    fetchWrapper.get.mockResolvedValue({ decisionSources, decisionBadges })
 
     await Promise.all([store.ensureOpsLoaded(), store.ensureOpsLoaded()])
     await store.ensureOpsLoaded()
 
     expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('http://localhost:8080/api/customsreports/ops')
     expect(store.decisionSources).toEqual(decisionSources)
+    expect(store.decisionBadges).toEqual(decisionBadges)
   })
 
   it.each([
@@ -49,6 +51,29 @@ describe('customs.reports.store', () => {
     expect(store.decisionSources).toBeNull()
     await store.ensureOpsLoaded()
     expect(store.decisionSources).toEqual(validSources)
+    expect(store.decisionBadges).toEqual([])
+  })
+
+  it.each([
+    { decisionBadges: null },
+    { decisionBadges: [null] },
+    { decisionBadges: [{ value: 0, name: 'Отметка' }] },
+    { decisionBadges: [{ value: ' ', name: 'Отметка' }] },
+    { decisionBadges: [{ value: 'decUpdated' }] },
+    { decisionBadges: [{ value: 'decUpdated', name: ' ' }] }
+  ])('rejects malformed badge metadata without publishing sources and retries (%j)', async (badOps) => {
+    const store = useCustomsReportsStore()
+    const decisionSources = [{ value: 0, name: 'Отчёт о выпуске' }]
+    const decisionBadges = [{ value: 'decRestored', name: 'Восстановлено' }]
+    fetchWrapper.get.mockResolvedValueOnce({ decisionSources, ...badOps })
+      .mockResolvedValueOnce({ decisionSources, decisionBadges })
+
+    await expect(store.ensureOpsLoaded()).rejects.toThrow('Сервер вернул некорректный справочник отметок решений')
+    expect(store.decisionSources).toBeNull()
+    expect(store.decisionBadges).toBeNull()
+    await store.ensureOpsLoaded()
+    expect(store.decisionSources).toEqual(decisionSources)
+    expect(store.decisionBadges).toEqual(decisionBadges)
   })
 
   it('ignores old ops data and keeps the new request in flight after account changes', async () => {
@@ -64,16 +89,22 @@ describe('customs.reports.store', () => {
     const oldRequest = store.ensureOpsLoaded()
     authStore.user = { id: 2 }
     const newRequest = store.ensureOpsLoaded()
-    resolveOld({ decisionSources: [{ value: 0, name: 'Старый источник' }] })
+    resolveOld({
+      decisionSources: [{ value: 0, name: 'Старый источник' }],
+      decisionBadges: [{ value: 'decUpdated', name: 'Старая отметка' }]
+    })
     await oldRequest
     expect(store.decisionSources).toBeNull()
+    expect(store.decisionBadges).toBeNull()
 
     const coalesced = store.ensureOpsLoaded()
     const decisionSources = [{ value: 0, name: 'Отчёт о выпуске' }]
-    resolveNew({ decisionSources })
+    const decisionBadges = [{ value: 'decUpdated', name: 'Обновлено' }]
+    resolveNew({ decisionSources, decisionBadges })
     await Promise.all([newRequest, coalesced])
     expect(fetchWrapper.get).toHaveBeenCalledTimes(2)
     expect(store.decisionSources).toEqual(decisionSources)
+    expect(store.decisionBadges).toEqual(decisionBadges)
   })
 
   it('uploads file using fetchWrapper.postFile', async () => {

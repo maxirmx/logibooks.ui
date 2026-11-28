@@ -82,7 +82,7 @@ export function useRegisterCustoms(registerId, decId = ref(null)) {
         confirmationText: 'Удалить',
         cancellationText: 'Не удалять',
         content: 'Удалить ' + target + '? ' + (decision ? '' : 'Удаление охватывает все страницы. ') +
-          'Информация о ДТЭГ/ПТДЭГ будет удалена.'
+          'Связь посылки с ДТЭГ/ПТДЭГ может быть восстановлена по предыдущему решению или очищена.'
       })
       if (!approved || !ownsAction() || !canSubmit() ||
         !auth.isShiftLeadPlus || summary.value?.register?.readOnly !== false) return

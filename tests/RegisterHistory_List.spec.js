@@ -246,6 +246,18 @@ describe('RegisterHistory_List.vue', () => {
     })
   })
 
+  it('labels customs DEC selection history in Russian', async () => {
+    mockRefs.items.value[0].changes = [{ field: 'CustomsDecSelection', newValue: '2' }]
+    const wrapper = mount(RegisterHistoryList, {
+      props: { registerId: 42 },
+      global: { stubs: defaultGlobalStubs }
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Связи с ДТЭГ/ПТДЭГ')
+    expect(wrapper.text()).not.toContain('CustomsDecSelection')
+  })
+
   it('shows a collapsed event count when the newest event has no change details', async () => {
     mockRefs.items.value[0].eventCount = 4
     mockRefs.items.value[0].changes = []

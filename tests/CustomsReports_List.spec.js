@@ -28,6 +28,7 @@ const uploadMock = vi.hoisted(() => vi.fn())
 const removeMock = vi.hoisted(() => vi.fn())
 const clearMock = vi.hoisted(() => vi.fn())
 const alertErrorMock = vi.hoisted(() => vi.fn())
+const alertWarningMock = vi.hoisted(() => vi.fn())
 
 let customsReportsStoreMock
 let alertStoreMock
@@ -167,6 +168,9 @@ describe('CustomsReports_List.vue', () => {
     alertStoreMock = {
       get alert() { return alertRef.value },
       clear: clearMock,
+      warning: alertWarningMock.mockImplementation(message => {
+        alertRef.value = { severity: 'warning', message }
+      }),
       error: alertErrorMock.mockImplementation((error, options) => {
         alertRef.value = { severity: 'error', message: getErrorMessage(error, options?.fallback) }
       })
@@ -218,6 +222,8 @@ describe('CustomsReports_List.vue', () => {
         errorProcedureMismatchRecords: 4,
         errorParcelNotFoundRecords: 5,
         errorAlreadyProcessedParcels: 6,
+        dTagOrDecisionDateWarningCount: 2,
+        earlierDecisionWarningCount: 3,
         releasedParcels: 7,
         releasedWithDutyParcels: 8,
         heldParcels: 9,
@@ -248,6 +254,14 @@ describe('CustomsReports_List.vue', () => {
     expect(textFor('heldParcels')).toBe('9')
     expect(textFor('updatedTnVedParcels')).toBe('10')
     expect(textFor('errorCount')).toContain('21')
+    const warningCell = wrapper.get('[data-column-key="warningCount"]')
+    expect(warningCell.get('.clickable-cell').text()).toBe('5')
+    expect(warningCell.text()).toContain('Некорректный ДТЭГ/ПТДЭГ или отсутствует дата решения — 2')
+    expect(warningCell.text()).toContain('Более ранние решения — 3')
+    reportsRef.value[0].dTagOrDecisionDateWarningCount = 0
+    await wrapper.vm.$nextTick()
+    expect(warningCell.get('.clickable-cell').text()).toBe('3')
+    expect(warningCell.text()).not.toContain('отсутствует дата решения')
     expect(textFor('errMsg')).toBe('Some error')
 
     const actionsCell = wrapper.find('[data-column-key="actions"]')
@@ -316,6 +330,45 @@ describe('CustomsReports_List.vue', () => {
 
     await headerActions.trigger('click')
     expect(clickSpy).toHaveBeenCalled()
+  })
+
+  it('shows a single upload warning after the report list refresh closes progress', async () => {
+    const refresh = Promise.withResolvers()
+    uploadMock.mockResolvedValueOnce({ dTagOrDecisionDateWarningCount: 2, earlierDecisionWarningCount: 3 })
+    const wrapper = mount(CustomsReportsList, { global: { stubs: testStubs } })
+    await flushPromises()
+    getReportsMock.mockReturnValueOnce(refresh.promise)
+    const input = wrapper.get('[data-testid="reports-upload-input"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['report'], 'report.xlsx')] })
+
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(wrapper.get('.action-dialog-stub').attributes('data-show')).toBe('true')
+    expect(alertWarningMock).not.toHaveBeenCalled()
+    refresh.resolve()
+    await flushPromises()
+
+    expect(wrapper.get('.action-dialog-stub').attributes('data-show')).toBe('false')
+    expect(wrapper.get('.alert-warning').text()).toContain('Предупреждений при загрузке отчёта — 5.')
+    expect(alertWarningMock).toHaveBeenCalledTimes(1)
+    expect(getReportsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves a report refresh error after an upload with warnings', async () => {
+    uploadMock.mockResolvedValueOnce({ dTagOrDecisionDateWarningCount: 1 })
+    const wrapper = mount(CustomsReportsList, { global: { stubs: testStubs } })
+    await flushPromises()
+    getReportsMock.mockRejectedValueOnce(new Error('Technical failure'))
+    const input = wrapper.get('[data-testid="reports-upload-input"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['report'], 'report.xlsx')] })
+
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(wrapper.get('.action-dialog-stub').attributes('data-show')).toBe('false')
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить отчёты')
+    expect(alertWarningMock).not.toHaveBeenCalled()
   })
 
   it('handles upload errors and clears the file input', async () => {
@@ -436,7 +489,9 @@ describe('CustomsReports_List.vue', () => {
       const dialog = wrapper.get('.action-dialog-stub')
       await button.trigger('click')
       expect(dialog.attributes('data-show')).toBe('false')
-      expect(confirmMock).toHaveBeenCalledTimes(1)
+      expect(confirmMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        content: expect.stringContaining('восстановлена по предыдущему решению или очищена')
+      }))
       expect(button.attributes('disabled')).toBeDefined()
       confirmation.resolve(true)
       await flushPromises()
@@ -491,9 +546,10 @@ describe('CustomsReports_List.vue', () => {
     await wrapper.get('[data-testid="reports-delete-button"]').trigger('click')
     await flushPromises()
     const loaded = getReportsMock.mock.calls.length
-    upload.resolve()
+    upload.resolve({ dTagOrDecisionDateWarningCount: 3 })
     await flushPromises()
 
+    expect(alertWarningMock).not.toHaveBeenCalled()
     expect(wrapper.get('.action-dialog-stub').attributes('data-title')).toBe('Удаление отчёта')
     expect(wrapper.get('.action-dialog-stub').attributes('data-show')).toBe('true')
     expect(getReportsMock).toHaveBeenCalledTimes(loaded)

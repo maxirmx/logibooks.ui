@@ -138,6 +138,7 @@ const fieldLabels = {
   ExportedTo1C: 'Выгрузка в 1С',
   PassportCheckWasFinished: 'Операция «Завершить проверку паспортов»',
   DecDate: 'Дата подачи ДТЭГ',
+  CustomsDecSelection: 'Связи с ДТЭГ/ПТДЭГ',
   ReleaseDate: 'Дата выпуска',
   PlacesTotal: 'Количество мест',
   CargoPlacesTotal: 'Количество грузовых мест',

@@ -19,6 +19,7 @@ import * as errorHelpers from '@/helpers/error.helpers.js'
 
 const decisionsRef = ref([])
 const decisionSourcesRef = ref(null)
+const decisionBadgesRef = ref(null)
 const decisionsColumnsRef = ref([])
 const decisionsCustomsProcedureRef = ref(null)
 const loadingRef = ref(false)
@@ -136,6 +137,7 @@ function createFullDecision() {
 
 const testStubs = {
   ...defaultGlobalStubs,
+  'v-chip': { template: '<span data-testid="decision-badge"><slot /></span>' },
   'v-data-table': {
     name: 'v-data-table',
     inheritAttrs: false,
@@ -341,6 +343,7 @@ describe('CustomsDecisions_List.vue', () => {
     getDecisionsMock.mockReset().mockResolvedValue(undefined)
     ensureOpsLoadedMock.mockReset().mockResolvedValue(undefined)
     decisionSourcesRef.value = null
+    decisionBadgesRef.value = null
     resetDecisionsMock.mockReset()
     accountVersionRef.value = 0
     decisionsRef.value = []
@@ -356,6 +359,7 @@ describe('CustomsDecisions_List.vue', () => {
     customsReportsStoreMock = {
       decisions: decisionsRef,
       decisionSources: decisionSourcesRef,
+      decisionBadges: decisionBadgesRef,
       ensureOpsLoaded: ensureOpsLoadedMock,
       decisionsLoading: loadingRef,
       accountVersion: accountVersionRef,
@@ -452,7 +456,10 @@ describe('CustomsDecisions_List.vue', () => {
 
     action('Удалить решение').vm.$emit('click', { id: 1 })
     await flushPromises()
-    expect(confirmCustomsMock).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining('№1') }))
+    expect(confirmCustomsMock).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('решение №1')
+    }))
+    expect(confirmCustomsMock.mock.lastCall[0].content).toContain('восстановлена по предыдущему решению или очищена')
     expect(deleteCustomsMock).toHaveBeenCalledWith(expect.stringContaining('/registers/11/customs-decisions/1'))
     expect(getCustomsMock.mock.calls.filter(([url]) => url.endsWith('/decs'))).toHaveLength(2)
     table.vm.$emit('update:page', 9)
@@ -767,6 +774,36 @@ describe('CustomsDecisions_List.vue', () => {
     ])
   })
 
+  it.each(['report', 'register'])('renders server badge labels and the effective date in the %s view', async (view) => {
+    const decision = {
+      ...createFullDecision(),
+      processingResult: 'Предупреждение о более раннем решении',
+      badgeCodes: ['decUpdated', 'unknownCode', 'decRestored'],
+      dateTime: '2026-05-06T23:30:00-02:00',
+      effectiveDecisionDate: '2026-05-06'
+    }
+    const props = view === 'register' ? { registerId: 11 } : { reportId: 5 }
+    if (view === 'register') setupRegister({ decisions: [decision] })
+    else decisionsRef.value = [decision]
+    wrapper = mount(CustomsDecisionsList, { props, global: { stubs: testStubs } })
+    await flushPromises()
+
+    const status = wrapper.get('[data-column-key="processingResult"]')
+    expect(status.text()).toContain(decision.processingResult)
+    expect(status.findAll('[data-testid="decision-badge"]')).toHaveLength(0)
+    expect(wrapper.get('[data-column-key="dateTime"]').text()).toContain('Дата решения 06.05.2026')
+
+    decisionBadgesRef.value = [
+      { value: 'decUpdated', name: 'Отметка об обновлении' },
+      { value: 'decRestored', name: 'Отметка о восстановлении' }
+    ]
+    await wrapper.vm.$nextTick()
+    expect(status.findAll('[data-testid="decision-badge"]').map(badge => badge.text())).toEqual([
+      'Отметка об обновлении', 'Отметка о восстановлении'
+    ])
+    expect(status.text()).not.toContain('unknownCode')
+  })
+
   it('loads decisions and changes pages while ops is pending, then shows one error and retries', async () => {
     let failOps
     ensureOpsLoadedMock.mockImplementationOnce(() => new Promise((resolve, reject) => { failOps = reject }))
@@ -780,10 +817,10 @@ describe('CustomsDecisions_List.vue', () => {
     expect(getDecisionsMock).toHaveBeenCalledTimes(2)
     expect(ensureOpsLoadedMock).toHaveBeenCalledTimes(1)
 
-    failOps(new Error('Не удалось загрузить источники решений о выпуске'))
+    failOps(new Error('Technical failure'))
     await flushPromises()
     expect(alertErrorMock).toHaveBeenCalledTimes(1)
-    expect(wrapper.text()).toContain('Не удалось загрузить источники решений о выпуске')
+    expect(wrapper.text()).toContain('Не удалось загрузить справочники решений о выпуске')
     expect(wrapper.find('[data-column-key="source"]').text()).toBe('—')
 
     pageRef.value = 3
@@ -812,7 +849,7 @@ describe('CustomsDecisions_List.vue', () => {
     await flushPromises()
     expect(alertErrorMock).not.toHaveBeenCalled()
     expect(diagnostic).toHaveBeenCalledExactlyOnceWith(failure, {
-      context: 'customs decision sources after their scope changed'
+      context: 'customs decision metadata after its scope changed'
     })
   })
 

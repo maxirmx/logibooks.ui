@@ -48,6 +48,7 @@ async function loadReports() {
   const version = accountVersion.value
   try {
     await customsReportsStore.getReports()
+    return true
   } catch (error) {
     if (isComponentMounted.value && version === accountVersion.value && !(error instanceof SupersededReportsRequestError)) {
       alertStore.error(error, { fallback: 'Не удалось загрузить отчёты' })
@@ -56,6 +57,7 @@ async function loadReports() {
         context: 'customs report list after its scope changed'
       })
     }
+    return false
   }
 }
 
@@ -109,7 +111,7 @@ function startAction() {
 async function refreshAfterAction() {
   cancelPendingLoad()
   refreshPending = false
-  await loadReports()
+  return loadReports()
 }
 
 function finishAction(ownsAction) {
@@ -135,17 +137,20 @@ async function onReportFileSelected(event) {
   if (runningAction.value) return
 
   const ownsAction = startAction()
+  let warnings = 0
   try {
     showActionDialog('upload-report')
-    await customsReportsStore.upload(file)
+    const report = await customsReportsStore.upload(file)
     if (!ownsAction()) return
     dispatchDecReportUploadedEvent({ fileName: file.name })
-    await refreshAfterAction()
+    if (await refreshAfterAction()) warnings = reportWarningCount(report)
   } catch (error) {
     if (ownsAction()) alertStore.error(error, { fallback: 'Не удалось загрузить отчёт' })
     else reportError(error, { context: 'customs report upload after its scope changed' })
   } finally {
+    const showWarnings = ownsAction() && warnings > 0
     finishAction(ownsAction)
+    if (showWarnings) alertStore.warning(`Предупреждений при загрузке отчёта — ${warnings}.`)
   }
 }
 
@@ -161,6 +166,7 @@ const baseHeaders = [
   { title: 'Запрет выпуска', key: 'heldParcels', align: 'center' },
   { title: 'Обновлено ТН ВЭД', key: 'updatedTnVedParcels', align: 'center' },
   { title: 'Ошибочных записей', key: 'errorCount', align: 'center' },
+  { title: 'Предупреждений', key: 'warningCount', align: 'center', sortable: false },
   { title: 'Ошибка', key: 'errMsg', align: 'center', class: 'col-text' },
   { title: 'Дата и время', key: 'uploadedAt', sortable: true },
   { title: 'Пользователь', key: 'uploadedByUserName', sortable: false }
@@ -186,6 +192,21 @@ const errorLabels = {
   errorAlreadyProcessedParcels: 'Посылок с установленным полем ДТЭГ/ПТДЭГ'
 }
 
+const warningLabels = {
+  invalidDTagWarningCount: 'Некорректный ДТЭГ/ПТДЭГ или отсутствует дата решения',
+  earlierDecisionWarningCount: 'Более ранние решения'
+}
+
+function reportWarningCount(report) {
+  return (report?.invalidDTagWarningCount ?? 0) + (report?.earlierDecisionWarningCount ?? 0)
+}
+
+function issueBreakdown(report, labels) {
+  return Object.entries(labels)
+    .filter(([key]) => report[key] > 0)
+    .map(([key, label]) => ({ key, label, count: report[key] }))
+}
+
 const tableItems = computed(() =>
   (reports.value || []).map((report) => {
     const errorCount =
@@ -198,19 +219,13 @@ const tableItems = computed(() =>
       (report.errorDecRegisterConflictRecords || 0) +
       (report.errorAlreadyProcessedParcels || 0)
 
-    // Build breakdown array only for non-zero entries
-    const errorsBreakdown = Object.entries(errorLabels)
-      .map(([key, label]) => {
-        const count = report[key] || 0
-        return count ? { key, label, count } : null
-      })
-      .filter(Boolean)
-
     return {
       ...report,
       result: report.success ? 'Успешно' : 'Не успешно',
       errorCount,
-      errorsBreakdown
+      warningCount: reportWarningCount(report),
+      errorsBreakdown: issueBreakdown(report, errorLabels),
+      warningsBreakdown: issueBreakdown(report, warningLabels)
     }
   })
 )
@@ -220,7 +235,8 @@ async function handleDeleteReport(report) {
 
   const ownsAction = startAction()
   try {
-    const content = `Удалить отчёт «${report.fileName || report.id}»? Информация о связанных ДТЭГ/ПТДЭГ будет удалена.`
+    const content = `Удалить отчёт «${report.fileName || report.id}»? ` +
+      'Связь посылки с ДТЭГ/ПТДЭГ может быть восстановлена по предыдущему решению или очищена.'
     const confirmed = await confirm({
       title: 'Подтверждение',
       confirmationText: 'Удалить',
@@ -361,9 +377,8 @@ function viewDecisions(report) {
                 />
               </template>
 
-              <!-- Error count with breakdown tooltip -->
-              <template v-else-if="col.key === 'errorCount'">
-                <v-tooltip v-if="item.errorCount" location="top" open-delay="150">
+              <template v-else-if="col.key === 'errorCount' || col.key === 'warningCount'">
+                <v-tooltip v-if="item[col.key]" location="top" open-delay="150">
                   <template #activator="{ props }">
                     <ClickableCell
                       v-bind="props"
@@ -372,13 +387,13 @@ function viewDecisions(report) {
                       @click="() => viewDecisions(item)"
                     >
                       <template #default>
-                        {{ item.errorCount }}
+                        {{ item[col.key] }}
                       </template>
                     </ClickableCell>
                   </template>
                   <div>
-                    <div v-for="e in item.errorsBreakdown" :key="e.key">
-                      {{ e.label }}: {{ e.count }}
+                    <div v-for="e in col.key === 'errorCount' ? item.errorsBreakdown : item.warningsBreakdown" :key="e.key">
+                      {{ e.label }} — {{ e.count }}
                     </div>
                   </div>
                 </v-tooltip>

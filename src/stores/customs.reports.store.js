@@ -20,7 +20,9 @@ export const useCustomsReportsStore = defineStore('customsreports', () => {
   const authStore = useAuthStore()
   const accountVersion = ref(0)
   const reports = ref([])
-  const decisionSources = ref(null)
+  const decisionOps = ref(null)
+  const decisionSources = computed(() => decisionOps.value?.sources ?? null)
+  const decisionBadges = computed(() => decisionOps.value?.badges ?? null)
   const decisions = ref([])
   const reportsLoading = ref(false)
   const decisionsLoading = ref(false)
@@ -63,7 +65,7 @@ export const useCustomsReportsStore = defineStore('customsreports', () => {
 
   watch(() => authStore.user?.id, () => {
     accountVersion.value++
-    decisionSources.value = null
+    decisionOps.value = null
     opsRequest = null
     latestReportsRequestId++
     clearReports()
@@ -73,7 +75,7 @@ export const useCustomsReportsStore = defineStore('customsreports', () => {
     error.value = null
   }, { flush: 'sync' })
 
-  async function fetchDecisionSources() {
+  async function fetchDecisionOps() {
     const response = await fetchWrapper.get(`${baseUrl}/ops`)
     const sources = response?.decisionSources
     if (!Array.isArray(sources) || sources.length === 0 || sources.some(source =>
@@ -81,16 +83,23 @@ export const useCustomsReportsStore = defineStore('customsreports', () => {
     )) {
       throw new Error('Сервер вернул некорректный справочник источников решений')
     }
-    return sources
+    const badges = response.decisionBadges === undefined ? [] : response.decisionBadges
+    if (!Array.isArray(badges) || badges.some(badge =>
+      typeof badge?.value !== 'string' || !badge.value.trim() ||
+      typeof badge.name !== 'string' || !badge.name.trim()
+    )) {
+      throw new Error('Сервер вернул некорректный справочник отметок решений')
+    }
+    return { sources, badges }
   }
 
   function ensureOpsLoaded() {
-    if (decisionSources.value !== null) return Promise.resolve()
+    if (decisionOps.value !== null) return Promise.resolve()
     if (!opsRequest) {
       const version = accountVersion.value
-      opsRequest = fetchDecisionSources()
-        .then(sources => {
-          if (version === accountVersion.value) decisionSources.value = sources
+      opsRequest = fetchDecisionOps()
+        .then(ops => {
+          if (version === accountVersion.value) decisionOps.value = ops
         })
         .finally(() => {
           if (version === accountVersion.value) opsRequest = null
@@ -208,6 +217,7 @@ export const useCustomsReportsStore = defineStore('customsreports', () => {
   return {
     accountVersion,
     decisionSources,
+    decisionBadges,
     ensureOpsLoaded,
     reports,
     decisions,

@@ -58,7 +58,7 @@ const customsdecisions_per_page = registerMode ? ref(100) : toRef(authStore, 'cu
 const customsdecisions_sort_by = registerMode ? ref([{ key: 'id', order: 'desc' }]) : toRef(authStore, 'customsdecisions_sort_by')
 
 const reportState = storeToRefs(customsReportsStore)
-const { accountVersion, decisionSources } = reportState
+const { accountVersion, decisionSources, decisionBadges } = reportState
 const decisions = registerMode ? ref([]) : reportState.decisions
 const decisionsLoading = registerMode ? ref(false) : reportState.decisionsLoading
 const decisionsTotalCount = registerMode ? ref(0) : reportState.decisionsTotalCount
@@ -85,6 +85,13 @@ let stopBackNavigation = null
 const sourceNames = computed(() =>
   new Map(decisionSources.value?.map(({ value, name }) => [value, name]))
 )
+const badgeNames = computed(() =>
+  new Map(decisionBadges.value?.map(({ value, name }) => [value, name]))
+)
+
+function formatEffectiveDate(value) {
+  return value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1')
+}
 
 watch([() => props.reportId, () => props.decId, accountVersion], () => {
   reportScope++
@@ -166,7 +173,7 @@ function dismissOpsAlert() {
   opsAlertId = undefined
 }
 
-async function loadDecisionSources(scope) {
+async function loadDecisionOps(scope) {
   const version = accountVersion.value
   if (opsLoad?.version === version) {
     opsLoad.scope = scope
@@ -180,9 +187,9 @@ async function loadDecisionSources(scope) {
     if (isComponentMounted.value && load.scope === reportScope) dismissOpsAlert()
   } catch (error) {
     if (isComponentMounted.value && load.scope === reportScope) {
-      opsAlertId = alertStore.error(error, { fallback: 'Не удалось загрузить источники решений о выпуске' })
+      opsAlertId = alertStore.error(error, { fallback: 'Не удалось загрузить справочники решений о выпуске' })
     } else {
-      reportError(error, { context: 'customs decision sources after their scope changed' })
+      reportError(error, { context: 'customs decision metadata after its scope changed' })
     }
   } finally {
     if (opsLoad === load) opsLoad = null
@@ -205,7 +212,7 @@ async function loadDecisions() {
       filter.pageSize === customsdecisions_per_page.value && sort === customsdecisions_sort_by.value[0] &&
       filter.search === localSearch.value))
   reportChangePending.value = false
-  void loadDecisionSources(scope)
+  void loadDecisionOps(scope)
   try {
     if (!registerMode) {
       await customsReportsStore.getDecisions(props.reportId)
@@ -579,6 +586,19 @@ function closeReport() {
                   }}</span>
                 </template>
 
+                <template v-else-if="col.key === 'processingResult'">
+                  <div class="two-line-cell">
+                    <div class="primary-line">{{ item.processingResult }}</div>
+                    <div v-if="item.badgeCodes?.length">
+                      <template v-for="code in item.badgeCodes" :key="code">
+                        <v-chip v-if="badgeNames.has(code)" size="small" variant="tonal" class="mr-1">
+                          {{ badgeNames.get(code) }}
+                        </v-chip>
+                      </template>
+                    </div>
+                  </div>
+                </template>
+
                 <!-- Date/time columns: local date on line 1, local time on line 2 -->
                 <template v-else-if="DATE_TIME_COLUMNS.has(col.key)">
                   <div class="two-line-cell">
@@ -588,6 +608,9 @@ function closeReport() {
                       :class="index === 0 ? 'primary-line' : 'secondary-line'"
                     >
                       {{ line }}
+                    </div>
+                    <div v-if="item.effectiveDecisionDate" class="secondary-line">
+                      Дата решения {{ formatEffectiveDate(item.effectiveDecisionDate) }}
                     </div>
                   </div>
                 </template>

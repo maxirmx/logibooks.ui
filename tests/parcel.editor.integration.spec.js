@@ -256,18 +256,28 @@ describe.each(editors)('%s editor with real forms and stores', (_name, component
   it('keeps entered values and the editor open after a failed save and retries the update', async () => {
     registerType = type
     registerCountry = 762
+    const dangerousGoodsIsEditable = type !== WBRN_REGISTER_ID
+    if (!dangerousGoodsIsEditable) {
+      parcelRequests.push({ promise: Promise.resolve(parcel(3, { dangerousGoods: true })) })
+    }
     transport.put.mockRejectedValueOnce(new Error('Сохранение недоступно'))
     const wrapper = mountEditor(component)
     await settle()
     await input(wrapper).setValue('Unsaved product')
-    await wrapper.get('[name="dangerousGoods"]').setValue(true)
+    if (dangerousGoodsIsEditable) await wrapper.get('[name="dangerousGoods"]').setValue(true)
     await action(wrapper, 'Сохранить').trigger('click')
     await settle()
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     expect(wrapper.get('[role="alert"]').text()).toContain('Сохранение недоступно')
     expect(input(wrapper).element.value).toBe('Unsaved product')
-    expect(wrapper.get('[name="dangerousGoods"]').element.checked).toBe(true)
-    expect(transport.put).toHaveBeenLastCalledWith('http://test/api/parcels/3', expect.objectContaining({ dangerousGoods: true }))
+    if (dangerousGoodsIsEditable) {
+      expect(wrapper.get('[name="dangerousGoods"]').element.checked).toBe(true)
+      expect(transport.put).toHaveBeenLastCalledWith('http://test/api/parcels/3', expect.objectContaining({ dangerousGoods: true }))
+    } else {
+      expect(wrapper.find('[name="dangerousGoods"]').exists()).toBe(false)
+      expect(wrapper.get('.status-field .parcel-status-label__badge').attributes('aria-label')).toBe('Опасный груз')
+      expect(transport.put.mock.lastCall[1]).not.toHaveProperty('dangerousGoods')
+    }
     expect(router.push).not.toHaveBeenCalled()
     await action(wrapper, 'Сохранить').trigger('click')
     await settle()

@@ -161,6 +161,73 @@ describe('server-owned derived weight projections', () => {
     expect(registers.hasPreviousPage).toBe(true)
   })
 
+  it.each([false, true])(
+    'keeps a refresh that finishes during a newer list load with subsequent invalidation %s',
+    async invalidateAgain => {
+      const registers = useRegistersStore()
+      registers.item = { ...register }
+      registers.items = [{ ...register }, { id: 99, realWeightKg: 4 }]
+      fetchWrapper.get.mockResolvedValueOnce({ customsProcedures: [1], transportationTypes: [1], incoterms: [1] })
+      await registers.getOps()
+
+      let finishRefresh, finishList
+      fetchWrapper.get.mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve }))
+      const refresh = registers.refreshDerived(12, { afterMutation: true })
+      await flushPromises()
+      fetchWrapper.get.mockReturnValueOnce(new Promise(resolve => { finishList = resolve }))
+      const list = registers.getAll()
+      await flushPromises()
+
+      finishRefresh({ ...register, realWeightKg: 9, hasPendingPassportChecks: false })
+      await refresh
+      expect(registers.items[0]).toMatchObject({ id: 12, realWeightKg: 1 })
+      registers.applyPassportCheckState(12, { revision: 1, hasPendingPassportChecks: true })
+      registers.patchRegisterCharges({ registerId: 12, customsFee: 7, customsDuty: 8 })
+      if (invalidateAgain) registers.invalidateDerived(12)
+      finishList({
+        items: [{ id: 77, realWeightKg: 6 }, { ...register, derivedTotalsPending: true }],
+        pagination: { totalCount: 8, hasNextPage: true }
+      })
+      await list
+
+      expect(registers.items).toEqual([
+        expect.objectContaining({ id: 77, realWeightKg: 6 }),
+        expect.objectContaining({
+          id: 12, realWeightKg: 9, derivedTotalsPending: invalidateAgain,
+          hasPendingPassportChecks: true, customsFee: 7, customsDuty: 8
+        })
+      ])
+      expect(registers.totalCount).toBe(8)
+      expect(registers.hasNextPage).toBe(true)
+    }
+  )
+
+  it('allows a retry to load fresh rows after a list with a buffered refresh fails', async () => {
+    const registers = useRegistersStore()
+    registers.items = [{ ...register }]
+    fetchWrapper.get.mockResolvedValueOnce({ customsProcedures: [1], transportationTypes: [1], incoterms: [1] })
+    await registers.getOps()
+
+    let failList
+    fetchWrapper.get.mockReturnValueOnce(new Promise((_, reject) => { failList = reject }))
+    const list = registers.getAll()
+    const error = new Error('Не удалось загрузить список реестров')
+    const rejected = expect(list).rejects.toBe(error)
+    await flushPromises()
+    register = { ...register, realWeightKg: 9 }
+    await registers.refreshDerived(12)
+    failList(error)
+    await rejected
+    expect(registers.error).toBe(error)
+
+    fetchWrapper.get.mockResolvedValueOnce({
+      items: [{ ...register, realWeightKg: 10 }],
+      pagination: { totalCount: 1 }
+    })
+    await registers.getAll()
+    expect(registers.items).toEqual([expect.objectContaining({ id: 12, realWeightKg: 10 })])
+  })
+
   it('keeps a newer list row when terminal refresh finishes after it', async () => {
     const registers = useRegistersStore()
     registers.item = { ...register }

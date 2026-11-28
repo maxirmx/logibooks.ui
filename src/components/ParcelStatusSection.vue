@@ -9,10 +9,13 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faSkullCrossbones, faCircle } from '@fortawesome/free-solid-svg-icons'
 import { isDangerousGoodsVisible } from '@/helpers/parcel.dangerous.goods.helpers.js'
 import ActionButton from '@/components/ActionButton.vue'
+import ParcelStatusLabel from '@/components/ParcelStatusLabel.vue'
 import { CheckStatusCode } from '@/helpers/check.status.code.js'
+import { getEligibleSplitTargetPosition } from '@/helpers/parcel.statuses.helpers.js'
 
 const props = defineProps({
   theOtherCountryCode: { type: [Number, String], default: null },
+  showSplitBadge: { type: Boolean, default: false },
   item: {
     type: Object,
     required: true
@@ -59,7 +62,12 @@ const props = defineProps({
   }
 })
 
-const showDangerousGoods = computed(() => isDangerousGoodsVisible(props.theOtherCountryCode))
+const showDangerousGoodsSwitch = computed(() =>
+  !props.showSplitBadge && isDangerousGoodsVisible(props.theOtherCountryCode)
+)
+const splitTargetPosition = computed(() => props.showSplitBadge
+  ? getEligibleSplitTargetPosition(props.item, props)
+  : null)
 const statusTitle = computed(() =>
   props.parcelStatuses.find(status => Number(status.id) === Number(props.values.statusId))?.title ?? ''
 )
@@ -107,18 +115,29 @@ defineEmits([
         <div class="status-controls">
           <div class="form-group status-selection-group">
             <label for="statusId" class="label">Статус:</label>
-            <Field
-              as="select"
-              name="statusId"
-              id="statusId"
-              class="form-control input"
-              :disabled="disabled"
-              :title="statusTitle"
+            <ParcelStatusLabel
+              v-slot="{ hasBadge, activatorProps }"
+              :control-title="statusTitle"
+              :control-disabled="disabled"
+              class="status-field"
+              :the-other-country-code="theOtherCountryCode"
+              :dangerous-goods="showSplitBadge && item.dangerousGoods === true"
+              :split-target-position="splitTargetPosition"
             >
-              <option v-for="status in parcelStatuses" :key="status.id" :value="status.id">{{ status.title }}</option>
-            </Field>
+              <Field
+                v-bind="activatorProps"
+                as="select"
+                name="statusId"
+                id="statusId"
+                class="form-control input"
+                :class="{ 'status-input-with-badge': hasBadge }"
+                :disabled="disabled"
+              >
+                <option v-for="status in parcelStatuses" :key="status.id" :value="status.id">{{ status.title }}</option>
+              </Field>
+            </ParcelStatusLabel>
           </div>
-          <div v-if="showDangerousGoods" class="form-group dangerous-goods-group">
+          <div v-if="showDangerousGoodsSwitch" class="form-group dangerous-goods-group">
             <v-tooltip text="Опасный груз" location="top">
               <template #activator="{ props: tooltipProps }">
                 <div
@@ -283,11 +302,19 @@ defineEmits([
   flex: 0 0 auto;
 }
 
-.status-selection-group .input {
+.status-field {
   flex: 1 1 0;
-  width: auto;
+  min-width: 0;
+}
+
+.status-field .input {
+  width: 100%;
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+.status-field .status-input-with-badge {
+  padding-inline-start: 2.25rem;
 }
 
 .dangerous-goods-control {

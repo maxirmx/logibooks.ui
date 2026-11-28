@@ -339,8 +339,8 @@ export const useRegistersStore = defineStore('registers', () => {
 
   async function getAll({ mode = OP_MODE_PAPERWORK } = {}) {
     const requestSequence = ++listRequestSequence
-    const refreshedRowIds = new Set()
-    pendingListRefreshes = refreshedRowIds
+    const refreshedRows = new Map()
+    pendingListRefreshes = refreshedRows
     const registerWatermark = getRegisterSnapshotWatermark()
     const authStore = useAuthStore()
     const warehouseMode = mode === OP_MODE_WAREHOUSE
@@ -368,12 +368,21 @@ export const useRegistersStore = defineStore('registers', () => {
       })
 
       if (requestSequence !== listRequestSequence) return
-      // Keep rows refreshed since this list read began while taking the page and its order from the response.
-      const refreshedRows = new Map(items.value
-        .filter(row => refreshedRowIds.has(Number(row?.id)))
+      // The list supplies the page and order. A completed refresh can supply an individual row.
+      const cachedRows = new Map(items.value
+        .filter(row => refreshedRows.get(Number(row?.id))?.appliedToList)
         .map(row => [Number(row.id), row]))
-      items.value = (response.items || []).map(register =>
-        refreshedRows.get(Number(register?.id)) ?? mergeRegisterSnapshot(register, registerWatermark))
+      items.value = (response.items || []).map(register => {
+        const id = Number(register?.id)
+        const refresh = refreshedRows.get(id)
+        if (refresh?.appliedToList && cachedRows.has(id)) return cachedRows.get(id)
+        if (refresh && refresh.revision === (projectionRevisions.get(id) ?? 0)) {
+          return mergeRegisterSnapshot(
+            mergeLivePassportCheckState(refresh.register, refresh.passportCheckStateWatermark),
+            refresh.registerWatermark)
+        }
+        return mergeRegisterSnapshot(register, registerWatermark)
+      })
       totalCount.value = response.pagination?.totalCount || 0
       hasNextPage.value = response.pagination?.hasNextPage || false
       hasPreviousPage.value = response.pagination?.hasPreviousPage || false
@@ -381,7 +390,7 @@ export const useRegistersStore = defineStore('registers', () => {
       error.value = err
       throw err
     } finally {
-      if (pendingListRefreshes === refreshedRowIds) pendingListRefreshes = null
+      if (pendingListRefreshes === refreshedRows) pendingListRefreshes = null
     }
   }
 
@@ -524,8 +533,12 @@ export const useRegistersStore = defineStore('registers', () => {
           ++itemRequestSequence
           item.value = register
         }
-        if (listSequence === listRequestSequence && items.value.some(row => Number(row?.id) === key)) {
-          pendingListRefreshes?.add(key)
+        const appliedToList = listSequence === listRequestSequence &&
+          items.value.some(row => Number(row?.id) === key)
+        pendingListRefreshes?.set(key, {
+          register, revision, registerWatermark, passportCheckStateWatermark, appliedToList
+        })
+        if (appliedToList) {
           items.value = items.value.map(row => Number(row?.id) === key ? register : row)
         }
         await useBoxesStore().refreshDerived(id)

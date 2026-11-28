@@ -51,6 +51,7 @@ import {
 } from '@/helpers/register.actions.js'
 import ClickableCell from '@/components/ClickableCell.vue'
 import ParcelStatusLabel from '@/components/ParcelStatusLabel.vue'
+import { getEligibleSplitTargetPosition } from '@/helpers/parcel.statuses.helpers.js'
 import CorrectedWeightDisplay from '@/components/CorrectedWeightDisplay.vue'
 import PassportCheckStatusIndicator from '@/components/PassportCheckStatusIndicator.vue'
 import ActionButton from '@/components/ActionButton.vue'
@@ -711,6 +712,7 @@ function getGenericTemplateHeaders() {
           >
             <ParcelStatusLabel
               :dangerous-goods="item.dangerousGoods"
+              :split-target-position="getEligibleSplitTargetPosition(item, parcelStatusStore)"
               :the-other-country-code="registersStore.item?.theOtherCountryCode"
             >{{ parcelStatusStore.getStatusTitle(item.statusId) }}</ParcelStatusLabel>
           </ClickableCell>

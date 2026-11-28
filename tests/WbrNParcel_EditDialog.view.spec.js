@@ -294,7 +294,7 @@ const stubs = {
   },
   ParcelStatusSection: {
     name: 'ParcelStatusSection',
-    props: ['item', 'values', 'disabled', 'clearCheckStatusDisabled'],
+    props: { item: Object, values: Object, disabled: Boolean, clearCheckStatusDisabled: Boolean, showSplitBadge: Boolean },
     emits: [
       'validate-sw',
       'validate-sw-ex',
@@ -569,6 +569,15 @@ describe('WbrNParcel_EditDialog.vue', () => {
     expect(wrapper.get('[data-testid="delete-image"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="article-with-h"]').attributes('data-disabled')).toBe('true')
     expect(wrapper.get('[data-testid="approve-notification"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('enables split badges for the parcel loaded by the editor', async () => {
+    parcelItem.value = { ...baseParcel, splitTargetPosition: 12 }
+    const wrapper = await mountDialog()
+
+    const statusSection = wrapper.getComponent({ name: 'ParcelStatusSection' })
+    expect(statusSection.props('showSplitBadge')).toBe(true)
+    expect(statusSection.props('item').splitTargetPosition).toBe(12)
   })
 
   it('leaves a read-only parcel without sending an update', async () => {

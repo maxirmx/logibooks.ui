@@ -135,7 +135,9 @@ async function updateParcelWithLifecycleGuard(id, values) {
   })
   if (!confirmed) return false
   try {
-    await parcelsStore.update(id, values)
+    const parcelUpdate = { ...values }
+    delete parcelUpdate.dangerousGoods
+    await parcelsStore.update(id, parcelUpdate)
     return true
   } catch (error) {
     if (!getServerFieldErrors(error).shk || !formRef.value?.setErrors) throw error
@@ -624,6 +626,7 @@ async function onLookup(values, setFieldValue) {
 
         <!-- Order Identification & Status Section -->
         <ParcelStatusSection
+          show-split-badge
           :the-other-country-code="registerItem?.theOtherCountryCode"
           :item="item"
           :values="values"

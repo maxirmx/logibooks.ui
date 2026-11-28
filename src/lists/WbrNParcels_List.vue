@@ -711,6 +711,7 @@ function getGenericTemplateHeaders() {
           >
             <ParcelStatusLabel
               :dangerous-goods="item.dangerousGoods"
+              :split-target-position="item.splitTargetPosition"
               :the-other-country-code="registersStore.item?.theOtherCountryCode"
             >{{ parcelStatusStore.getStatusTitle(item.statusId) }}</ParcelStatusLabel>
           </ClickableCell>

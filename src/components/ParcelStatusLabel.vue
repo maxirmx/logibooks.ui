@@ -5,28 +5,39 @@
 
 import { computed } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faSkullCrossbones } from '@fortawesome/free-solid-svg-icons'
+import { fa0, fa1, fa2, fa3, fa4, fa5, fa6, fa7, fa8, fa9, faSkullCrossbones } from '@fortawesome/free-solid-svg-icons'
 import { isDangerousGoodsVisible } from '@/helpers/parcel.dangerous.goods.helpers.js'
 
 const props = defineProps({
   dangerousGoods: { type: Boolean, default: false },
-  theOtherCountryCode: { type: [Number, String], default: null }
+  theOtherCountryCode: { type: [Number, String], default: null },
+  splitTargetPosition: { type: Number, default: null }
 })
 
-const showIndicator = computed(() =>
-  props.dangerousGoods === true && isDangerousGoodsVisible(props.theOtherCountryCode)
-)
+const splitIcons = [fa0, fa1, fa2, fa3, fa4, fa5, fa6, fa7, fa8, fa9]
+
+const badge = computed(() => {
+  if (props.dangerousGoods && isDangerousGoodsVisible(props.theOtherCountryCode)) {
+    return { icon: faSkullCrossbones, label: 'Опасный груз' }
+  }
+
+  const position = props.splitTargetPosition
+  if (position > 0) {
+    return { icon: splitIcons[position] ?? fa0, label: `Реестр после разделения № ${position}` }
+  }
+  return null
+})
 </script>
 
 <template>
   <span class="parcel-status-label">
-    <span
-      v-if="showIndicator"
-      class="parcel-status-label__dangerous"
-      role="img"
-      title="Опасный груз"
-      aria-label="Опасный груз"
-    ><FontAwesomeIcon :icon="faSkullCrossbones" aria-hidden="true" /></span>
+    <v-tooltip v-if="badge" :text="badge.label" location="top">
+      <template #activator="{ props: activatorProps }">
+        <span v-bind="activatorProps" class="parcel-status-label__badge" role="img" :aria-label="badge.label">
+          <FontAwesomeIcon :icon="badge.icon" aria-hidden="true" />
+        </span>
+      </template>
+    </v-tooltip>
     <span class="parcel-status-label__value"><slot /></span>
   </span>
 </template>
@@ -41,7 +52,7 @@ const showIndicator = computed(() =>
   vertical-align: middle;
 }
 
-.parcel-status-label__dangerous {
+.parcel-status-label__badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;

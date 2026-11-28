@@ -515,7 +515,7 @@ const globalStubs = {
   },
   'font-awesome-icon': {
     props: ['icon'],
-    template: '<i data-testid="fa-icon" :data-icon="icon" v-bind="$attrs"></i>'
+    template: '<i data-testid="fa-icon" :data-icon="icon?.iconName ?? icon" v-bind="$attrs"></i>'
   },
   PaginationFooter: {
     emits: ['update:itemsPerPage', 'update:page'],
@@ -617,6 +617,37 @@ describe('WbrNParcels_List.vue', () => {
         expect(navigateToEditParcel).toHaveBeenCalledTimes(1)
         expect(navigateToEditParcel.mock.calls[0][1].id).toBe(sampleParcel.id)
       }
+    } finally {
+      wrapper.unmount()
+      delete registerItem.theOtherCountryCode
+    }
+  })
+
+  it('prefixes reconciled WBR-N statuses with the assigned split register badge', async () => {
+    registerItem.theOtherCountryCode = 762
+    mockItems.value = [
+      { ...sampleParcel, splitTargetPosition: 1 },
+      { ...sampleParcel, id: 11, splitTargetPosition: 9 },
+      { ...sampleParcel, id: 12, splitTargetPosition: 12 },
+      { ...sampleParcel, id: 13, splitTargetPosition: 2, dangerousGoods: true },
+      { ...sampleParcel, id: 14 }
+    ]
+    const wrapper = mount(WbrNParcelsList, {
+      props: { registerId: 7 },
+      global: { stubs: { ...globalStubs, ClickableCell: false } }
+    })
+    try {
+      await resolveAll()
+      const labels = wrapper.findAll('.parcel-status-label')
+      expect(labels.map(label => label.text())).toEqual(Array(5).fill('Status 5'))
+      const badges = wrapper.findAll('.parcel-status-label__badge')
+      expect(badges.map(badge => badge.get('[data-testid="fa-icon"]').attributes('data-icon'))).toEqual([
+        '1', '9', '0', 'skull-crossbones'
+      ])
+      expect(badges[2].attributes('aria-label')).toBe('Реестр после разделения № 12')
+      expect(badges[3].attributes('aria-label')).toBe('Опасный груз')
+      expect(labels[4].find('[role="img"]').exists()).toBe(false)
+      expect(labels[0].element.firstElementChild.contains(badges[0].element)).toBe(true)
     } finally {
       wrapper.unmount()
       delete registerItem.theOtherCountryCode

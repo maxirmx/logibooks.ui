@@ -258,7 +258,7 @@ function closeDecisions() {
         />
       </template>
       <template #source="{ item, label, canOpenParcel, openParcel }">
-        <button v-if="canOpenSourceReport(item)" type="button" class="decision-link" @click="openReportSource(item)">
+        <button v-if="canOpenSourceReport(item)" type="button" class="source-action" @click="openReportSource(item)">
           {{ label }}
         </button>
         <span v-else-if="item.source === SYNC_SOURCE || item.source === REPORT_SOURCE"
@@ -301,9 +301,12 @@ function closeDecisions() {
 .unlinked-source {
   cursor: default;
 }
+.source-action,
 .decision-link {
   cursor: pointer;
   text-align: start;
+}
+.decision-link {
   text-decoration: underline;
 }
 .goods-table .clickable-cell:not(.clickable-cell-disabled) > td {

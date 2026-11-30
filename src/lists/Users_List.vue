@@ -7,7 +7,7 @@ import DataTablePaginationFooter from '@/components/DataTablePaginationFooter.vu
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import router from '@/router'
 
-import { onMounted, ref } from 'vue'
+import { computed, getCurrentScope, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useUsersStore } from '@/stores/users.store.js'
 import { useWarehousesStore } from '@/stores/warehouses.store.js'
@@ -21,7 +21,8 @@ import { mdiMagnify } from '@mdi/js'
 import {
   getCredentials,
   hasAllWarehouseAccess,
-  isAutomatedSystem
+  isAutomatedSystem,
+  roleAdapterSher
 } from '@/helpers/user.roles.js'
 import { runWithAlert } from '@/helpers/notification.helpers.js'
 
@@ -32,11 +33,17 @@ const { users, loading } = storeToRefs(usersStore)
 const warehousesStore = useWarehousesStore()
 const alertStore = useAlertStore()
 const runningAction = ref(false)
+const scope = getCurrentScope()
+const sherRoleName = computed(() => usersStore.getRoleName(roleAdapterSher))
 
 onMounted(() =>
   runWithAlert(
-    () => Promise.all([usersStore.ensureLoaded(), warehousesStore.ensureLoaded()]),
-    { fallback: 'Не удалось загрузить пользователей и склады' }
+    () => Promise.all([
+      usersStore.ensureLoaded(),
+      usersStore.ensureOpsLoaded(),
+      warehousesStore.ensureLoaded()
+    ]),
+    { fallback: 'Не удалось загрузить пользователей, роли и склады', scope }
   )
 )
 
@@ -74,13 +81,21 @@ const createOptions = [
 ]
 
 function getWarehouseNames(item) {
-  if (hasAllWarehouseAccess(item)) {
-    return ['Все']
-  }
+  const roles = item?.roles ?? []
+  const isSher = roles.includes(roleAdapterSher)
+  if (!isSher && hasAllWarehouseAccess(item)) return ['Все']
 
-  return (item?.warehouseIds ?? [])
+  const names = (item?.warehouseIds ?? [])
     .map((warehouseId) => warehousesStore.getWarehouseName(warehouseId))
     .filter((name) => name)
+  if (!isSher) return names
+
+  const warehouseNames = names.length ? names : ['Нет доступа']
+  return roles.length > 1 ? warehouseNames.map((name) => `${sherRoleName.value} — ${name}`) : warehouseNames
+}
+
+function getUserCredentials(item) {
+  return getCredentials(item, sherRoleName.value)
 }
 
 function filterUsers(value, query, item) {
@@ -102,7 +117,7 @@ function filterUsers(value, query, item) {
     return true
   }
 
-  const crd = getCredentials(i)
+  const crd = getUserCredentials(i)
   if (crd.toLocaleUpperCase().indexOf(q) !== -1) {
     return true
   }
@@ -220,7 +235,7 @@ const headers = [
         </template>
 
         <template v-slot:[`item.credentials`]="{ item }">
-          <span v-html="getCredentials(item)"></span>
+          <span>{{ getUserCredentials(item) }}</span>
         </template>
 
         <template v-slot:[`item.warehouses`]="{ item }">

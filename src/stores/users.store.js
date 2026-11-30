@@ -70,10 +70,16 @@ export const useUsersStore = defineStore('users', () => {
   const loading = ref(false)
   const error = ref(null)
   const isInitialized = ref(false)
+  const ops = ref(null)
+  let opsPromise = null
   
   // getters
   const getUserById = (id) => {
     return users.value.find((user) => user.id === id)
+  }
+
+  function getRoleName(code) {
+    return ops.value?.roles?.find((role) => role.code === code)?.name ?? code
   }
   
   // actions
@@ -113,6 +119,20 @@ export const useUsersStore = defineStore('users', () => {
     if (!isInitialized.value && !loading.value) {
       await getAll()
     }
+  }
+
+  async function ensureOpsLoaded() {
+    if (ops.value) return ops.value
+
+    if (!opsPromise) {
+      opsPromise = fetchWrapper.get(`${baseUrl}/ops`)
+        .then((response) => {
+          ops.value = response
+          return response
+        })
+        .finally(() => { opsPromise = null })
+    }
+    return opsPromise
   }
 
   async function getById(id, trnslt = false, refresh = false) {
@@ -220,14 +240,17 @@ export const useUsersStore = defineStore('users', () => {
     loading,
     error,
     isInitialized,
+    ops,
     // getters
     getUserById,
+    getRoleName,
     // actions
     add,
     getAll,
     getById,
     update,
     delete: deleteUser,
-    ensureLoaded
+    ensureLoaded,
+    ensureOpsLoaded
   }
 })

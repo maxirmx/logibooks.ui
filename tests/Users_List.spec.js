@@ -4,14 +4,16 @@
 // This file is a part of Logibooks ui application
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import UsersList from '@/lists/Users_List.vue'
 import ActionButton2L from '@/components/ActionButton2L.vue'
 import { vuetifyStubs } from './helpers/test-utils'
+import { getErrorMessage } from '@/helpers/error.helpers.js'
 import {
   roleAdapter1C,
   roleAdapterAlta,
+  roleAdapterSher,
   roleAdmin,
   roleLogist,
   roleWhManager,
@@ -60,13 +62,16 @@ const mockUsers = ref([
 const mockAlert = ref(null)
 const mockLoading = ref(false)
 const mockError = ref(null)
+const mockSherRoleName = ref('Адаптер грузового терминала')
 const mockUsersStore = {
   users: mockUsers,
   loading: mockLoading,
   error: mockError,
   getAll: vi.fn(),
   delete: vi.fn(),
-  ensureLoaded: vi.fn().mockResolvedValue(undefined)
+  ensureLoaded: vi.fn().mockResolvedValue(undefined),
+  ensureOpsLoaded: vi.fn().mockResolvedValue(undefined),
+  getRoleName: vi.fn((code) => code === roleAdapterSher ? mockSherRoleName.value : code)
 }
 
 const mockWarehousesStore = {
@@ -198,6 +203,8 @@ describe('Users_List.vue', () => {
     mockUsersStore.getAll = vi.fn()
     mockUsersStore.delete = vi.fn().mockResolvedValue()
     mockUsersStore.ensureLoaded = vi.fn().mockResolvedValue(undefined)
+    mockUsersStore.ensureOpsLoaded.mockReset().mockResolvedValue(undefined)
+    mockSherRoleName.value = 'Адаптер грузового терминала'
     mockWarehousesStore.ensureLoaded = vi.fn().mockResolvedValue(undefined)
     mockWarehousesStore.getWarehouseName = vi.fn(
       (id) => ({ 1: 'Warehouse One', 2: 'Warehouse Two' }[id] || String(id))
@@ -234,6 +241,42 @@ describe('Users_List.vue', () => {
   }
 
   describe('Component Rendering', () => {
+    it('uses the role name loaded from ops for the credentials, search and warehouse scope', async () => {
+      const account = {
+        id: 5, firstName: '', lastName: 'Cargo', patronymic: '', email: 'cargo',
+        roles: [roleAdapterSher, roleAdapterAlta], warehouseIds: [2]
+      }
+      mockUsers.value = [account]
+      mockSherRoleName.value = roleAdapterSher
+      mockUsersStore.ensureOpsLoaded.mockImplementationOnce(async () => {
+        mockSherRoleName.value = '<Грузовой терминал>'
+      })
+
+      createWrapper()
+      await flushPromises()
+
+      expect(mockUsersStore.ensureOpsLoaded).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('Адаптер Альта, <Грузовой терминал>')
+      expect(wrapper.text()).toContain('<Грузовой терминал> — Warehouse Two')
+      expect(wrapper.vm.filterUsers(null, 'грузовой терминал', { raw: account })).toBe(true)
+    })
+
+    it('shows one Russian page alert when loading role metadata fails', async () => {
+      const error = new Error('Request failed')
+      mockUsersStore.ensureOpsLoaded.mockRejectedValueOnce(error)
+      mockAlertStore.error.mockImplementation((value, { fallback }) => {
+        mockAlert.value = { id: 1, severity: 'error', message: getErrorMessage(value, fallback) }
+      })
+
+      createWrapper()
+      await flushPromises()
+
+      expect(mockAlertStore.error).toHaveBeenCalledTimes(1)
+      const alerts = wrapper.findAll('.page-alert-region [role="alert"]')
+      expect(alerts).toHaveLength(1)
+      expect(alerts[0].text()).toContain('Не удалось загрузить пользователей, роли и склады')
+      expect(alerts[0].text()).not.toContain(error.message)
+    })
 
     it('prefixes human and automated-system names with their account icons', () => {
       mockUsers.value = [
@@ -269,6 +312,17 @@ describe('Users_List.vue', () => {
   describe('User Functions', () => {
     beforeEach(() => {
       createWrapper()
+    })
+
+    it('shows the warehouse scope of Sher accounts even with another adapter role', () => {
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterSher], warehouseIds: [] }))
+        .toEqual(['Нет доступа'])
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterSher], warehouseIds: [1] }))
+        .toEqual(['Warehouse One'])
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterSher, roleAdapterAlta], warehouseIds: [2] }))
+        .toEqual([`${mockSherRoleName.value} — Warehouse Two`])
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterAlta], warehouseIds: [2] }))
+        .toEqual(['Все'])
     })
 
     it('navigates automated systems to their dedicated editor', () => {

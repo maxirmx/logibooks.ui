@@ -9,6 +9,7 @@ import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { createLocalStorageMock } from './helpers/test-utils.js'
 import {
+  roleAdapterSher,
   roleAdmin,
   roleLogist,
   roleSrLogist,
@@ -75,6 +76,31 @@ describe('users store', () => {
   })
 
   describe('actions', () => {
+    it('loads the role names from Core and shares the cached catalog across callers', async () => {
+      const ops = { roles: [{ value: 1027, code: roleAdapterSher, name: 'Адаптер грузового терминала' }] }
+      fetchWrapper.get.mockResolvedValue(ops)
+      const store = useUsersStore()
+
+      expect(store.getRoleName(roleAdapterSher)).toBe(roleAdapterSher)
+      const results = await Promise.all([store.ensureOpsLoaded(), store.ensureOpsLoaded()])
+      expect(results).toEqual([ops, ops])
+      expect(await store.ensureOpsLoaded()).toEqual(ops)
+      expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('http://localhost:8080/api/users/ops')
+      expect(store.getRoleName(roleAdapterSher)).toBe(ops.roles[0].name)
+      expect(store.getRoleName('unknown-role')).toBe('unknown-role')
+    })
+
+    it('propagates an ops load failure and allows a later caller to load the catalog', async () => {
+      const error = new Error('Request failed')
+      const ops = { roles: [] }
+      fetchWrapper.get.mockRejectedValueOnce(error).mockResolvedValueOnce(ops)
+      const store = useUsersStore()
+
+      await expect(store.ensureOpsLoaded()).rejects.toBe(error)
+      await expect(store.ensureOpsLoaded()).resolves.toEqual(ops)
+      expect(fetchWrapper.get).toHaveBeenCalledTimes(2)
+    })
+
     it('add calls API with translated user when trnslt=true', async () => {
       fetchWrapper.post.mockResolvedValue({})
       fetchWrapper.get.mockResolvedValue([])

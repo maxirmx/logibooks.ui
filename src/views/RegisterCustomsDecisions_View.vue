@@ -3,7 +3,7 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
-import CustomsDecisionsList from '@/lists/CustomsDecisions_List.vue'
+import RegisterCustomsDecisionsList from '@/lists/RegisterCustomsDecisions_List.vue'
 
 defineProps({
   registerId: { type: Number, required: true },
@@ -12,5 +12,5 @@ defineProps({
 </script>
 
 <template>
-  <CustomsDecisionsList :key="registerId" :register-id="registerId" :dec-id="decId" />
+  <RegisterCustomsDecisionsList :key="registerId" :register-id="registerId" :dec-id="decId" />
 </template>

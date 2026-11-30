@@ -5,6 +5,7 @@
 
 import DataTablePaginationFooter from '@/components/DataTablePaginationFooter.vue'
 import UserDisplay from '@/components/UserDisplay.vue'
+import { buildCustomsReportDecisionsLocation } from '@/helpers/customs.navigation.helpers.js'
 import { formatDateTime } from '@/helpers/date.formatters.js'
 import { reportError } from '@/helpers/error.helpers.js'
 import { runWithAlert } from '@/helpers/notification.helpers.js'
@@ -230,8 +231,18 @@ const tableItems = computed(() =>
   })
 )
 
+function canDeleteReport(report) {
+  return authStore.isShiftLeadPlus && report?.deletionBlockedByReadOnlyRegister === false
+}
+
+function deleteReportTooltip(report) {
+  if (report.deletionBlockedByReadOnlyRegister === true) return 'Отчёт связан с реестром, закрытым для изменений'
+  if (report.deletionBlockedByReadOnlyRegister !== false) return 'Возможность удаления отчёта неизвестна'
+  return 'Удалить информацию об отчёте'
+}
+
 async function handleDeleteReport(report) {
-  if (!report?.id || runningAction.value || !authStore.isShiftLeadPlus) return
+  if (!report?.id || runningAction.value || !canDeleteReport(report)) return
 
   const ownsAction = startAction()
   try {
@@ -244,7 +255,7 @@ async function handleDeleteReport(report) {
       content
     })
 
-    if (!confirmed || !ownsAction()) return
+    if (!confirmed || !ownsAction() || !canDeleteReport(reports.value.find(item => item.id === report.id))) return
 
     showActionDialog('delete-report')
     await customsReportsStore.remove(report.id)
@@ -258,15 +269,7 @@ async function handleDeleteReport(report) {
 }
 
 function viewDecisions(report) {
-  const query = {}
-  if (report?.masterInvoice) {
-    query.masterInvoice = report.masterInvoice
-  }
-
-  return runWithAlert(() => router.push({
-    path: `/customs-reports/${report.id}/decisions`,
-    query
-  }), {
+  return runWithAlert(() => router.push(buildCustomsReportDecisionsLocation(report.id, { masterInvoice: report.masterInvoice })), {
     fallback: 'Не удалось открыть решения о выпуске',
     scope: componentScope
   })
@@ -414,9 +417,9 @@ function viewDecisions(report) {
                     v-if="authStore.isShiftLeadPlus"
                     :item="item"
                     icon="fa-solid fa-trash-can"
-                    tooltip-text="Удалить информацию об отчёте"
+                    :tooltip-text="deleteReportTooltip(item)"
                     data-testid="reports-delete-button"
-                    :disabled="loading || runningAction"
+                    :disabled="loading || runningAction || !canDeleteReport(item)"
                     @click="handleDeleteReport(item)"
                   />
                 </div>

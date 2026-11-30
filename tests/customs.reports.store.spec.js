@@ -252,6 +252,18 @@ describe('customs.reports.store', () => {
     expect(store.decisionsCustomsProcedure).toBeNull()
   })
 
+  it('passes the exact decision to follow to the report endpoint', async () => {
+    const response = { items: [{ id: 41 }], pagination: { currentPage: 3, totalCount: 41 } }
+    fetchWrapper.get.mockResolvedValue(response)
+    const store = useCustomsReportsStore()
+
+    await expect(store.getDecisions(10, { followDecisionId: 41 })).resolves.toEqual(response)
+    const url = new URL(fetchWrapper.get.mock.calls[0][0])
+    expect(url.pathname).toBe('/api/customsreports/10/decisions')
+    expect(url.searchParams.get('followDecisionId')).toBe('41')
+    expect(store.decisions).toEqual([{ id: 41 }])
+  })
+
   it.each(['getReports'])('discards late data from the previous account for %s', async (load) => {
     const auth = useAuthStore()
     auth.user = { id: 1 }

@@ -409,12 +409,50 @@ describe('CustomsReports_List.vue', () => {
     expect(assignedInputValue).toBe('')
   })
 
-  it('shows alert when deleting report fails', async () => {
+  it('disables deletion for reports tied to read-only registers or missing current eligibility', async () => {
+    reportsRef.value = [
+      { id: 11, deletionBlockedByReadOnlyRegister: true },
+      { id: 12 },
+      { id: 13, deletionBlockedByReadOnlyRegister: false, errorRegisterReadOnlyRecords: 1 }
+    ]
+    const wrapper = mount(CustomsReportsList, { global: { stubs: { ...testStubs, ActionButton: false } } })
+    await flushPromises()
+
+    const buttons = wrapper.findAll('[data-testid="reports-delete-button"]')
+    expect(buttons.map(button => button.element.disabled)).toEqual([true, true, false])
+    expect(wrapper.find('[aria-label="Отчёт связан с реестром, закрытым для изменений"]').exists()).toBe(true)
+    await buttons[0].trigger('click')
+    await buttons[1].trigger('click')
+    await wrapper.vm.handleDeleteReport(reportsRef.value[0])
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(removeMock).not.toHaveBeenCalled()
+  })
+
+  it('checks the latest report eligibility again after confirmation', async () => {
+    reportsRef.value = [{ id: 11, deletionBlockedByReadOnlyRegister: false }]
+    const confirmation = Promise.withResolvers()
+    confirmMock.mockReturnValueOnce(confirmation.promise)
+    const wrapper = mount(CustomsReportsList, { global: { stubs: testStubs } })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="reports-delete-button"]').trigger('click')
+    reportsRef.value = [{ id: 11, deletionBlockedByReadOnlyRegister: true }]
+    confirmation.resolve(true)
+    await flushPromises()
+
+    expect(confirmMock).toHaveBeenCalledOnce()
+    expect(removeMock).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="reports-delete-button"]').element.disabled).toBe(true)
+    expect(wrapper.get('.action-dialog-stub').attributes('data-show')).toBe('false')
+  })
+
+  it('shows alert when a report becomes read-only after loading', async () => {
     reportsRef.value = [
       {
         id: 11,
         success: false,
-        fileName: 'bad'
+        fileName: 'bad',
+        deletionBlockedByReadOnlyRegister: false
       }
     ]
     reportsTotalCountRef.value = 1
@@ -447,7 +485,8 @@ describe('CustomsReports_List.vue', () => {
       {
         id: 9,
         success: false,
-        fileName: 'nope'
+        fileName: 'nope',
+        deletionBlockedByReadOnlyRegister: false
       }
     ]
     reportsTotalCountRef.value = 1
@@ -473,7 +512,7 @@ describe('CustomsReports_List.vue', () => {
 
   it('keeps delete progress through the refresh and consumes a queued filter load', async () => {
     vi.useFakeTimers()
-    reportsRef.value = [{ id: 11, fileName: 'report.xlsx' }]
+    reportsRef.value = [{ id: 11, fileName: 'report.xlsx', deletionBlockedByReadOnlyRegister: false }]
     const confirmation = Promise.withResolvers()
     const deletion = Promise.withResolvers()
     const refresh = Promise.withResolvers()
@@ -515,7 +554,7 @@ describe('CustomsReports_List.vue', () => {
   })
 
   it('reports a failed post-delete refresh as a list error and closes progress', async () => {
-    reportsRef.value = [{ id: 11 }]
+    reportsRef.value = [{ id: 11, deletionBlockedByReadOnlyRegister: false }]
     confirmMock.mockResolvedValueOnce(true)
     removeMock.mockResolvedValueOnce(undefined)
     const wrapper = mount(CustomsReportsList, { global: { stubs: testStubs } })
@@ -531,7 +570,7 @@ describe('CustomsReports_List.vue', () => {
   })
 
   it('keeps new delete progress open when an old upload finishes', async () => {
-    reportsRef.value = [{ id: 11 }]
+    reportsRef.value = [{ id: 11, deletionBlockedByReadOnlyRegister: false }]
     const upload = Promise.withResolvers()
     const deletion = Promise.withResolvers()
     uploadMock.mockReturnValueOnce(upload.promise)
@@ -626,7 +665,7 @@ describe('CustomsReports_List.vue', () => {
   })
 
   it.each(['list load'])('keeps a rejected superseded %s out of the page alerts', async (operation) => {
-    reportsRef.value = [{ id: 11, fileName: 'current-report.xlsx' }]
+    reportsRef.value = [{ id: 11, fileName: 'current-report.xlsx', deletionBlockedByReadOnlyRegister: false }]
     const error = new Error('Ошибка предыдущего запроса')
     const superseded = new SupersededReportsRequestError(error)
     const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => {})

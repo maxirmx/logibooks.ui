@@ -73,11 +73,12 @@ describe('router guards', () => {
   it('loads the decisions view for the current report and keeps its role guard', async () => {
     authStore.user = { id: 1 }
     authStore.isSrLogistPlus = true
-    await router.push('/customs-reports/41/decisions?masterInvoice=MAWB-42')
+    await router.push('/customs-reports/41/decisions?masterInvoice=MAWB-42&decisionId=271')
 
     const route = router.currentRoute.value
     expect(route.name).toBe('Решения о выпуске')
-    expect(route.matched.at(-1).props.default(route)).toEqual({ reportId: 41, masterInvoice: 'MAWB-42' })
+    expect(route.matched.at(-1).props.default(route)).toEqual({ reportId: 41, masterInvoice: 'MAWB-42', decisionId: 271, returnUrl: null })
+    expect(route.matched.at(-1).props.default({ ...route, query: { decisionId: 'invalid' } }).decisionId).toBeNull()
 
     authStore.isSrLogistPlus = false
     await router.push('/customs-reports/42/decisions')

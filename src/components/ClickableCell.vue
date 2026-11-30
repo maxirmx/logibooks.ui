@@ -5,6 +5,7 @@
 
 const props = defineProps({
   item: { type: Object, required: true },
+  tag: { type: String, default: 'span' },
   displayValue: { type: [String, Number, null, undefined], default: '' },
   cellClass: { type: String, default: 'clickable-cell' },
   showBookmark: { type: Boolean, default: false },
@@ -23,7 +24,8 @@ function handleClick(event) {
 </script>
 
 <template>
-  <span
+  <component
+    :is="tag"
     :class="[cellClass, disabled ? disabledClass : '']"
     :aria-disabled="disabled ? 'true' : undefined"
     @click="handleClick"
@@ -36,7 +38,7 @@ function handleClick(event) {
     <slot :item="item" :value="displayValue">
       {{ displayValue }}
     </slot>
-  </span>
+  </component>
 </template>
 
 <style scoped>

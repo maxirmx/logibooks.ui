@@ -5,15 +5,21 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { shallowRef } from 'vue'
+import { getErrorMessage } from '@/helpers/error.helpers.js'
 import AutomatedSystemSettings from '@/dialogs/AutomatedSystem_Settings.vue'
-import { roleAdapter1C, roleAdapterRegister, roleLogist } from '@/helpers/user.roles.js'
+import { roleAdapter1C, roleAdapterRegister, roleAdapterSher, roleLogist } from '@/helpers/user.roles.js'
+
+const notification = shallowRef(null)
 
 const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   update: vi.fn(),
   getById: vi.fn(),
   push: vi.fn(),
-  alertError: vi.fn()
+  alertError: vi.fn(),
+  getWarehouses: vi.fn(),
+  warehouses: []
 }))
 
 vi.mock('@/stores/users.store.js', () => ({
@@ -24,9 +30,18 @@ vi.mock('@/stores/users.store.js', () => ({
   })
 }))
 
+vi.mock('@/stores/warehouses.store.js', () => ({
+  useWarehousesStore: () => ({ getAll: mocks.getWarehouses, warehouses: mocks.warehouses })
+}))
+
 vi.mock('@/stores/alert.store.js', () => ({
   useAlertStore: () => ({
-    error: mocks.alertError
+    get alert() { return notification.value },
+    error(...args) {
+      mocks.alertError(...args)
+      const [value, options] = args
+      notification.value = { id: 1, severity: 'error', message: getErrorMessage(value, options?.fallback) }
+    }
   })
 }))
 
@@ -50,7 +65,7 @@ const FormStub = {
       return handler(this.initialValues, {})
     }
   },
-  template: '<form><slot :errors="{}" :isSubmitting="false" :handleSubmit="handleSubmit" /></form>'
+  template: '<form><slot :errors="{}" :isSubmitting="false" :handleSubmit="handleSubmit" :values="initialValues" /></form>'
 }
 
 const FieldStub = {
@@ -90,6 +105,7 @@ async function mountDialog(props, stubs = {}) {
 describe('AutomatedSystem_Settings.vue', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    notification.value = null
     mocks.add.mockResolvedValue(undefined)
     mocks.update.mockResolvedValue(undefined)
     mocks.getById.mockResolvedValue({
@@ -101,6 +117,8 @@ describe('AutomatedSystem_Settings.vue', () => {
       roles: [roleAdapter1C]
     })
     mocks.push.mockResolvedValue(undefined)
+    mocks.getWarehouses.mockResolvedValue(undefined)
+    mocks.warehouses = [{ id: 3, name: 'Склад А' }, { id: 7, name: 'Склад Б' }]
   })
 
   it('submits from the save action using the Form slot handleSubmit contract', async () => {
@@ -147,11 +165,12 @@ describe('AutomatedSystem_Settings.vue', () => {
   describe('responsive role controls with real form validation', () => {
     let wrapper
 
-    async function mountRoleForm() {
+    async function mountRoleForm(stubs = {}) {
       const mounted = await mountDialog({ register: true }, {
         Form: false,
         Field: false,
-        FieldError: false
+        FieldError: false,
+        ...stubs
       })
       wrapper = mounted.wrapper
       await wrapper.get('#lastName').setValue('Сарафан')
@@ -161,6 +180,99 @@ describe('AutomatedSystem_Settings.vue', () => {
     }
 
     afterEach(() => wrapper?.unmount())
+
+    it('creates Sher with the selected numeric warehouse IDs', async () => {
+      await mountRoleForm()
+      expect(wrapper.find('#sher-warehouse-3').exists()).toBe(false)
+
+      await wrapper.get('#roleAdapterSher').setValue(true)
+      await flushPromises()
+      await wrapper.get('#sher-warehouse-7').setValue(true)
+      await wrapper.get('.header-actions button').trigger('click')
+      await vi.waitFor(() => expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({
+        roles: [roleAdapterSher], warehouseIds: [7]
+      })))
+      expect(mocks.getWarehouses).toHaveBeenCalledTimes(1)
+    })
+
+    it('saves an empty warehouse list when there are no available warehouses', async () => {
+      mocks.warehouses = []
+      await mountRoleForm()
+      await wrapper.get('#roleAdapterSher').setValue(true)
+      await flushPromises()
+      expect(wrapper.get('[aria-labelledby="sher-warehouses-label"]').text()).toContain('Склады отсутствуют')
+      await wrapper.get('.header-actions button').trigger('click')
+      await vi.waitFor(() => expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({
+        roles: [roleAdapterSher], warehouseIds: []
+      })))
+    })
+
+    it('keeps the Sher form open after a warehouse load error and allows another selection', async () => {
+      const failure = new Error('Request failed')
+      mocks.getWarehouses.mockRejectedValueOnce(failure)
+      await mountRoleForm({ PageAlertRegion: false })
+      await wrapper.get('#roleAdapterSher').setValue(true)
+      await flushPromises()
+      expect(mocks.alertError).toHaveBeenCalledExactlyOnceWith(failure, {
+        fallback: 'Не удалось загрузить список складов'
+      })
+      const alerts = wrapper.findAll('.page-alert-region [role="alert"]')
+      expect(alerts).toHaveLength(1)
+      expect(alerts[0].text()).toContain('Не удалось загрузить список складов')
+      expect(wrapper.get('.header-actions button').element.disabled).toBe(true)
+      expect(mocks.add).not.toHaveBeenCalled()
+      expect(mocks.push).not.toHaveBeenCalled()
+
+      await wrapper.get('#roleAdapterSher').setValue(false)
+      await wrapper.get('#roleAdapterSher').setValue(true)
+      await flushPromises()
+      expect(wrapper.find('#sher-warehouse-3').exists()).toBe(true)
+      expect(wrapper.get('.header-actions button').element.disabled).toBe(false)
+    })
+
+    it('loads the saved Sher warehouse and clears assignments when removing the role', async () => {
+      mocks.getById.mockResolvedValueOnce({
+        id: 7, lastName: 'Перевозчик', email: 'cargo', roles: [roleAdapterSher, roleAdapter1C], warehouseIds: [3]
+      })
+      const mounted = await mountDialog({ register: false, id: 7 }, {
+        Form: false, Field: false, FieldError: false
+      })
+      wrapper = mounted.wrapper
+      expect(wrapper.get('#sher-warehouse-3').element.checked).toBe(true)
+      expect(wrapper.get('#sher-warehouse-7').element.checked).toBe(false)
+      await wrapper.get('#roleAdapterSher').setValue(false)
+      expect(wrapper.get('#sher-warehouses-label').element.parentElement.style.display).toBe('none')
+      await wrapper.get('.header-actions button').trigger('click')
+      await vi.waitFor(() => expect(mocks.update).toHaveBeenCalledWith(7, expect.objectContaining({
+        roles: [roleAdapter1C], warehouseIds: []
+      })))
+    })
+
+    it.each([[3], [3, 7]].map((ids) => ({ ids })))('keeps $ids selected after toggling Sher off and on', async ({ ids }) => {
+      mocks.warehouses = mocks.warehouses.filter((warehouse) => ids.includes(warehouse.id))
+      mocks.getById.mockResolvedValueOnce({
+        id: 7, lastName: 'Перевозчик', email: 'cargo', roles: [roleAdapterSher, roleAdapter1C], warehouseIds: ids
+      })
+      const mounted = await mountDialog({ register: false, id: 7 }, {
+        Form: false, Field: false, FieldError: false
+      })
+      wrapper = mounted.wrapper
+
+      const panel = wrapper.get('#sher-warehouses-label').element.parentElement
+      await wrapper.get('#roleAdapterSher').setValue(false)
+      expect(panel.style.display).toBe('none')
+      await wrapper.get('#roleAdapterSher').setValue(true)
+      expect(panel.style.display).not.toBe('none')
+      for (const id of ids) {
+        expect(wrapper.get('#sher-warehouse-' + id).element.checked).toBe(true)
+      }
+
+      await wrapper.get('.header-actions button').trigger('click')
+      await vi.waitFor(() => expect(mocks.update).toHaveBeenCalledWith(7, expect.objectContaining({
+        roles: expect.arrayContaining([roleAdapterSher, roleAdapter1C]), warehouseIds: ids
+      })))
+      expect(mocks.getWarehouses).toHaveBeenCalledTimes(1)
+    })
 
     it('renders one role error below the group and retries with the register role', async () => {
       await mountRoleForm()

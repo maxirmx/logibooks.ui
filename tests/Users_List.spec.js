@@ -12,6 +12,7 @@ import { vuetifyStubs } from './helpers/test-utils'
 import {
   roleAdapter1C,
   roleAdapterAlta,
+  roleAdapterSher,
   roleAdmin,
   roleLogist,
   roleWhManager,
@@ -269,6 +270,17 @@ describe('Users_List.vue', () => {
   describe('User Functions', () => {
     beforeEach(() => {
       createWrapper()
+    })
+
+    it('shows the warehouse scope of Sher accounts even with another adapter role', () => {
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterSher], warehouseIds: [] }))
+        .toEqual(['Нет доступа'])
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterSher], warehouseIds: [1] }))
+        .toEqual(['Warehouse One'])
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterSher, roleAdapterAlta], warehouseIds: [2] }))
+        .toEqual(['Адаптер Шерметево Карго — Warehouse Two'])
+      expect(wrapper.vm.getWarehouseNames({ roles: [roleAdapterAlta], warehouseIds: [2] }))
+        .toEqual(['Все'])
     })
 
     it('navigates automated systems to their dedicated editor', () => {

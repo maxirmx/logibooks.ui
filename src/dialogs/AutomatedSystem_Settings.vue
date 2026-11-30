@@ -17,10 +17,13 @@ import {
   isAutomatedSystem,
   roleAdapter1C,
   roleAdapterAlta,
-  roleAdapterRegister
+  roleAdapterRegister,
+  roleAdapterSher,
+  roleAdapterSherName
 } from '@/helpers/user.roles.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useUsersStore } from '@/stores/users.store.js'
+import { useWarehousesStore } from '@/stores/warehouses.store.js'
 
 const props = defineProps({
   register: {
@@ -34,6 +37,9 @@ const props = defineProps({
 })
 
 const usersStore = useUsersStore()
+const warehousesStore = useWarehousesStore()
+const warehousesLoaded = ref(false)
+const warehousesLoading = ref(false)
 const alertStore = useAlertStore()
 const initializationFailed = ref(false)
 const showPassword = ref(false)
@@ -43,7 +49,8 @@ const initialValues = ref({
   email: '',
   password: '',
   password2: '',
-  roles: []
+  roles: [],
+  warehouseIds: []
 })
 
 const pwdErr =
@@ -73,6 +80,24 @@ const schema = Yup.object().shape({
     .oneOf([Yup.ref('password')], 'Пароли должны совпадать')
 })
 
+async function loadSherWarehouses() {
+  if (warehousesLoaded.value || warehousesLoading.value) return
+
+  warehousesLoading.value = true
+  try {
+    await warehousesStore.getAll()
+    warehousesLoaded.value = true
+  } catch (error) {
+    alertStore.error(error, { fallback: 'Не удалось загрузить список складов' })
+  } finally {
+    warehousesLoading.value = false
+  }
+}
+
+function onSherRoleChange(event) {
+  if (event.target.checked) return loadSherWarehouses()
+}
+
 async function initialize() {
   if (props.register) return
 
@@ -89,8 +114,10 @@ async function initialize() {
       email: loaded.email ?? '',
       password: '',
       password2: '',
-      roles: (loaded.roles ?? []).filter((role) => automatedSystemRoles.includes(role))
+      roles: (loaded.roles ?? []).filter((role) => automatedSystemRoles.includes(role)),
+      warehouseIds: [...(loaded.warehouseIds ?? [])]
     }
+    if (initialValues.value.roles.includes(roleAdapterSher)) await loadSherWarehouses()
   } catch (error) {
     initializationFailed.value = true
     alertStore.error(error, { fallback: 'Не удалось загрузить автоматизированную систему' })
@@ -115,6 +142,12 @@ async function onSubmit(values, { setErrors } = {}) {
     roles: (values.roles ?? []).filter((role) => automatedSystemRoles.includes(role))
   }
   if (!payload.password) delete payload.password
+  if (payload.roles.includes(roleAdapterSher)) {
+    if (!warehousesLoaded.value) return
+    payload.warehouseIds = [...(values.warehouseIds ?? [])]
+  } else if (initialValues.value.roles.includes(roleAdapterSher)) {
+    payload.warehouseIds = []
+  }
 
   try {
     if (props.register) {
@@ -142,7 +175,7 @@ async function onSubmit(values, { setErrors } = {}) {
       :validation-schema="schema"
       @invalid-submit="focusFirstInvalidField"
       @submit="onSubmit"
-      v-slot="{ errors, isSubmitting, handleSubmit }"
+      v-slot="{ errors, isSubmitting, handleSubmit, values }"
     >
       <div class="header-with-actions">
         <h1 class="primary-heading">
@@ -154,7 +187,7 @@ async function onSubmit(values, { setErrors } = {}) {
             icon="fa-solid fa-check-double"
             icon-size="2x"
             :tooltip-text="register ? 'Зарегистрировать' : 'Сохранить'"
-            :disabled="isSubmitting || initializationFailed"
+            :disabled="isSubmitting || initializationFailed || (values.roles?.includes(roleAdapterSher) && !warehousesLoaded)"
             @click="handleSubmit(onSubmit)"
           />
           <ActionButton
@@ -288,8 +321,40 @@ async function onSubmit(values, { setErrors } = {}) {
               />
               <label for="roleAdapterRegister">Адаптер реестров</label>
             </div>
+            <div class="role-option">
+              <Field
+                id="roleAdapterSher"
+                name="roles"
+                type="checkbox"
+                class="checkbox checkbox-styled"
+                :value="roleAdapterSher"
+                @change="onSherRoleChange"
+              />
+              <label for="roleAdapterSher">{{ roleAdapterSherName }}</label>
+            </div>
           </div>
           <FieldError name="roles" :errors="errors" />
+        </div>
+
+        <div v-show="values.roles?.includes(roleAdapterSher)" class="form-group role-group">
+          <span id="sher-warehouses-label" class="label">Доступ к складам</span>
+          <div class="role-selection" role="group" aria-labelledby="sher-warehouses-label">
+            <span v-if="warehousesLoading" role="status">Загружаются склады</span>
+            <template v-else-if="warehousesLoaded">
+              <span v-if="warehousesStore.warehouses.length === 0">Склады отсутствуют</span>
+              <div v-for="warehouse in warehousesStore.warehouses" :key="warehouse.id" class="role-option">
+                <Field
+                  :id="'sher-warehouse-' + warehouse.id"
+                  name="warehouseIds"
+                  type="checkbox"
+                  class="checkbox checkbox-styled"
+                  :value="warehouse.id"
+                />
+                <label :for="'sher-warehouse-' + warehouse.id">{{ warehouse.name }}</label>
+              </div>
+            </template>
+          </div>
+          <FieldError name="warehouseIds" :errors="errors" />
         </div>
       </fieldset>
     </Form>

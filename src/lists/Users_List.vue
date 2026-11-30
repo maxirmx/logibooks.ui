@@ -21,7 +21,9 @@ import { mdiMagnify } from '@mdi/js'
 import {
   getCredentials,
   hasAllWarehouseAccess,
-  isAutomatedSystem
+  isAutomatedSystem,
+  roleAdapterSher,
+  roleAdapterSherName
 } from '@/helpers/user.roles.js'
 import { runWithAlert } from '@/helpers/notification.helpers.js'
 
@@ -74,13 +76,17 @@ const createOptions = [
 ]
 
 function getWarehouseNames(item) {
-  if (hasAllWarehouseAccess(item)) {
-    return ['Все']
-  }
+  const roles = item?.roles ?? []
+  const isSher = roles.includes(roleAdapterSher)
+  if (!isSher && hasAllWarehouseAccess(item)) return ['Все']
 
-  return (item?.warehouseIds ?? [])
+  const names = (item?.warehouseIds ?? [])
     .map((warehouseId) => warehousesStore.getWarehouseName(warehouseId))
     .filter((name) => name)
+  if (!isSher) return names
+
+  const scope = names.length ? names : ['Нет доступа']
+  return roles.length > 1 ? scope.map((name) => roleAdapterSherName + ' — ' + name) : scope
 }
 
 function filterUsers(value, query, item) {

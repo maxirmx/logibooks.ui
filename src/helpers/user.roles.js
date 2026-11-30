@@ -12,6 +12,8 @@ export const roleAdmin = 'administrator'
 export const roleAdapter1C = 'adapter-1c'
 export const roleAdapterAlta = 'adapter-alta'
 export const roleAdapterRegister = 'adapter-register'
+export const roleAdapterSher = 'adapter-sher'
+export const roleAdapterSherName = 'Адаптер Шерметево Карго'
 
 export const keyWhManager = 'WH_MANAGER'
 export const keyWhOperator = 'WH_OPERATOR'
@@ -33,7 +35,7 @@ export const userRoles = [
   roleWhManager
 ]
 
-export const automatedSystemRoles = [roleAdapter1C, roleAdapterAlta, roleAdapterRegister]
+export const automatedSystemRoles = [roleAdapter1C, roleAdapterAlta, roleAdapterRegister, roleAdapterSher]
 
 export const userRoleKeys = {
   roleAdmin: keyAdmin,
@@ -57,7 +59,8 @@ const roleLabels = [
   { role: roleWhOperator, label: 'Оператор склада' },
   { role: roleAdapter1C, label: 'Адаптер 1С' },
   { role: roleAdapterAlta, label: 'Адаптер Альта' },
-  { role: roleAdapterRegister, label: 'Адаптер реестров' }
+  { role: roleAdapterRegister, label: 'Адаптер реестров' },
+  { role: roleAdapterSher, label: roleAdapterSherName }
 ]
 
 const roleFields = [
@@ -69,7 +72,7 @@ const roleFields = [
   { fieldName: 'isWhOperator', key: keyWhOperator, role: roleWhOperator }
 ]
 
-const warehouseOnlyRoles = [roleWhManager, roleWhOperator]
+const warehouseOnlyRoles = [roleWhManager, roleWhOperator, roleAdapterSher]
 
 export function hasRoleFields(user) {
   return roleFields.some(({ fieldName }) => Object.prototype.hasOwnProperty.call(user ?? {}, fieldName))

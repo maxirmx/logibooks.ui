@@ -3,7 +3,7 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import { Form, Field } from 'vee-validate'
 import * as Yup from 'yup'
 import router from '@/router'
@@ -40,6 +40,8 @@ const usersStore = useUsersStore()
 const warehousesStore = useWarehousesStore()
 const warehousesLoaded = ref(false)
 const warehousesLoading = ref(false)
+let disposed = false
+onScopeDispose(() => { disposed = true })
 const alertStore = useAlertStore()
 const initializationFailed = ref(false)
 const showPassword = ref(false)
@@ -88,7 +90,9 @@ async function loadSherWarehouses() {
     await warehousesStore.getAll()
     warehousesLoaded.value = true
   } catch (error) {
-    alertStore.error(error, { fallback: 'Не удалось загрузить список складов' })
+    if (!disposed) {
+      alertStore.error(error, { fallback: 'Не удалось загрузить список складов' })
+    }
   } finally {
     warehousesLoading.value = false
   }

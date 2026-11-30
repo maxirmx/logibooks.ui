@@ -230,6 +230,24 @@ describe('AutomatedSystem_Settings.vue', () => {
       expect(wrapper.get('.header-actions button').element.disabled).toBe(false)
     })
 
+    it('does not publish a warehouse load error after leaving the editor', async () => {
+      let rejectWarehouseLoad
+      mocks.getWarehouses.mockReturnValueOnce(new Promise((_, reject) => { rejectWarehouseLoad = reject }))
+      await mountRoleForm()
+      await wrapper.get('#roleAdapterSher').setValue(true)
+      expect(mocks.getWarehouses).toHaveBeenCalledTimes(1)
+      expect(wrapper.get('[aria-labelledby="sher-warehouses-label"]').text()).toContain('Загружаются склады')
+
+      await wrapper.findAll('.header-actions button')[1].trigger('click')
+      expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/users')
+      wrapper.unmount()
+      wrapper = undefined
+
+      rejectWarehouseLoad(new Error('Request failed'))
+      await flushPromises()
+      expect(mocks.alertError).not.toHaveBeenCalled()
+    })
+
     it('loads the saved Sher warehouse and clears assignments when removing the role', async () => {
       mocks.getById.mockResolvedValueOnce({
         id: 7, lastName: 'Перевозчик', email: 'cargo', roles: [roleAdapterSher, roleAdapter1C], warehouseIds: [3]

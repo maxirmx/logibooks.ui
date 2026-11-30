@@ -174,7 +174,7 @@ export const useCustomsReportsStore = defineStore('customsreports', () => {
     }
   }
 
-  async function getDecisions(reportId) {
+  async function getDecisions(reportId, { followDecisionId } = {}) {
     const requestId = ++latestDecisionsRequestId
     decisionsLoading.value = true
     error.value = null
@@ -189,6 +189,7 @@ export const useCustomsReportsStore = defineStore('customsreports', () => {
       if (authStore.customsdecisions_search) {
         queryParams.append('search', authStore.customsdecisions_search)
       }
+      if (followDecisionId != null) queryParams.set('followDecisionId', followDecisionId)
 
       const response = await fetchWrapper.get(
         `${baseUrl}/${reportId}/decisions?${queryParams.toString()}`

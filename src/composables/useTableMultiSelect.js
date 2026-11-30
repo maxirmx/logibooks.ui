@@ -4,6 +4,7 @@
 
 import { ref, computed, watch, nextTick, toValue } from 'vue'
 import { reportError } from '@/helpers/error.helpers.js'
+import { scrollToLastMatchingTableRow } from '@/helpers/table.scroll.helpers.js'
 
 /**
  * Composable for multi-select behaviour on data tables.
@@ -106,12 +107,7 @@ export function useTableMultiSelect({
 
     nextTick(() => {
       try {
-        const tableElement = dataTableRef.value.$el || dataTableRef.value
-        const selectedRows = tableElement.querySelectorAll('.selected-parcel-row')
-        const lastRow = selectedRows[selectedRows.length - 1]
-        if (lastRow) {
-          lastRow.scrollIntoView?.({ behavior: 'smooth', block: 'center', inline: 'nearest' })
-        }
+        scrollToLastMatchingTableRow(dataTableRef.value, '.selected-parcel-row')
       } catch (error) {
         reportError(error, { context: 'parcel selection scroll' })
       }

@@ -7,15 +7,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ref } from 'vue'
 import CustomsDecisionsList from '@/lists/CustomsDecisions_List.vue'
+import RegisterCustomsDecisionsList from '@/lists/RegisterCustomsDecisions_List.vue'
 import CustomsDecisionsView from '@/views/CustomsDecisions_View.vue'
 import RegisterCustomsDecisionsView from '@/views/RegisterCustomsDecisions_View.vue'
 import RegisterDecsList from '@/lists/RegisterDecs_List.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import ClickableCell from '@/components/ClickableCell.vue'
+import CustomsDecisionsTable from '@/components/CustomsDecisionsTable.vue'
 import PaginationFooter from '@/components/PaginationFooter.vue'
 import { defaultGlobalStubs } from './helpers/test-utils.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
 import * as errorHelpers from '@/helpers/error.helpers.js'
+import router from '@/router'
 
 const decisionsRef = ref([])
 const decisionSourcesRef = ref(null)
@@ -314,7 +317,10 @@ vi.mock('@/router', () => ({
     push: routerPushMock,
     back: routerBackMock,
     replace: routerReplaceMock,
-    resolve: (fullPath) => ({ fullPath }),
+    resolve: (location) => ({
+      fullPath: typeof location === 'string' ? location :
+        `${location.path}?${new URLSearchParams(location.query)}`
+    }),
     onError: routerOnErrorMock,
     afterEach: routerAfterEachMock,
     options: { history: { state: routerHistoryState } },
@@ -322,7 +328,7 @@ vi.mock('@/router', () => ({
   }
 }))
 
-describe('CustomsDecisions_List.vue', () => {
+describe('Customs decision lists', () => {
   let wrapper
 
   afterEach(() => {
@@ -336,6 +342,7 @@ describe('CustomsDecisions_List.vue', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     routerHistoryState.back = null
+    router.currentRoute.value = { fullPath: '/customs-reports/5/decisions' }
     routerBackMock.mockReset()
     routerOnErrorMock.mockReset().mockReturnValue(stopRouterErrorMock)
     routerAfterEachMock.mockReset().mockReturnValue(stopRouterAfterEachMock)
@@ -412,10 +419,205 @@ describe('CustomsDecisions_List.vue', () => {
 
   it('passes report route props to the decisions list', () => {
     wrapper = mount(CustomsDecisionsView, {
-      props: { reportId: 5, masterInvoice: 'MAWB-42' },
+      props: { reportId: 5, masterInvoice: 'MAWB-42', decisionId: 41 },
       global: { stubs: { CustomsDecisionsList: true } }
     })
-    expect(wrapper.getComponent(CustomsDecisionsList).props()).toMatchObject({ reportId: 5, masterInvoice: 'MAWB-42' })
+    expect(wrapper.getComponent(CustomsDecisionsList).props()).toMatchObject({ reportId: 5, masterInvoice: 'MAWB-42', decisionId: 41 })
+  })
+
+  it('opens the source report and keeps synchronization text unlinked', async () => {
+    const registerPath = '/registers/11/customs-decisions?decId=21'
+    router.currentRoute.value = { fullPath: registerPath }
+    decisionSourcesRef.value = [
+      { value: 0, name: 'Отчёт о выпуске' }, { value: 1, name: 'Синхронизация' },
+      { value: 2, name: 'Установлено вручную' }
+    ]
+    const row = { ...createFullDecision(), parcelId: 31, registerId: 11 }
+    setupRegister({ decisions: [
+      { ...row, id: 41, source: 0, customsReportId: 5 },
+      { ...row, id: 42, source: 1 },
+      { ...row, id: 43, source: 0 },
+      { ...row, id: 44, source: 2 }
+    ] })
+    wrapper = mount(RegisterCustomsDecisionsView, { props: { registerId: 11 }, global: { stubs: testStubs } })
+    await flushPromises()
+
+    const [report, sync, missingReport, manual] = wrapper.findAll('[data-column-key="source"]')
+    expect(report.get('button').element.disabled).toBe(false)
+    expect(sync.get('.unlinked-source').text()).toBe('Синхронизация')
+    expect(missingReport.get('.unlinked-source').text()).toBe('Отчёт о выпуске')
+    expect(sync.findComponent(ClickableCell).exists()).toBe(false)
+    await sync.get('.unlinked-source').trigger('click')
+    await missingReport.get('.unlinked-source').trigger('click')
+    expect(routerPushMock).not.toHaveBeenCalled()
+
+    await report.get('button').trigger('click')
+    expect(routerPushMock).toHaveBeenCalledWith({
+      path: '/customs-reports/5/decisions', query: { masterInvoice: 'MASTER-001', decisionId: '41', returnUrl: registerPath }
+    })
+    await manual.getComponent(ClickableCell).trigger('click')
+    expect(routerPushMock).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Редактирование посылки' }))
+
+    routerPushMock.mockRejectedValueOnce(new Error('Route failure'))
+    await report.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось открыть решения о выпуске')
+    expect(alertErrorMock).toHaveBeenCalledOnce()
+  })
+
+  it.each([1, 3])('loads and scrolls to a selected report decision on page %s without fetching it twice', async (resultPage) => {
+    const row = { ...createFullDecision(), id: 41 }
+    searchRef.value = 'previous search'
+    pageRef.value = 8
+    const pending = Promise.withResolvers()
+    const scroll = vi.fn()
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      getDecisionsMock.mockImplementationOnce(async () => {
+        await pending.promise
+        decisionsRef.value = [row]
+        return { items: [row], pagination: { currentPage: resultPage } }
+      })
+      wrapper = mount(CustomsDecisionsView, { props: { reportId: 5, decisionId: 41 }, global: { stubs: testStubs } })
+      const table = wrapper.getComponent({ name: 'v-data-table-server' })
+      expect(table.props('page')).toBe(1)
+      expect(wrapper.getComponent(PaginationFooter).props('disabled')).toBe(true)
+      table.vm.$emit('update:page', 1)
+      expect(pageRef.value).toBe(8)
+      pending.resolve()
+      await flushPromises()
+
+      expect(getDecisionsMock).toHaveBeenCalledExactlyOnceWith(5, { followDecisionId: 41 })
+      expect(searchRef.value).toBe('')
+      expect(table.props('page')).toBe(resultPage)
+      expect(wrapper.getComponent(PaginationFooter).props('disabled')).toBe(false)
+      expect(wrapper.get('tr.selected-parcel-row [data-column-key="id"]').text()).toBe('41')
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+
+      pageRef.value = resultPage + 1
+      await flushPromises()
+      expect(getDecisionsMock.mock.calls).toEqual([[5, { followDecisionId: 41 }], [5]])
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original
+    }
+  })
+
+  it('lets a search entered during positioning take precedence over the linked decision', async () => {
+    vi.useFakeTimers()
+    try {
+      const pending = Promise.withResolvers()
+      getDecisionsMock.mockReturnValueOnce(pending.promise)
+      pageRef.value = 8
+      wrapper = mount(CustomsDecisionsView, { props: { reportId: 5, decisionId: 41 }, global: { stubs: testStubs } })
+      const input = wrapper.get('input')
+      await input.setValue('UIN-NEW')
+      pending.resolve({ items: [{ id: 41 }], pagination: { currentPage: 3 } })
+      await vi.advanceTimersByTimeAsync(350)
+      await flushPromises()
+
+      expect(searchRef.value).toBe('UIN-NEW')
+      expect(getDecisionsMock.mock.calls).toEqual([[5, { followDecisionId: 41 }], [5]])
+      expect(pageRef.value).toBe(1)
+      expect(wrapper.find('tr.selected-parcel-row').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('omits the stale source anchor from the parcel return route after browsing to another page', async () => {
+    const registerPath = '/registers/11/customs-decisions?decId=21'
+    const row = { ...createFullDecision(), id: 41, parcelId: 31, registerId: 11 }
+    getDecisionsMock.mockImplementationOnce(async () => {
+      decisionsRef.value = [row]
+      return { items: [row], pagination: { currentPage: 2 } }
+    })
+    router.currentRoute.value = { fullPath: `/customs-reports/5/decisions?decisionId=41&returnUrl=${encodeURIComponent(registerPath)}` }
+    wrapper = mount(CustomsDecisionsView, {
+      props: { reportId: 5, decisionId: 41, returnUrl: registerPath }, global: { stubs: testStubs }
+    })
+    await flushPromises()
+
+    getDecisionsMock.mockImplementationOnce(async () => {
+      decisionsRef.value = [{ ...row, id: 42, parcelId: 32 }]
+    })
+    pageRef.value = 4
+    await flushPromises()
+    await wrapper.get('[data-column-key="parcelNumber"]').getComponent(ClickableCell).trigger('click')
+
+    const target = routerPushMock.mock.lastCall[0]
+    expect(target.params).toEqual({ id: 32, registerId: 11 })
+    const returnUrl = new URL(target.query.returnUrl, 'http://localhost')
+    expect(returnUrl.pathname).toBe('/customs-reports/5/decisions')
+    expect(returnUrl.searchParams.has('decisionId')).toBe(false)
+    expect(returnUrl.searchParams.get('returnUrl')).toBe(registerPath)
+  })
+
+  it.each([true, false])('closes to the source register URL with or without that history entry (%s)', async (fromRegister) => {
+    const registerPath = '/registers/11/customs-decisions?decId=21'
+    if (fromRegister) routerHistoryState.back = registerPath
+    wrapper = mount(CustomsDecisionsView, {
+      props: { reportId: 5, returnUrl: registerPath }, global: { stubs: testStubs }
+    })
+    await wrapper.get('[data-testid="customs-report-close"]').trigger('click')
+    await flushPromises()
+
+    if (fromRegister) {
+      expect(routerBackMock).toHaveBeenCalledOnce()
+      expect(routerReplaceMock).not.toHaveBeenCalled()
+    } else {
+      expect(routerReplaceMock).toHaveBeenCalledExactlyOnceWith(registerPath)
+      expect(routerBackMock).not.toHaveBeenCalled()
+    }
+  })
+
+  it.each([[1, 29], [8, 0]])('uses the fallback page for a missing linked decision (%s, %s rows)', async (currentPage, totalCount) => {
+    pageRef.value = 8
+    getDecisionsMock.mockResolvedValueOnce({ items: [], pagination: { currentPage, totalCount } })
+    wrapper = mount(CustomsDecisionsView, { props: { reportId: 5, decisionId: 41 }, global: { stubs: testStubs } })
+    await flushPromises()
+    expect(getDecisionsMock).toHaveBeenCalledExactlyOnceWith(5, { followDecisionId: 41 })
+    expect(pageRef.value).toBe(1)
+    expect(wrapper.find('tr.selected-parcel-row').exists()).toBe(false)
+  })
+
+  it('keeps the position request when column metadata resets an unavailable sort', async () => {
+    const row = { ...createFullDecision(), id: 41 }
+    sortByRef.value = [{ key: 'customsPaymentReservationId', order: 'desc' }]
+    getDecisionsMock.mockImplementationOnce(async () => {
+      decisionsColumnsRef.value = exportColumnKeys
+      return { items: [row], pagination: { currentPage: 2 } }
+    }).mockImplementationOnce(async () => {
+      decisionsRef.value = [row]
+      return { items: [row], pagination: { currentPage: 3 } }
+    })
+    wrapper = mount(CustomsDecisionsView, { props: { reportId: 5, decisionId: 41 }, global: { stubs: testStubs } })
+    await flushPromises()
+
+    expect(sortByRef.value).toEqual([{ key: 'rowNumber', order: 'asc' }])
+    expect(getDecisionsMock.mock.calls).toEqual([[5, { followDecisionId: 41 }], [5, { followDecisionId: 41 }]])
+    expect(pageRef.value).toBe(3)
+    expect(wrapper.get('tr.selected-parcel-row [data-column-key="id"]').text()).toBe('41')
+  })
+
+  it('displays a rejected positioned load in the report alert region once', async () => {
+    pageRef.value = 8
+    getDecisionsMock.mockRejectedValueOnce(new Error('Fetch failed'))
+    wrapper = mount(CustomsDecisionsView, { props: { reportId: 5, decisionId: 41 }, global: { stubs: testStubs } })
+    await flushPromises()
+
+    expect(getDecisionsMock).toHaveBeenCalledExactlyOnceWith(5, { followDecisionId: 41 })
+    expect(pageRef.value).toBe(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить решения о выпуске')
+    expect(alertErrorMock).toHaveBeenCalledOnce()
+  })
+
+  it('passes register route props to its own decisions list', () => {
+    wrapper = mount(RegisterCustomsDecisionsView, {
+      props: { registerId: 11, decId: 21 },
+      global: { stubs: { RegisterCustomsDecisionsList: true } }
+    })
+    expect(wrapper.getComponent(RegisterCustomsDecisionsList).props()).toEqual({ registerId: 11, decId: 21 })
   })
 
   function setupRegister({ locked = false, canDelete = true, decisions = [createFullDecision()], appliedCount = 1 } = {}) {
@@ -452,7 +654,7 @@ describe('CustomsDecisions_List.vue', () => {
     expect(registerOpsMock).toHaveBeenCalled()
     const table = wrapper.getComponent({ name: 'v-data-table-server' })
     expect(table.props('itemsPerPageOptions').map(option => option.value)).toEqual([10, 50, 100, 500])
-    expect(table.props('headers').find(column => column.key === 'totalWeight').sortable).toBe(false)
+    expect(table.props('headers').find(column => column.key === 'tnVed').sortable).toBe(false)
 
     action('Удалить решение').vm.$emit('click', { id: 1 })
     await flushPromises()
@@ -485,15 +687,18 @@ describe('CustomsDecisions_List.vue', () => {
     expect(routerPushMock).toHaveBeenLastCalledWith({ name: 'ДТЭГ/ПТДЭГ реестра', params: { registerId: 11 } })
   })
 
-  it.each([true])('shows Alta goods separately from parcel links (%s)', async (singleLink) => {
+  it('shows the positions of grouped Alta goods and opens each linked parcel', async () => {
+    const registerPath = '/registers/11/customs-decisions?decId=21'
+    router.currentRoute.value = { fullPath: registerPath }
     const alta = {
       id: 21, dTag: 'DEC-21', parcelNumber: '00042', rowNumber: 0,
-      processingResult: singleLink ? 'Выпущено' : 'Ошибка сопоставления товаров',
-      parcelId: singleLink ? 31 : undefined, registerId: singleLink ? 11 : undefined,
+      processingResult: 'Выпущено',
       items: [
-        { description: 'Чай', tnVed: '1234567890', prevTnVed: '0987654321', quantity: '3', totalCost: '10.00' },
-        { description: 'Кофе', quantity: '1', totalCost: '9007199254740993.0001' },
-        { description: 'Какао', quantity: '1', totalCost: '0' }
+        { description: 'Чай', tnVed: '1234567890', prevTnVed: '0987654321', quantity: '3', totalCost: '10.00',
+          rowNumber: 467, parcelId: 31 },
+        { description: 'Кофе', quantity: '1', totalCost: '9007199254740993.0001',
+          rowNumber: 468, parcelId: 32 },
+        { description: 'Какао', quantity: '1', totalCost: '0', rowNumber: 467 }
       ]
     }
     setupRegister({ locked: true, canDelete: false, decisions: [alta] })
@@ -506,7 +711,7 @@ describe('CustomsDecisions_List.vue', () => {
     expect(action('Товары').props('icon')).toBe('fa-solid fa-boxes-stacked')
     expect(button().attributes('aria-label')).toBe('Товары')
     expect(button().attributes('aria-expanded')).toBe('false')
-    expect(wrapper.text()).not.toContain('Позиция 0')
+    expect(wrapper.get('[data-column-key="dTag"] .secondary-line').text()).toBe('Позиции 467, 468')
     expect(action('Удалить решение')).toBeUndefined()
     expect(wrapper.getComponent({ name: 'v-data-table-server' }).props('itemsLength')).toBe(1)
 
@@ -521,12 +726,46 @@ describe('CustomsDecisions_List.vue', () => {
     ])
     expect(routerPushMock).not.toHaveBeenCalled()
     expect(deleteCustomsMock).not.toHaveBeenCalled()
+    const goodsRows = goods.findAll('tbody tr')
+    expect(goodsRows.map(row => row.attributes('aria-disabled'))).toEqual([undefined, undefined, 'true'])
+    expect(goodsRows[0].get('button').text()).toBe('Чай')
+    expect(goodsRows[2].find('button').exists()).toBe(false)
+    for (const row of goodsRows) await row.get('td:last-child').trigger('click')
+    expect(routerPushMock.mock.calls).toEqual([31, 32].map(id => [{
+      name: 'Редактирование посылки', params: { id, registerId: 11 },
+      query: { mode: OP_MODE_PAPERWORK, returnUrl: registerPath }
+    }]))
+
+    routerPushMock.mockRejectedValueOnce(new Error('Route failure'))
+    await goodsRows[0].get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось открыть карточку посылки')
+    expect(alertErrorMock).toHaveBeenCalledTimes(1)
     await button().trigger('click')
     expect(wrapper.find('table[aria-label="Товары"]').exists()).toBe(false)
     await button().trigger('click')
     accountVersionRef.value++
     await flushPromises()
     expect(wrapper.find('table[aria-label="Товары"]').exists()).toBe(false)
+  })
+
+  it.each([[467, 'Позиция 467'], [null, '']])('shows only known positions for grouped decisions (%s)', async (rowNumber, label) => {
+    authStoreMock.hasLogistRole = false
+    setupRegister({ decisions: [{ ...createFullDecision(), rowNumber: 0, items: [
+      { description: 'Чай', rowNumber, parcelId: 31 },
+      { description: 'Кофе' }
+    ] }] })
+    wrapper = mount(RegisterCustomsDecisionsView, {
+      props: { registerId: 11 }, global: { stubs: testStubs }
+    })
+    await flushPromises()
+    const position = wrapper.find('[data-column-key="dTag"] .secondary-line')
+    expect(position.exists() ? position.text() : '').toBe(label)
+    await wrapper.get('[data-column-key="goods"] button').trigger('click')
+    const cell = wrapper.get('table[aria-label="Товары"]').getComponent(ClickableCell)
+    expect(cell.props('disabled')).toBe(true)
+    await cell.trigger('click')
+    expect(routerPushMock).not.toHaveBeenCalled()
   })
 
   it('does not restore expanded goods from a previous DEC filter', async () => {
@@ -540,7 +779,7 @@ describe('CustomsDecisions_List.vue', () => {
     let returnOldDec
     const oldDec = new Promise(resolve => { returnOldDec = resolve })
     getCustomsMock.mockImplementation(url => url.includes('decId=21') ? oldDec : load(url))
-    wrapper = mount(CustomsDecisionsList, {
+    wrapper = mount(RegisterCustomsDecisionsList, {
       props: { registerId: 11 },
       global: { stubs: testStubs }
     })
@@ -600,6 +839,34 @@ describe('CustomsDecisions_List.vue', () => {
     action('Закрыть').vm.$emit('click')
     await flushPromises()
     expect(routerPushMock).toHaveBeenLastCalledWith({ path: '/registers', query: { mode: OP_MODE_PAPERWORK } })
+  })
+
+  it('shows goods summary columns and omits recipient and comments from register decisions', async () => {
+    setupRegister()
+    wrapper = mount(RegisterCustomsDecisionsView, {
+      props: { registerId: 11 }, global: { stubs: testStubs }
+    })
+    const hiddenKeys = ['recipient', 'comments']
+    for (const key of hiddenKeys) {
+      expect(wrapper.find(`[data-column-key="${key}-header"]`).exists()).toBe(false)
+    }
+
+    await flushPromises()
+    expect(wrapper.get('[data-column-key="tnVed"]').text()).toContain('1234567890')
+    const goodsColumns = [
+      ['description', 'Описание', 'УИН:UIN-001; описание'],
+      ['quantity', 'Количество', '2'],
+      ['totalWeight', 'Вес', '3.4 кг'],
+      ['totalCost', 'Стоимость', '99.95 USD']
+    ]
+    for (const [key, title, value] of goodsColumns) {
+      expect(wrapper.get(`[data-column-key="${key}-header"]`).text()).toBe(title)
+      expect(wrapper.get(`[data-column-key="${key}"]`).text()).toBe(value)
+    }
+    for (const key of hiddenKeys) {
+      expect(wrapper.find(`[data-column-key="${key}-header"]`).exists()).toBe(false)
+      expect(wrapper.find(`[data-column-key="${key}"]`).exists()).toBe(false)
+    }
   })
 
   it('keeps the selected DEC page size', async () => {
@@ -693,6 +960,29 @@ describe('CustomsDecisions_List.vue', () => {
     expect(deleteCustomsMock).not.toHaveBeenCalled()
   })
 
+  it('reports a rejected register request for a previous DEC only to diagnostics', async () => {
+    setupRegister()
+    const failure = new Error('previous DEC')
+    const previous = Promise.withResolvers()
+    const load = getCustomsMock.getMockImplementation()
+    getCustomsMock.mockImplementation(url => url.includes('decId=21') ? previous.promise : load(url))
+    const diagnostic = vi.spyOn(errorHelpers, 'reportError').mockImplementationOnce(() => {})
+    wrapper = mount(RegisterCustomsDecisionsView, {
+      props: { registerId: 11, decId: 21 }, global: { stubs: testStubs }
+    })
+    await wrapper.setProps({ decId: 22 })
+    previous.reject(failure)
+    await flushPromises()
+
+    expect(getCustomsMock).toHaveBeenCalledWith(expect.stringContaining('decId=22'))
+    expect(wrapper.get('[data-column-key="parcelNumber"]').text()).toBe('PN-001')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(alertErrorMock).not.toHaveBeenCalled()
+    expect(diagnostic).toHaveBeenCalledExactlyOnceWith(failure, {
+      context: 'customs decisions after their scope changed'
+    })
+  })
+
   it('disables deletion on a read-only register and presents read failures', async () => {
     setupRegister({ locked: true })
     getCustomsMock.mockImplementationOnce(async () => {
@@ -742,6 +1032,13 @@ describe('CustomsDecisions_List.vue', () => {
       await flushPromises()
 
       expect(wrapper.vm.headers.map((header) => header.key)).toEqual(fullColumnKeys)
+      expect(wrapper.get('[data-column-key="recipient"]').text()).toBe('Получатель')
+      expect(wrapper.get('[data-column-key="description"]').text()).toBe('УИН:UIN-001; описание')
+      expect(wrapper.get('[data-column-key="quantity"]').text()).toBe('2')
+      expect(wrapper.get('[data-column-key="totalWeight"]').text()).toBe('3.4 кг')
+      expect(wrapper.get('[data-column-key="totalCost"]').text()).toBe('99.95 USD')
+      expect(wrapper.get('[data-column-key="comments-header"]').text()).toBe('Комментарии')
+      expect(wrapper.get('[data-column-key="comments"]').text()).toBe('10-выпуск')
       expect(wrapper.find('[data-column-key="masterInvoice"]').text()).toContain('MASTER-001')
       expect(wrapper.find('[data-column-key="previousMonthValueOrWeight"]').text()).toContain(
         'предыдущий месяц'
@@ -774,24 +1071,51 @@ describe('CustomsDecisions_List.vue', () => {
     ])
   })
 
-  it.each(['report', 'register'])('renders server badge labels and the effective date in the %s view', async (view) => {
+  it.each(['report', 'register'])('shows the source timestamp in the %s view', async (view) => {
+    const decision = {
+      ...createFullDecision(),
+      dateTime: '2026-05-07T10:30:00',
+      effectiveDecisionDate: '2026-05-06'
+    }
+    const decisions = [
+      decision,
+      { ...decision, id: 2, effectiveDecisionDate: null },
+      { ...decision, id: 3, dateTime: null }
+    ]
+    const route = view === 'register' ? RegisterCustomsDecisionsView : CustomsDecisionsView
+    const props = view === 'register' ? { registerId: 11 } : { reportId: 5 }
+    if (view === 'register') setupRegister({ decisions })
+    else decisionsRef.value = decisions
+    wrapper = mount(route, { props, global: { stubs: testStubs } })
+    await flushPromises()
+
+    const header = wrapper.get('[data-column-key="dateTime-header"]')
+    expect(header.findAll('.multiline-header span').map(line => line.text())).toEqual(['Дата', 'Время'])
+    const cells = wrapper.findAll('[data-column-key="dateTime"]')
+    expect(cells.map(cell => cell.findAll('.two-line-cell > div').map(line => line.text()))).toEqual([
+      ['07.05.2026', '10:30:00'], ['07.05.2026', '10:30:00'], []
+    ])
+
+    expect(wrapper.find('[data-column-key="effectiveDecisionDate-header"]').exists()).toBe(false)
+    expect(wrapper.find('[data-column-key="effectiveDecisionDate"]').exists()).toBe(false)
+  })
+
+  it.each(['report', 'register'])('renders server badge labels in the %s view', async (view) => {
     const decision = {
       ...createFullDecision(),
       processingResult: 'Предупреждение о более раннем решении',
-      badgeCodes: ['decUpdated', 'unknownCode', 'decRestored'],
-      dateTime: '2026-05-06T23:30:00-02:00',
-      effectiveDecisionDate: '2026-05-06'
+      badgeCodes: ['decUpdated', 'unknownCode', 'decRestored']
     }
     const props = view === 'register' ? { registerId: 11 } : { reportId: 5 }
     if (view === 'register') setupRegister({ decisions: [decision] })
     else decisionsRef.value = [decision]
-    wrapper = mount(CustomsDecisionsList, { props, global: { stubs: testStubs } })
+    const list = view === 'register' ? RegisterCustomsDecisionsList : CustomsDecisionsList
+    wrapper = mount(list, { props, global: { stubs: testStubs } })
     await flushPromises()
 
     const status = wrapper.get('[data-column-key="processingResult"]')
     expect(status.text()).toContain(decision.processingResult)
     expect(status.findAll('[data-testid="decision-badge"]')).toHaveLength(0)
-    expect(wrapper.get('[data-column-key="dateTime"]').text()).toContain('Дата решения 06.05.2026')
 
     decisionBadgesRef.value = [
       { value: 'decUpdated', name: 'Отметка об обновлении' },
@@ -943,9 +1267,10 @@ describe('CustomsDecisions_List.vue', () => {
 
     await flushPromises()
 
-    expect(wrapper.vm.getColumnAlignmentClass({ align: 'center' })).toBe('text-center')
-    expect(wrapper.vm.getColumnAlignmentClass({ align: 'end' })).toBe('text-right')
-    expect(wrapper.vm.getColumnAlignmentClass({ align: 'start' })).toBe('text-start')
+    const table = wrapper.getComponent(CustomsDecisionsTable)
+    expect(table.vm.getColumnAlignmentClass({ align: 'center' })).toBe('text-center')
+    expect(table.vm.getColumnAlignmentClass({ align: 'end' })).toBe('text-right')
+    expect(table.vm.getColumnAlignmentClass({ align: 'start' })).toBe('text-start')
   })
 
   it('routes to parcel edit when parcelId is present', async () => {
@@ -998,7 +1323,7 @@ describe('CustomsDecisions_List.vue', () => {
     expect(cell.props('disabled')).toBe(true)
     expect(cell.classes()).toContain('clickable-cell-disabled')
     await cell.trigger('click')
-    wrapper.vm.openParcel(decisionsRef.value[0])
+    wrapper.getComponent(CustomsDecisionsTable).vm.openParcel(decisionsRef.value[0])
 
     expect(routerPushMock).not.toHaveBeenCalled()
   })
@@ -1086,7 +1411,7 @@ describe('CustomsDecisions_List.vue', () => {
 
     await flushPromises()
 
-    const pageOptions = wrapper.vm.pageOptions
+    const pageOptions = wrapper.getComponent(PaginationFooter).props('pageOptions')
     expect(pageOptions[0]).toEqual({ value: 1, title: '1' })
     expect(pageOptions.some((o) => o.value === 11)).toBe(true)
   })

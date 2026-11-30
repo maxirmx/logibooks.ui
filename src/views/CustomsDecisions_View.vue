@@ -13,10 +13,13 @@ const props = defineProps({
   masterInvoice: {
     type: String,
     default: ''
-  }
+  },
+  decisionId: { type: Number, default: null },
+  returnUrl: { type: String, default: null }
 })
 </script>
 
 <template>
-  <CustomsDecisionsList :report-id="props.reportId" :master-invoice="props.masterInvoice" />
+  <CustomsDecisionsList :report-id="props.reportId" :master-invoice="props.masterInvoice"
+    :decision-id="props.decisionId" :return-url="props.returnUrl" />
 </template>

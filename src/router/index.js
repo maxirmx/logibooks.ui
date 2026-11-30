@@ -440,7 +440,9 @@ const router = createRouter({
       component: () => import('@/views/CustomsDecisions_View.vue'),
       props: (route) => ({
         reportId: Number(route.params.id),
-        masterInvoice: route.query.masterInvoice || ''
+        masterInvoice: route.query.masterInvoice || '',
+        decisionId: normalizeParcelBoxId(route.query.decisionId),
+        returnUrl: normalizeInternalReturnUrl(route.query.returnUrl)
       }),
       meta: { reqAdminOrSrLogist: true }
     },

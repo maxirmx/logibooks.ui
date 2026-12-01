@@ -16,6 +16,7 @@ import { reportError } from '@/helpers/error.helpers.js'
 import { LOGIN_REQUIRED_MESSAGE } from '@/helpers/login.navigation.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useLabelPrintingStore } from '@/stores/label.printing.store.js'
+import { useAltaStatus } from '@/composables/useAltaStatus.js'
 
 import { useDisplay } from 'vuetify'
 const { height } = useDisplay()
@@ -27,6 +28,12 @@ const statusStore = useStatusStore()
 const alertStore = useAlertStore()
 const printing = useLabelPrintingStore()
 const route = useRoute()
+const altaOnline = useAltaStatus()
+const altaIndicator = computed(() => {
+  if (altaOnline.value === true) return { color: 'text-success', label: 'Синхронизация работает' }
+  if (altaOnline.value === false) return { color: 'text-error', label: 'Синхронизация остановлена' }
+  return { color: 'text-grey', label: 'Состояние синхронизации неизвестно' }
+})
 const printingSettingsLink = computed(() => ({
   path: '/printing/settings',
   query: route.path === '/printing/settings' ? route.query : { returnUrl: route.fullPath }
@@ -322,15 +329,26 @@ function getUserName() {
             <v-list-item v-bind="props">
               <template #title>
                 <span>Альта Софт</span>
-                <FontAwesomeIcon :icon="faHandshake" size="sm" class="ms-2" />
+                <v-tooltip :text="altaIndicator.label" location="top" open-on-focus>
+                  <template #activator="{ props: tooltipProps }">
+                    <span
+                      v-bind="tooltipProps"
+                      role="img"
+                      tabindex="0"
+                      :aria-label="altaIndicator.label"
+                      class="ms-2"
+                      :class="altaIndicator.color"
+                      data-testid="alta-status"
+                    >
+                      <FontAwesomeIcon :icon="faHandshake" size="sm" aria-hidden="true" />
+                    </span>
+                  </template>
+                </v-tooltip>
               </template>
             </v-list-item>
           </template>
           <v-list-item>
             <RouterLink to="/customs-reports" class="link">Отчёты</RouterLink>
-          </v-list-item>
-          <v-list-item>
-            <RouterLink to="/alta-sync" class="link">Журнал синхронизации</RouterLink>
           </v-list-item>
         </v-list-group>
 

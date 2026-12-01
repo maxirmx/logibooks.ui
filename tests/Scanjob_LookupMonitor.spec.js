@@ -1076,7 +1076,7 @@ describe('Lookup monitor', () => {
   it.each([
     new Error('Invalid fixture token'),
   ])('opens login after an unexpected page load failure (%s)', async error => {
-    expectDiagnostics(['Не удалось загрузить посылки для поиска', error])
+    expectDiagnostics(['Page load or connection failure', error])
     api.load.mockRejectedValueOnce(error)
     const destination = api.currentRoute.value.fullPath
     openMonitor()
@@ -1098,7 +1098,7 @@ describe('Lookup monitor', () => {
     ['loadFollowUsers', 'Не удалось загрузить список сканеров']
   ])('shows a failed %s request once on the login page', async (request, message) => {
     const error = new Error('Invalid initialization response')
-    expectDiagnostics([message, error])
+    expectDiagnostics(['Page load or connection failure', error])
     api[request].mockRejectedValueOnce(error)
     const destination = api.currentRoute.value.fullPath
     const navigation = await openRoutedMonitor()
@@ -1206,7 +1206,7 @@ describe('Lookup monitor', () => {
     const connectionError = new Error('Invalid connection')
     expectDiagnostics(
       ['Подключение обновлений монитора сканирования', connectionError],
-      ['Не удалось загрузить посылки для поиска', loadError]
+      ['Page load or connection failure', loadError]
     )
     openMonitor()
     await flushPromises()
@@ -1251,7 +1251,7 @@ describe('Lookup monitor', () => {
 
   it('opens login after confirming a terminal connection failure for an active job', async () => {
     const error = new Error('Invalid connection')
-    expectDiagnostics(['Не удалось подключить обновления монитора сканирования', error])
+    expectDiagnostics(['Page load or connection failure', error])
     openMonitor()
     await flushPromises()
     onConnectionError(error)

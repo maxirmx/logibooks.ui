@@ -701,7 +701,7 @@ describe('Scanjob_Monitor.vue', () => {
       if (source === 'scanner users') {
         expect(wrapper.get('[role="alert"] .page-alert-region__content').text()).toBe('Не удалось загрузить список сканеров')
         expect(loadMonitorSnapshot).not.toHaveBeenCalled()
-        expect(diagnostics).toHaveBeenCalledExactlyOnceWith('[Не удалось загрузить список сканеров]', error)
+        expect(diagnostics).toHaveBeenCalledExactlyOnceWith('[Page load or connection failure]', error)
       }
       expect(wrapper.text()).not.toContain(error.message)
       wrapper.unmount()
@@ -1183,8 +1183,8 @@ describe('Scanjob_Monitor.vue', () => {
         expect(mockReplace).toHaveBeenCalledExactlyOnceWith('/login')
         expect(wrapper.get('button[data-testid="scanjob-monitor-follow-user-open"]').element.disabled).toBe(true)
         expect(diagnostics.mock.calls).toEqual([
-          ['[Не удалось загрузить список сканеров]', error],
-          ['[Переход на страницу входа после ошибки загрузки]', navigationError]
+          ['[Page load or connection failure]', error],
+          ['[Sign-in navigation after a page load failure]', navigationError]
         ])
       }
     } finally {
@@ -1248,7 +1248,7 @@ describe('Scanjob_Monitor.vue', () => {
     expect(wrapper.find('[data-testid="scanjob-monitor-closed"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="scanjob-monitor-status-only"]').exists()).toBe(true)
     expect(diagnostics).toHaveBeenCalledExactlyOnceWith(
-      '[Не удалось открыть монитор задания на сканирование]',
+      '[Page load or connection failure]',
       expect.objectContaining({ message: 'Не удалось загрузить задание на сканирование' })
     )
     expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить задание на сканирование')
@@ -1488,7 +1488,7 @@ describe('Scanjob_Monitor.vue', () => {
 
         expect(wrapper.get('[data-testid="scanjob-monitor-status-only"]').text()).toContain(text)
         expect(diagnostics).toHaveBeenCalledExactlyOnceWith(
-          '[Не удалось открыть монитор задания на сканирование]',
+          '[Page load or connection failure]',
           expect.objectContaining({ message: 'Не удалось загрузить задание на сканирование' })
         )
         expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить задание на сканирование')

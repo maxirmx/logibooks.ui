@@ -72,10 +72,14 @@ export const useParcelChecksStore = defineStore('parcel-checks', () => {
       if (activeConnection !== connection || currentRegisterId == null) return
 
       const version = lifecycleVersion
+      let subscribed = false
       try {
         await activeConnection.invoke('ObserveRegister', currentRegisterId)
+        subscribed = true
         await resynchronize(version, activeConnection)
       } catch (err) {
+        // A new disconnect cancels the subscription RPC. The next reconnect will retry it.
+        if (!subscribed && activeConnection.state === signalR.HubConnectionState.Reconnecting) return
         if (activeConnection === connection) {
           error.value = err
           connectionErrorHandler?.(err)

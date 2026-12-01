@@ -32,7 +32,7 @@ vi.mock('@/helpers/config.js', () => ({ apiUrl: 'http://test/api' }))
 vi.mock('@/router', () => ({ default: router }))
 vi.mock('vuetify-use-dialog', () => ({ useConfirm: () => confirm }))
 vi.mock('@microsoft/signalr', () => ({
-  HubConnectionState: { Connected: 'Connected' },
+  HubConnectionState: { Connected: 'Connected', Reconnecting: 'Reconnecting' },
   HubConnectionBuilder: class {
     withUrl() { return this }
     withAutomaticReconnect() { return this }
@@ -431,6 +431,32 @@ it('presents a SignalR resync failure once while preserving the draft', async ()
   expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
   expect(wrapper.get('[role="alert"]').text()).toContain('Синхронизация недоступна')
   expect(wrapper.find('.page-alert-region__action').exists()).toBe(false)
+  expect(input(wrapper).element.value).toBe('Live draft')
+})
+
+it('keeps the editor draft and alerts clear when another disconnect interrupts the parcel check subscription', async () => {
+  const wrapper = mountEditor()
+  useAuthStore().user = { roles: ['sr-logist'] }
+  await settle()
+  await input(wrapper).setValue('Live draft')
+  const connection = signalR.connections[0]
+  const interrupted = deferred()
+  const invoke = vi.spyOn(connection, 'invoke').mockReturnValueOnce(interrupted.promise)
+
+  const rejoining = connection.handlers.reconnected()
+  connection.state = 'Reconnecting'
+  interrupted.reject(new Error('Parcel check observation interrupted'))
+  await rejoining
+  await settle()
+  expect(wrapper.findAll('[role="alert"]')).toHaveLength(0)
+  expect(input(wrapper).element.value).toBe('Live draft')
+
+  connection.state = 'Connected'
+  await connection.handlers.reconnected()
+  await settle()
+  expect(invoke).toHaveBeenCalledTimes(2)
+  expect(wrapper.findAll('[role="alert"]')).toHaveLength(0)
+  expect(input(wrapper).element.value).toBe('Live draft')
 })
 
 it('does not alert a destination page when an old SignalR refresh fails', async () => {

@@ -54,12 +54,12 @@ export function createPrintChannel(onEvent, onError) {
       connection = current
       followRequest = { scanJobId, userId }
       current.on('ScanJobMonitorFollowEvent', (event) => { if (active && connection === current) onEvent(event) })
-      current.onreconnecting(() => { if (active && connection === current) onError(new Error('Связь со сканером потеряна. Автопечать приостановлена.')) })
       current.onclose((error) => { if (active && connection === current) onError(error || new Error('Связь со сканером закрыта.')) })
       const observe = () => current.invoke('ObserveScanJobFollowUser', { scanJobId, userId })
       current.onreconnected(() => {
         if (active && connection === current) observe().catch((error) => {
-          if (active && connection === current) onError(error)
+          // A new disconnect cancels observation. SignalR will restore it on the next reconnect.
+          if (active && connection === current && current.state !== signalR.HubConnectionState.Reconnecting) onError(error)
         })
       })
       await current.start()
@@ -71,7 +71,7 @@ export function createPrintChannel(onEvent, onError) {
       const current = connection
       if (!current || !active) return false
       if (current.state === signalR.HubConnectionState.Disconnected) await current.start()
-      else if (current.state !== signalR.HubConnectionState.Connected) throw new Error('Сканер переподключается. Повторите после восстановления связи.')
+      else if (current.state !== signalR.HubConnectionState.Connected) return false
       if (connection !== current || !active) return false
       await current.invoke('ObserveScanJobFollowUser', followRequest)
       return true

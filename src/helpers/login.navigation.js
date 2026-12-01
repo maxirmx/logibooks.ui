@@ -11,10 +11,20 @@ import { getCurrentInternalRoute } from '@/helpers/parcel.navigation.helpers.js'
 
 export const LOGIN_REQUIRED_MESSAGE = 'Необходимо войти в систему'
 
+function routePath(route) {
+  const record = route.matched.at(-1)
+  return record?.aliasOf?.path ?? record?.path ?? route.path
+}
+
+export const isLoginPage = (route) => routePath(route) === '/login'
+export const isPublicPage = (route) => ['/recover', '/register'].includes(routePath(route))
+
 let pageRecovery = null
 
-export async function recoverPageLoad(router, error, fallback) {
-  reportError(error, { context: fallback })
+export async function recoverPageLoad(
+  router, error, fallback, { diagnosticContext = 'Page load or connection failure', message } = {}
+) {
+  reportError(error, { context: diagnosticContext })
   if (pageRecovery) return pageRecovery
 
   const failedRoute = router.currentRoute.value
@@ -28,12 +38,12 @@ export async function recoverPageLoad(router, error, fallback) {
         const failure = await router.replace('/login')
         if (isNavigationFailure(failure, NavigationFailureType.aborted | NavigationFailureType.cancelled)) throw failure
       } catch (navigationError) {
-        reportError(navigationError, { context: 'Переход на страницу входа после ошибки загрузки' })
+        reportError(navigationError, { context: 'Sign-in navigation after a page load failure' })
       }
     }
 
     const currentRoute = router.currentRoute.value
-    if (currentRoute.path === '/login' || currentRoute === failedRoute) alerts.error(error, { fallback })
+    if (currentRoute.path === '/login' || currentRoute === failedRoute) alerts.error(message ?? error, { fallback })
   })()
   try {
     await pageRecovery

@@ -5,7 +5,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
-import { getHomeRoute, LOGIN_REQUIRED_MESSAGE } from '@/helpers/login.navigation.js'
+import { getHomeRoute, isLoginPage, isPublicPage, LOGIN_REQUIRED_MESSAGE } from '@/helpers/login.navigation.js'
 import { OP_MODE_PAPERWORK, OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 import {
   normalizeParcelBoxCode,
@@ -15,9 +15,6 @@ import {
 } from '@/helpers/parcel.navigation.helpers.js'
 import { scanjobMonitorArea } from '@/helpers/scanjob.monitor.helpers.js'
 import { COMPANY_REGISTER_OUTPUT_TYPES } from '@/helpers/company.constants.js'
-
-const publicPages = ['/recover', '/register']
-const loginPages = ['/login']
 
 function authenticationStatus(error) {
   return error?.status ?? error?.response?.status
@@ -29,7 +26,7 @@ function requireLogin(auth, alert) {
 }
 
 function routeToLogin(to, auth) {
-  if (loginPages.includes(to.path)) {
+  if (isLoginPage(to)) {
     return true
   }
   auth.returnUrl = to ? to.fullPath : null
@@ -753,12 +750,12 @@ router.beforeEach(async (to) => {
   }
 
   // Public pages are always accessible
-  if (publicPages.includes(to.path)) {
+  if (isPublicPage(to)) {
     return true
   }
 
   // For login pages, check server availability and redirect if already logged in
-  if (loginPages.includes(to.path)) {
+  if (isLoginPage(to)) {
     try {
       await auth.check()
       // User is logged in and server is available

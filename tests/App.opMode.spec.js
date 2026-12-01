@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createWebHistory } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
+import { ref } from 'vue'
 import App from '@/App.vue'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useStatusStore } from '@/stores/status.store.js'
@@ -14,6 +15,9 @@ import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { roleAdmin, roleLogist, roleWhOperator } from '@/helpers/user.roles.js'
+
+const altaOnline = ref(null)
+vi.mock('@/composables/useAltaStatus.js', () => ({ useAltaStatus: () => altaOnline }))
 
 global.ResizeObserver = vi.fn().mockImplementation(function MockResizeObserver() {
   return {
@@ -49,7 +53,6 @@ const router = createRouter({
     { path: '/user/edit/:id', component: { template: '<div>User Edit</div>' } },
     { path: '/users', component: { template: '<div>Users</div>' } },
     { path: '/customs-reports', component: { template: '<div>Customs Reports</div>' } },
-    { path: '/alta-sync', component: { template: '<div>Alta sync</div>' } },
     { path: '/countries', component: { template: '<div>Countries</div>' } },
     { path: '/feacn/codes', component: { template: '<div>FEACN Codes</div>' } },
     { path: '/feacn/orders', component: { template: '<div>FEACN Orders</div>' } },
@@ -78,6 +81,7 @@ describe('App navigation for registers', () => {
   let statusStore
 
   beforeEach(async () => {
+    altaOnline.value = null
     setActivePinia(createPinia())
     authStore = useAuthStore()
     statusStore = useStatusStore()
@@ -96,8 +100,9 @@ describe('App navigation for registers', () => {
     await router.isReady()
   })
 
-  function mountApp() {
+  function mountApp({ realTooltip = false } = {}) {
     return mount(App, {
+      attachTo: realTooltip ? document.body : undefined,
       global: {
         plugins: [router, vuetify],
         stubs: {
@@ -118,9 +123,10 @@ describe('App navigation for registers', () => {
             template: '<div class="list-group"><slot name="activator" :props="{}" /><slot /></div>'
           },
           'v-main': { template: '<main><slot /></main>' },
-          'v-tooltip': {
+          'v-tooltip': realTooltip ? false : {
+            props: ['text'],
             template:
-              '<div class="v-tooltip-stub"><slot name="activator" :props="{}" /><slot /></div>'
+              '<span class="v-tooltip-stub" :data-tooltip="text"><slot name="activator" :props="{ \'aria-describedby\': \'tip\' }" /><slot /></span>'
           },
           ActionDialog: {
             props: ['actionDialog'],
@@ -131,12 +137,48 @@ describe('App navigation for registers', () => {
     })
   }
 
-  it('renders the handshake icon immediately after the Alta Soft menu title', () => {
+  it('shows the accessible Alta status next to the menu title and keeps the reports link', async () => {
     const wrapper = mountApp()
-    const icon = wrapper.get('.nav-drawer svg[data-prefix="fas"][data-icon="handshake"]')
+    const indicator = wrapper.get('[data-testid="alta-status"]')
+    const tooltip = indicator.element.parentElement
 
-    expect(icon.element.previousElementSibling?.textContent).toBe('Альта Софт')
+    expect(tooltip.previousElementSibling?.textContent).toBe('Альта Софт')
+    expect(indicator.find('svg[data-prefix="fas"][data-icon="handshake"]').exists()).toBe(true)
+    expect(indicator.attributes('tabindex')).toBe('0')
+    expect(indicator.attributes('aria-describedby')).toBe('tip')
+    expect(wrapper.find('a[href="/customs-reports"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/alta-sync"]').exists()).toBe(false)
+    for (const [status, color, label] of [
+      [null, 'text-grey', 'Состояние синхронизации неизвестно'],
+      [true, 'text-success', 'Cинхронизация работает'],
+      [false, 'text-error', 'Cинхронизация остановлена']
+    ]) {
+      altaOnline.value = status
+      await wrapper.vm.$nextTick()
+      expect(indicator.classes()).toContain(color)
+      expect(indicator.attributes('aria-label')).toBe(label)
+      expect(tooltip.getAttribute('data-tooltip')).toBe(label)
+    }
     wrapper.unmount()
+  })
+
+  it('opens the Vuetify Alta tooltip on keyboard focus', async () => {
+    vi.stubGlobal('visualViewport', null)
+    const wrapper = mountApp({ realTooltip: true })
+    try {
+      const indicator = wrapper.get('[data-testid="alta-status"]')
+      indicator.element.focus()
+      await flushPromises()
+      expect(document.activeElement).toBe(indicator.element)
+      const tooltip = document.getElementById(indicator.attributes('aria-describedby'))
+      expect(tooltip?.classList.contains('v-overlay--active')).toBe(true)
+      expect(tooltip.textContent).toContain('Состояние синхронизации неизвестно')
+      indicator.element.blur()
+      await vi.waitFor(() => expect(tooltip.classList.contains('v-overlay--active')).toBe(false))
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('routes to the single settings page after scanning in the warehouse menu', async () => {
@@ -162,6 +204,7 @@ describe('App navigation for registers', () => {
       authStore.user = { id: 2, roles }
       const wrapper = mountApp()
       await wrapper.vm.$nextTick()
+      expect(wrapper.find('[data-testid="alta-status"]').exists()).toBe(false)
       for (const path of settingsPaths) {
         expect(wrapper.find(`a[href="${path}"]`).exists()).toBe(true)
       }

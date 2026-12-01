@@ -13,7 +13,7 @@ import { InvoiceParcelSelection } from '@/models/invoice.parcel.selection.js'
 import router from '@/router'
 import { defaultGlobalStubs } from './helpers/test-utils.js'
 import { resolveAll } from './helpers/test-utils.js'
-import { CUSTOMS_PROCEDURE_REEXPORT } from '@/helpers/customs.procedure.helpers.js'
+import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT } from '@/helpers/customs.procedure.helpers.js'
 
 const itemRef = ref({ id: 77, invoiceNumber: 'INV-77' })
 const loadingRef = ref(false)
@@ -132,14 +132,26 @@ describe('Invoice_Settings.vue', () => {
     expect(router.go).toHaveBeenCalledWith(-1)
   })
 
-  it('guards a direct invoice settings visit for WBR-N ИМ 40', async () => {
-    itemRef.value = { id: 77, registerType: 2097154, customsProcedureCode: 40 }
+  it.each([CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT])('downloads a WBR-N invoice for procedure %s', async (procedure) => {
+    itemRef.value = { id: 77, registerType: 2097154, customsProcedureCode: procedure }
     const wrapper = mountDialog()
     await resolveAll()
     const comp = wrapper.findComponent(InvoiceSettings).vm.$.setupState
-    expect(comp.isFormDisabled).toBe(true)
+    expect(comp.isFormDisabled).toBe(false)
+
     await comp.onSubmit()
-    expect(downloadInvoiceFileMock).not.toHaveBeenCalled()
+    expect(downloadInvoiceFileMock).toHaveBeenCalledOnce()
+  })
+
+  it('blocks a direct ДО1 visit for WBR-N reexport', async () => {
+    itemRef.value = { id: 77, registerType: 2097154, customsProcedureCode: CUSTOMS_PROCEDURE_REEXPORT }
+    const wrapper = mountDialog({ id: 77, documentType: 'do1' })
+    await resolveAll()
+    const comp = wrapper.findComponent(InvoiceSettings).vm.$.setupState
+    expect(comp.isFormDisabled).toBe(true)
+
+    await comp.onSubmit()
+    expect(downloadDo1FileMock).not.toHaveBeenCalled()
   })
 
   it('does not submit previous DTEG optional column for reexport registers', async () => {
@@ -176,6 +188,7 @@ describe('Invoice_Settings.vue', () => {
   })
 
   it('shows ДО1-specific fallback error', async () => {
+    itemRef.value = { ...itemRef.value, registerType: 2097154, customsProcedureCode: CUSTOMS_PROCEDURE_IMPORT }
     downloadDo1FileMock.mockRejectedValueOnce(null)
     const wrapper = mountDialog({ id: 77, documentType: 'do1' })
     await resolveAll()

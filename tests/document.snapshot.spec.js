@@ -9,6 +9,7 @@ import InvoiceSettings from '@/dialogs/Invoice_Settings.vue'
 import CmrSettings from '@/dialogs/Cmr_Settings.vue'
 import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import router from '@/router'
+import { CUSTOMS_PROCEDURE_IMPORT } from '@/helpers/customs.procedure.helpers.js'
 
 vi.mock('@/helpers/config.js', () => ({ apiUrl: '/api' }))
 vi.mock('@/helpers/fetch.wrapper.js', () => ({ fetchWrapper: { get: vi.fn(), downloadFile: vi.fn() } }))
@@ -61,6 +62,7 @@ function open(component, props) {
 }
 describe.each(views)('%s document saved snapshot', (kind, component, props) => {
   it('preserves settings after generation failure and retries the requested document', async () => {
+    if (kind === 'do1') serverRegister.customsProcedureCode = CUSTOMS_PROCEDURE_IMPORT
     const wrapper = open(component, props)
     await flushPromises()
     if (kind === 'cmr') {

@@ -10,7 +10,7 @@ import ActionButton from '@/components/ActionButton.vue'
 import ActionButton2L from '@/components/ActionButton2L.vue'
 import { WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
 import { InvoiceParcelSelection } from '@/models/invoice.parcel.selection.js'
-import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REIMPORT } from '@/helpers/customs.procedure.helpers.js'
+import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT, CUSTOMS_PROCEDURE_REIMPORT } from '@/helpers/customs.procedure.helpers.js'
 import { vuetifyStubs } from './helpers/test-utils.js'
 
 const pushMock = vi.fn()
@@ -326,6 +326,29 @@ describe('RegisterHeaderActionsBar', () => {
 
     await disabledOption.action()
     expect(disabledWrapper.emitted('download-packing-list')).toBeUndefined()
+  })
+
+  it.each([CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT])('opens WBR-N register document actions on procedure %s', async (procedure) => {
+    const item = { ...baseProps.item, registerType: WBRN_REGISTER_ID, customsProcedureCode: procedure }
+    const wrapper = mount(RegisterHeaderActionsBar, {
+      props: { ...baseProps, item },
+      global: { stubs: vuetifyStubs }
+    })
+
+    const archive = findActionMenuByTooltip(wrapper, 'Выгрузить XML накладные')
+    expect(archive.props('disabled')).toBe(false)
+    await archive.props('options')[0].action()
+    expect(wrapper.emitted('export-excise')).toHaveLength(1)
+
+    const documents = findActionMenuByTooltip(wrapper, 'Сформировать документы').props('options')
+    await documents.find(({ label }) => label === 'инвойс-манифест (все)').action()
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'Настройки инвойса',
+      params: { id: item.id },
+      query: { selection: InvoiceParcelSelection.All }
+    })
+    expect(documents.some(({ label }) => label === 'отчёт ДО1 (все)')).toBe(procedure === CUSTOMS_PROCEDURE_IMPORT)
+    wrapper.unmount()
   })
 
   it('emits xml export events when corresponding menu options are used', async () => {

@@ -9,7 +9,7 @@ const auth = vi.hoisted(() => ({ user: { token: 'token' } }))
 const hub = vi.hoisted(() => ({ on: vi.fn(), onclose: vi.fn(), onreconnecting: vi.fn(), onreconnected: vi.fn(), start: vi.fn(), stop: vi.fn(), invoke: vi.fn() }))
 const builder = vi.hoisted(() => ({ withUrl: vi.fn(), withAutomaticReconnect: vi.fn(), build: vi.fn() }))
 vi.mock('@/stores/auth.store.js', () => ({ useAuthStore: () => auth }))
-vi.mock('@microsoft/signalr', () => ({ HubConnectionState: { Connected: 'Connected', Disconnected: 'Disconnected' }, HubConnectionBuilder: function () { return builder } }))
+vi.mock('@microsoft/signalr', () => ({ HubConnectionState: { Connected: 'Connected', Disconnected: 'Disconnected', Reconnecting: 'Reconnecting' }, HubConnectionBuilder: function () { return builder } }))
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); auth.user = { token: 'token' } })
 function response(text, status = 200, type = 'application/json') { return { ok: status < 400, status, text: async () => text, headers: { get: () => type } } }
 describe('printing API', () => {
@@ -77,22 +77,38 @@ describe('dedicated live printing channel', () => {
     expect(builder.withUrl.mock.calls[0][1].accessTokenFactory()).toBe('token')
     auth.user = null
     expect(builder.withUrl.mock.calls[0][1].accessTokenFactory()).toBe('')
-    hub.onreconnecting.mock.calls[0][0]()
-    hub.onreconnected.mock.calls[0][0]()
+    const reconnected = hub.onreconnected.mock.calls[0][0]
+    const disconnect = () => {
+      hub.state = 'Reconnecting'
+      for (const [handler] of hub.onreconnecting.mock.calls) handler()
+    }
+    disconnect()
+    expect(error).not.toHaveBeenCalled()
+    hub.state = 'Connected'
+    const interruptedObservation = Promise.withResolvers()
+    hub.invoke.mockReturnValueOnce(interruptedObservation.promise)
+    reconnected()
+    disconnect()
+    interruptedObservation.reject(new Error('observation interrupted'))
+    await flushPromises()
+    expect(error).not.toHaveBeenCalled()
+    hub.state = 'Connected'
+    reconnected()
     await flushPromises()
     expect(hub.invoke).toHaveBeenLastCalledWith('ObserveScanJobFollowUser', { scanJobId: 42, userId: 8 })
     hub.invoke.mockRejectedValueOnce(new Error('resubscribe failed'))
-    hub.onreconnected.mock.calls[0][0]()
+    reconnected()
     await flushPromises()
-    expect(error).toHaveBeenCalledWith(expect.objectContaining({ message: 'resubscribe failed' }))
+    expect(error).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'resubscribe failed' }))
     hub.onclose.mock.calls[0][0](new Error('closed'))
     hub.onclose.mock.calls[0][0]()
     await channel.stop()
     follow({ scanCodeId: 10 })
-    hub.onreconnected.mock.calls[0][0]()
-    hub.onreconnecting.mock.calls[0][0]()
+    reconnected()
+    disconnect()
     hub.onclose.mock.calls[0][0]()
     expect(event).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledTimes(3)
     await channel.stop()
   })
   it('restores a terminal follow connection and verifies subscription before continuing', async () => {
@@ -106,7 +122,9 @@ describe('dedicated live printing channel', () => {
     hub.invoke.mockRejectedValueOnce(new Error('subscribe denied'))
     await expect(channel.resume()).rejects.toThrow('subscribe denied')
     hub.state = 'Reconnecting'
-    await expect(channel.resume()).rejects.toThrow('переподключается')
+    hub.invoke.mockClear()
+    await expect(channel.resume()).resolves.toBe(false)
+    expect(hub.invoke).not.toHaveBeenCalled()
     hub.state = 'Disconnected'
     hub.start.mockRejectedValueOnce(new Error('start failed'))
     await expect(channel.resume()).rejects.toThrow('start failed')

@@ -1059,6 +1059,28 @@ describe('scanjobs store', () => {
       expect(store.error).toBe(reconnectError)
     })
 
+    it('rejoins the list after another disconnect interrupts observation without notifying the caller', async () => {
+      const onChanged = vi.fn()
+      const onClosed = vi.fn()
+      const store = useScanjobsStore()
+      await store.startScanJobsListMonitor({ onChanged, onClosed })
+      const interrupted = Promise.withResolvers()
+      signalRConnection.invoke.mockReturnValueOnce(interrupted.promise)
+
+      const rejoining = signalRHandlers.onreconnected()
+      signalRConnection.state = 'Reconnecting'
+      interrupted.reject(new Error('List observation interrupted'))
+      await rejoining
+
+      expect(store.error).toBeNull()
+      expect(onClosed).not.toHaveBeenCalled()
+      expect(onChanged).not.toHaveBeenCalled()
+
+      signalRConnection.state = 'Connected'
+      await signalRHandlers.onreconnected()
+      expect(onChanged).toHaveBeenCalledOnce()
+    })
+
     it('does not re-observe list monitor on reconnect when observation is inactive', async () => {
       const store = useScanjobsStore()
       await store.startScanJobsListMonitor({ onChanged: vi.fn() })

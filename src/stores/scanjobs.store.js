@@ -579,9 +579,12 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
         if (!scanJobsListObserving) {
           return
         }
-        return scanJobsListConnection.invoke('ObserveScanJobs')
+        const connection = scanJobsListConnection
+        return connection.invoke('ObserveScanJobs')
           .then(() => scanJobsListChangedHandler?.())
           .catch((err) => {
+            // A new disconnect interrupts rejoining. The next reconnect will rejoin and refresh the list.
+            if (connection.state === signalR.HubConnectionState.Reconnecting) return
             error.value = err
             scanJobsListClosedHandler?.(err)
           })

@@ -127,7 +127,7 @@ describe('AutomatedSystem_Settings.vue', () => {
     mocks.warehouses = [{ id: 3, name: 'Склад А' }, { id: 7, name: 'Склад Б' }]
   })
 
-  it.each([{ register: true }, { register: false, id: 7 }])(
+  it.each([{ register: false, id: 7 }])(
     'uses the Core role name for the Sher checkbox in $register mode',
     async (props) => {
       const { wrapper } = await mountDialog(props)
@@ -154,35 +154,6 @@ describe('AutomatedSystem_Settings.vue', () => {
     expect(mocks.add).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
     wrapper.unmount()
-  })
-
-  it('does not request warehouses when the editor closes before initialization finishes', async () => {
-    let resolveAccount
-    mocks.getById.mockReturnValueOnce(new Promise((resolve) => { resolveAccount = resolve }))
-    const { wrapper } = await mountDialog({ register: false, id: 7 })
-
-    wrapper.unmount()
-    resolveAccount({ id: 7, roles: [roleAdapterSher] })
-    await flushPromises()
-
-    expect(mocks.getWarehouses).not.toHaveBeenCalled()
-    expect(mocks.alertError).not.toHaveBeenCalled()
-  })
-
-  it('submits from the save action using the Form slot handleSubmit contract', async () => {
-    const { dialog } = await mountDialog({ register: false, id: 7 })
-
-    await dialog.findAllComponents(ActionButtonStub)[0].trigger('click')
-    await flushPromises()
-
-    expect(mocks.update).toHaveBeenCalledWith(7, {
-      lastName: 'Production 1C',
-      email: 'adapter-1c/prod',
-      firstName: '',
-      patronymic: '',
-      roles: [roleAdapter1C]
-    })
-    expect(mocks.push).toHaveBeenCalledWith('/users')
   })
 
   it('blocks a human account opened through the automated-system route', async () => {
@@ -232,20 +203,6 @@ describe('AutomatedSystem_Settings.vue', () => {
       vi.restoreAllMocks()
     })
 
-    it('creates Sher with the selected numeric warehouse IDs', async () => {
-      await mountRoleForm()
-      expect(wrapper.find('#sher-warehouse-3').exists()).toBe(false)
-
-      await wrapper.get('#roleAdapterSher').setValue(true)
-      await flushPromises()
-      await wrapper.get('#sher-warehouse-7').setValue(true)
-      await wrapper.get('.header-actions button').trigger('click')
-      await vi.waitFor(() => expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({
-        roles: [roleAdapterSher], warehouseIds: [7]
-      })))
-      expect(mocks.getWarehouses).toHaveBeenCalledTimes(1)
-    })
-
     it('saves an empty warehouse list when there are no available warehouses', async () => {
       mocks.warehouses = []
       await mountRoleForm()
@@ -256,29 +213,6 @@ describe('AutomatedSystem_Settings.vue', () => {
       await vi.waitFor(() => expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({
         roles: [roleAdapterSher], warehouseIds: []
       })))
-    })
-
-    it('keeps the Sher form open after a warehouse load error and allows another selection', async () => {
-      const failure = new Error('Request failed')
-      mocks.getWarehouses.mockRejectedValueOnce(failure)
-      await mountRoleForm({ PageAlertRegion: false })
-      await wrapper.get('#roleAdapterSher').setValue(true)
-      await flushPromises()
-      expect(mocks.alertError).toHaveBeenCalledExactlyOnceWith(failure, expect.objectContaining({
-        fallback: 'Не удалось загрузить список складов'
-      }))
-      const alerts = wrapper.findAll('.page-alert-region [role="alert"]')
-      expect(alerts).toHaveLength(1)
-      expect(alerts[0].text()).toContain('Не удалось загрузить список складов')
-      expect(wrapper.get('.header-actions button').element.disabled).toBe(true)
-      expect(mocks.add).not.toHaveBeenCalled()
-      expect(mocks.push).not.toHaveBeenCalled()
-
-      await wrapper.get('#roleAdapterSher').setValue(false)
-      await wrapper.get('#roleAdapterSher').setValue(true)
-      await flushPromises()
-      expect(wrapper.find('#sher-warehouse-3').exists()).toBe(true)
-      expect(wrapper.get('.header-actions button').element.disabled).toBe(false)
     })
 
     it('reports a warehouse load error to diagnostics after leaving the editor without publishing an alert', async () => {

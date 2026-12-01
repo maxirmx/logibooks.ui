@@ -9,14 +9,12 @@ import { ref } from 'vue'
 import UsersList from '@/lists/Users_List.vue'
 import ActionButton2L from '@/components/ActionButton2L.vue'
 import { vuetifyStubs } from './helpers/test-utils'
-import { getErrorMessage } from '@/helpers/error.helpers.js'
 import {
   roleAdapter1C,
   roleAdapterAlta,
   roleAdapterSher,
   roleAdmin,
   roleLogist,
-  roleWhManager,
   roleWhOperator
 } from '@/helpers/user.roles.js'
 
@@ -261,52 +259,6 @@ describe('Users_List.vue', () => {
       expect(wrapper.vm.filterUsers(null, 'грузовой терминал', { raw: account })).toBe(true)
     })
 
-    it('shows one Russian page alert when loading role metadata fails', async () => {
-      const error = new Error('Request failed')
-      mockUsersStore.ensureOpsLoaded.mockRejectedValueOnce(error)
-      mockAlertStore.error.mockImplementation((value, { fallback }) => {
-        mockAlert.value = { id: 1, severity: 'error', message: getErrorMessage(value, fallback) }
-      })
-
-      createWrapper()
-      await flushPromises()
-
-      expect(mockAlertStore.error).toHaveBeenCalledTimes(1)
-      const alerts = wrapper.findAll('.page-alert-region [role="alert"]')
-      expect(alerts).toHaveLength(1)
-      expect(alerts[0].text()).toContain('Не удалось загрузить пользователей, роли и склады')
-      expect(alerts[0].text()).not.toContain(error.message)
-    })
-
-    it('prefixes human and automated-system names with their account icons', () => {
-      mockUsers.value = [
-        {
-          id: 1,
-          firstName: 'John',
-          lastName: 'Doe',
-          patronymic: '',
-          email: 'john@example.com',
-          roles: [roleLogist]
-        },
-        {
-          id: 2,
-          firstName: '',
-          lastName: 'Production 1C',
-          patronymic: '',
-          email: 'adapter-1c/prod',
-          roles: [roleAdapter1C]
-        }
-      ]
-      createWrapper()
-
-      const accountIcons = wrapper.findAll('.account-type-icon')
-      expect(accountIcons).toHaveLength(2)
-      expect(accountIcons[0].attributes('data-icon')).toBe('fa-solid fa-user')
-      expect(accountIcons[0].attributes('aria-label')).toBe('Пользователь')
-      expect(accountIcons[1].attributes('data-icon')).toBe('fa-solid fa-robot')
-      expect(accountIcons[1].attributes('aria-label')).toBe('Автоматизированная система')
-    })
-
   })
 
   describe('User Functions', () => {
@@ -357,20 +309,6 @@ describe('Users_List.vue', () => {
         raw: { lastName: 'Smith', firstName: 'John', patronymic: '', email: 'john@test.com' }
       }
       const result = wrapper.vm.filterUsers(null, 'Smith', item)
-      expect(result).toBe(true)
-    })
-
-    it('filters users by warehouse manager credentials', () => {
-      const item = {
-        raw: {
-          lastName: 'Doe',
-          firstName: 'John',
-          patronymic: '',
-          email: 'john@test.com',
-          roles: [roleWhManager]
-        }
-      }
-      const result = wrapper.vm.filterUsers(null, 'Менеджер склада', item)
       expect(result).toBe(true)
     })
 

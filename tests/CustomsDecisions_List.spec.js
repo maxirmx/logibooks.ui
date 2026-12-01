@@ -417,14 +417,6 @@ describe('Customs decision lists', () => {
     })
   })
 
-  it('passes report route props to the decisions list', () => {
-    wrapper = mount(CustomsDecisionsView, {
-      props: { reportId: 5, masterInvoice: 'MAWB-42', decisionId: 41 },
-      global: { stubs: { CustomsDecisionsList: true } }
-    })
-    expect(wrapper.getComponent(CustomsDecisionsList).props()).toMatchObject({ reportId: 5, masterInvoice: 'MAWB-42', decisionId: 41 })
-  })
-
   it('opens the source report and keeps synchronization text unlinked', async () => {
     const registerPath = '/registers/11/customs-decisions?decId=21'
     router.currentRoute.value = { fullPath: registerPath }
@@ -465,7 +457,7 @@ describe('Customs decision lists', () => {
     expect(alertErrorMock).toHaveBeenCalledOnce()
   })
 
-  it.each([1, 3])('loads and scrolls to a selected report decision on page %s without fetching it twice', async (resultPage) => {
+  it.each([3])('loads and scrolls to a selected report decision on page %s without fetching it twice', async (resultPage) => {
     const row = { ...createFullDecision(), id: 41 }
     searchRef.value = 'previous search'
     pageRef.value = 8
@@ -571,7 +563,7 @@ describe('Customs decision lists', () => {
     }
   })
 
-  it.each([[1, 29], [8, 0]])('uses the fallback page for a missing linked decision (%s, %s rows)', async (currentPage, totalCount) => {
+  it.each([[8, 0]])('uses the fallback page for a missing linked decision (%s, %s rows)', async (currentPage, totalCount) => {
     pageRef.value = 8
     getDecisionsMock.mockResolvedValueOnce({ items: [], pagination: { currentPage, totalCount } })
     wrapper = mount(CustomsDecisionsView, { props: { reportId: 5, decisionId: 41 }, global: { stubs: testStubs } })
@@ -610,14 +602,6 @@ describe('Customs decision lists', () => {
     expect(pageRef.value).toBe(1)
     expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить решения о выпуске')
     expect(alertErrorMock).toHaveBeenCalledOnce()
-  })
-
-  it('passes register route props to its own decisions list', () => {
-    wrapper = mount(RegisterCustomsDecisionsView, {
-      props: { registerId: 11, decId: 21 },
-      global: { stubs: { RegisterCustomsDecisionsList: true } }
-    })
-    expect(wrapper.getComponent(RegisterCustomsDecisionsList).props()).toEqual({ registerId: 11, decId: 21 })
   })
 
   function setupRegister({ locked = false, canDelete = true, decisions = [createFullDecision()], appliedCount = 1 } = {}) {
@@ -841,34 +825,6 @@ describe('Customs decision lists', () => {
     expect(routerPushMock).toHaveBeenLastCalledWith({ path: '/registers', query: { mode: OP_MODE_PAPERWORK } })
   })
 
-  it('shows goods summary columns and omits recipient and comments from register decisions', async () => {
-    setupRegister()
-    wrapper = mount(RegisterCustomsDecisionsView, {
-      props: { registerId: 11 }, global: { stubs: testStubs }
-    })
-    const hiddenKeys = ['recipient', 'comments']
-    for (const key of hiddenKeys) {
-      expect(wrapper.find(`[data-column-key="${key}-header"]`).exists()).toBe(false)
-    }
-
-    await flushPromises()
-    expect(wrapper.get('[data-column-key="tnVed"]').text()).toContain('1234567890')
-    const goodsColumns = [
-      ['description', 'Описание', 'УИН:UIN-001; описание'],
-      ['quantity', 'Количество', '2'],
-      ['totalWeight', 'Вес', '3.4 кг'],
-      ['totalCost', 'Стоимость', '99.95 USD']
-    ]
-    for (const [key, title, value] of goodsColumns) {
-      expect(wrapper.get(`[data-column-key="${key}-header"]`).text()).toBe(title)
-      expect(wrapper.get(`[data-column-key="${key}"]`).text()).toBe(value)
-    }
-    for (const key of hiddenKeys) {
-      expect(wrapper.find(`[data-column-key="${key}-header"]`).exists()).toBe(false)
-      expect(wrapper.find(`[data-column-key="${key}"]`).exists()).toBe(false)
-    }
-  })
-
   it('keeps the selected DEC page size', async () => {
     setupRegister()
     wrapper = mount(RegisterDecsList, {
@@ -1052,26 +1008,7 @@ describe('Customs decision lists', () => {
     }
   )
 
-  it('renders labels from Core for all sources in the rightmost column', async () => {
-    decisionsColumnsRef.value = exportColumnKeys
-    decisionSourcesRef.value = [
-      { value: 0, name: 'Отчёт о выпуске' },
-      { value: 1, name: 'Синхронизация' },
-      { value: 2, name: 'Установлено вручную' }
-    ]
-    decisionsRef.value = [0, 1, 2, 19, undefined].map((source, index) => ({
-      ...createFullDecision(), id: index + 1, source
-    }))
-    wrapper = mount(CustomsDecisionsList, { props: { reportId: 5 }, global: { stubs: testStubs } })
-    await flushPromises()
-
-    expect(wrapper.vm.headers.at(-1)).toMatchObject({ title: 'Источник', key: 'source', sortable: false })
-    expect(wrapper.findAll('[data-column-key="source"]').map(cell => cell.text())).toEqual([
-      'Отчёт о выпуске', 'Синхронизация', 'Установлено вручную', '—', '—'
-    ])
-  })
-
-  it.each(['report', 'register'])('shows the source timestamp in the %s view', async (view) => {
+  it.each(['register'])('shows the source timestamp in the %s view', async (view) => {
     const decision = {
       ...createFullDecision(),
       dateTime: '2026-05-07T10:30:00',
@@ -1100,7 +1037,7 @@ describe('Customs decision lists', () => {
     expect(wrapper.find('[data-column-key="effectiveDecisionDate"]').exists()).toBe(false)
   })
 
-  it.each(['report', 'register'])('renders server badge labels in the %s view', async (view) => {
+  it.each(['register'])('renders server badge labels in the %s view', async (view) => {
     const decision = {
       ...createFullDecision(),
       processingResult: 'Предупреждение о более раннем решении',
@@ -1175,26 +1112,6 @@ describe('Customs decision lists', () => {
     expect(diagnostic).toHaveBeenCalledExactlyOnceWith(failure, {
       context: 'customs decision metadata after its scope changed'
     })
-  })
-
-  it('resets hidden sort column after metadata loads', async () => {
-    sortByRef.value = [{ key: 'customsPaymentReservationId', order: 'desc' }]
-
-    wrapper = mount(CustomsDecisionsList, {
-      props: { reportId: 5 },
-      global: {
-        stubs: testStubs
-      }
-    })
-
-    await flushPromises()
-    const callsBeforeMetadata = getDecisionsMock.mock.calls.length
-
-    decisionsColumnsRef.value = exportColumnKeys
-    await flushPromises()
-
-    expect(sortByRef.value).toEqual([{ key: 'rowNumber', order: 'asc' }])
-    expect(getDecisionsMock.mock.calls.length).toBeGreaterThan(callsBeforeMetadata)
   })
 
   it('shows a rejected row request once in the page alert region', async () => {

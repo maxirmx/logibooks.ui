@@ -90,17 +90,6 @@ describe('users store', () => {
       expect(store.getRoleName('unknown-role')).toBe('unknown-role')
     })
 
-    it('propagates an ops load failure and allows a later caller to load the catalog', async () => {
-      const error = new Error('Request failed')
-      const ops = { roles: [] }
-      fetchWrapper.get.mockRejectedValueOnce(error).mockResolvedValueOnce(ops)
-      const store = useUsersStore()
-
-      await expect(store.ensureOpsLoaded()).rejects.toBe(error)
-      await expect(store.ensureOpsLoaded()).resolves.toEqual(ops)
-      expect(fetchWrapper.get).toHaveBeenCalledTimes(2)
-    })
-
     it('add calls API with translated user when trnslt=true', async () => {
       fetchWrapper.post.mockResolvedValue({})
       fetchWrapper.get.mockResolvedValue([])

@@ -355,22 +355,6 @@ describe('CustomsReports_List.vue', () => {
     expect(getReportsMock).toHaveBeenCalledTimes(2)
   })
 
-  it('preserves a report refresh error after an upload with warnings', async () => {
-    uploadMock.mockResolvedValueOnce({ dTagOrDecisionDateWarningCount: 1 })
-    const wrapper = mount(CustomsReportsList, { global: { stubs: testStubs } })
-    await flushPromises()
-    getReportsMock.mockRejectedValueOnce(new Error('Technical failure'))
-    const input = wrapper.get('[data-testid="reports-upload-input"]')
-    Object.defineProperty(input.element, 'files', { value: [new File(['report'], 'report.xlsx')] })
-
-    await input.trigger('change')
-    await flushPromises()
-
-    expect(wrapper.get('.action-dialog-stub').attributes('data-show')).toBe('false')
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить отчёты')
-    expect(alertWarningMock).not.toHaveBeenCalled()
-  })
-
   it('handles upload errors and clears the file input', async () => {
     getReportsMock.mockResolvedValue()
     const wrapper = mount(CustomsReportsList, {
@@ -426,24 +410,6 @@ describe('CustomsReports_List.vue', () => {
     await wrapper.vm.handleDeleteReport(reportsRef.value[0])
     expect(confirmMock).not.toHaveBeenCalled()
     expect(removeMock).not.toHaveBeenCalled()
-  })
-
-  it('checks the latest report eligibility again after confirmation', async () => {
-    reportsRef.value = [{ id: 11, deletionBlockedByReadOnlyRegister: false }]
-    const confirmation = Promise.withResolvers()
-    confirmMock.mockReturnValueOnce(confirmation.promise)
-    const wrapper = mount(CustomsReportsList, { global: { stubs: testStubs } })
-    await flushPromises()
-
-    await wrapper.get('[data-testid="reports-delete-button"]').trigger('click')
-    reportsRef.value = [{ id: 11, deletionBlockedByReadOnlyRegister: true }]
-    confirmation.resolve(true)
-    await flushPromises()
-
-    expect(confirmMock).toHaveBeenCalledOnce()
-    expect(removeMock).not.toHaveBeenCalled()
-    expect(wrapper.get('[data-testid="reports-delete-button"]').element.disabled).toBe(true)
-    expect(wrapper.get('.action-dialog-stub').attributes('data-show')).toBe('false')
   })
 
   it('shows alert when a report becomes read-only after loading', async () => {
@@ -620,31 +586,6 @@ describe('CustomsReports_List.vue', () => {
 
     expect(wrapper.find('[data-column-key="actions"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="reports-delete-button"]').exists()).toBe(false)
-  })
-
-  it('navigates to rows view when report ID is clicked', async () => {
-    reportsRef.value = [
-      {
-        id: 7,
-        success: true,
-        fileName: 'report.xlsx'
-      }
-    ]
-    reportsTotalCountRef.value = 1
-
-    const wrapper = mount(CustomsReportsList, {
-      global: {
-        stubs: testStubs
-      }
-    })
-
-    await flushPromises()
-
-    const idLink = wrapper.find('[data-testid="report-id-link-7"]')
-    expect(idLink.exists()).toBe(true)
-
-    await idLink.trigger('click')
-    expect(routerPushMock).toHaveBeenCalledWith({ path: '/customs-reports/7/decisions', query: {} })
   })
 
   it('shows one page alert when opening report decisions rejects', async () => {

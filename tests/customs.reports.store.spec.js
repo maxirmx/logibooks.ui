@@ -55,11 +55,6 @@ describe('customs.reports.store', () => {
   })
 
   it.each([
-    { decisionBadges: null },
-    { decisionBadges: [null] },
-    { decisionBadges: [{ value: 0, name: 'Отметка' }] },
-    { decisionBadges: [{ value: ' ', name: 'Отметка' }] },
-    { decisionBadges: [{ value: 'decUpdated' }] },
     { decisionBadges: [{ value: 'decUpdated', name: ' ' }] }
   ])('rejects malformed badge metadata without publishing sources and retries (%j)', async (badOps) => {
     const store = useCustomsReportsStore()

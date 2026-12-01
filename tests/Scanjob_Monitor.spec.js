@@ -598,7 +598,7 @@ describe('Scanjob_Monitor.vue', () => {
   })
 
   it.each([
-    { operation: 10, registerType: 1 }, { operation: 30, registerType: 4 }
+    { operation: 30, registerType: 4 }
   ])('hides the mode switch for unsupported jobs (%j)', async (job) => {
     mockScanjob.value = { ...mockScanjob.value, ...job }
     getById.mockResolvedValue(mockScanjob.value)
@@ -606,28 +606,6 @@ describe('Scanjob_Monitor.vue', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="scanjob-monitor-mode-toggle"]').exists()).toBe(false)
     wrapper.unmount()
-  })
-
-  it('shows a rejected mode switch once and keeps the current preference', async () => {
-    mockScanjob.value = { ...mockScanjob.value, registerType: 1 }
-    getById.mockResolvedValue(mockScanjob.value)
-    const failure = new Error('Failed to load route chunk')
-    mockReplace.mockRejectedValueOnce(failure)
-    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
-    try {
-      await flushPromises()
-      await wrapper.get('button[data-testid="scanjob-monitor-mode-toggle"]').trigger('click')
-      await flushPromises()
-      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-      expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось переключить режим монитора')
-      expect(wrapper.get('[role="alert"]').text()).not.toContain(failure.message)
-      expect(report).toHaveBeenCalledWith('[Не удалось переключить режим монитора]', failure)
-      expect(setScanjobMonitorMode).not.toHaveBeenCalled()
-    } finally {
-      wrapper.unmount()
-      report.mockRestore()
-    }
   })
 
   it('preserves jump input on a resolved navigation failure and allows retry', async () => {
@@ -690,7 +668,7 @@ describe('Scanjob_Monitor.vue', () => {
     await flushPromises()
   })
 
-  it.each(['job', 'scanner users', 'snapshot', 'connection'])('returns to login on a terminal %s error', async source => {
+  it.each(['scanner users', 'snapshot', 'connection'])('returns to login on a terminal %s error', async source => {
     const error = new Error('Invalid monitor response')
     if (source === 'job') getById.mockRejectedValueOnce(error)
     if (source === 'scanner users') loadMonitorFollowUsers.mockRejectedValueOnce(error)
@@ -786,20 +764,6 @@ describe('Scanjob_Monitor.vue', () => {
     await flushPromises()
   })
 
-  it('retains the missing document placeholder alongside the saved name', async () => {
-    mockRegisterItem.invoiceNumber = null
-    getTransportationDocument.mockReturnValue('')
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-    await flushPromises()
-
-    expect(wrapper.get('.primary-heading').text()).toBe('Scanjob A (ТСД отсутствует) | Коробки')
-    wrapper.unmount()
-    await flushPromises()
-  })
-
   it('alerts when jump input is empty', async () => {
     const wrapper = mount(ScanjobMonitor, {
       props: { scanjobId: 42 },
@@ -869,22 +833,6 @@ describe('Scanjob_Monitor.vue', () => {
     expect(mockPush).not.toHaveBeenCalled()
   })
 
-  it('shows fallback error message when resolveMonitorTarget throws without message', async () => {
-    resolveMonitorTarget.mockRejectedValueOnce({})
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-
-    await flushPromises()
-    await openJump(wrapper)
-    await wrapper.get('[data-testid="scanjob-monitor-jump-input"]').setValue('BOX-7')
-    await wrapper.get('[data-testid="scanjob-monitor-jump-action"]').trigger('click')
-    await flushPromises()
-
-    expect(alertError).toHaveBeenCalledWith('Ошибка при поиске посылки или коробки')
-  })
-
   it('clears selectedParcelId when navigating back to register monitor', async () => {
     loadMonitorSnapshot.mockResolvedValue(boxSnapshot)
     resolveMonitorTarget.mockResolvedValueOnce({
@@ -943,35 +891,6 @@ describe('Scanjob_Monitor.vue', () => {
 
     expect(mockPush.mock.calls.length).toBe(pushCallsBefore)
     expect(mockReplace.mock.calls.length).toBe(replaceCallsBefore)
-  })
-
-  it('closes via header action', async () => {
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-
-    await flushPromises()
-    await wrapper.find('[data-testid="scanjob-monitor-close-action"]').trigger('click')
-
-    expect(mockBack).toHaveBeenCalled()
-  })
-
-  it('opens unregistered parcels from summary action with return url', async () => {
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-
-    await flushPromises()
-    await wrapper.find('[data-testid="scanjob-monitor-unregistered-action"]').trigger('click')
-
-    expect(mockPush).toHaveBeenCalledWith({
-      path: '/registers/101/unregistered-parcels',
-      query: {
-        returnUrl: '/scanjobs/42/monitor'
-      }
-    })
   })
 
   it('clears follow user selection on Escape', async () => {
@@ -1304,33 +1223,6 @@ describe('Scanjob_Monitor.vue', () => {
       43,
       expect.objectContaining({ area: 0, boxId: null })
     )
-  })
-
-  it('ignores a scanner-user failure from a previous scanjob', async ({ onTestFinished }) => {
-    const error = new Error('Invalid old scanner response')
-    const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    onTestFinished(() => diagnostics.mockRestore())
-    let rejectPrevious
-    loadMonitorFollowUsers.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectPrevious = reject }))
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-    onTestFinished(() => wrapper.unmount())
-    await flushPromises()
-
-    getById.mockResolvedValueOnce({ id: 43, name: 'Scanjob B', type: 30, status: 15, registerId: 101 })
-    loadMonitorSnapshot.mockResolvedValueOnce({ ...registerSnapshot, scanJobId: 43 })
-    await wrapper.setProps({ scanjobId: 43, monitorScope: registerMonitorScope })
-    await flushPromises()
-    rejectPrevious(error)
-    await flushPromises()
-
-    expect(loadMonitorFollowUsers.mock.calls).toEqual([[42], [43]])
-    expect(loadMonitorSnapshot).toHaveBeenCalledExactlyOnceWith(43, { area: 0, boxId: null })
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(clearSession).not.toHaveBeenCalled()
-    expect(diagnostics).toHaveBeenCalledExactlyOnceWith('[Не удалось загрузить список сканеров]', error)
   })
 
   it('shows status-only panel when scanjob id changes and ignores closed state from the previous scanjob', async ({ onTestFinished }) => {

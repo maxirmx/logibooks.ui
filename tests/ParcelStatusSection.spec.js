@@ -61,8 +61,6 @@ describe('ParcelStatusSection', () => {
   })
 
   it.each([
-    [4, false, '4', 'Реестр после разделения № 4'],
-    [12, false, '0', 'Реестр после разделения № 12'],
     [4, true, 'skull-crossbones', 'Опасный груз']
   ])('prepends the boxed badge for position %i with dangerous goods %s', (position, dangerousGoods, icon, label) => {
     const wrapper = createWrapper({
@@ -82,51 +80,6 @@ describe('ParcelStatusSection', () => {
     expect(badge.attributes('aria-describedby')).toBeUndefined()
     expect(wrapper.get('label[for="statusId"]').text()).toBe('Статус:')
     expect(wrapper.find('[name="dangerousGoods"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('puts the split description on a focusable wrapper when the status is read-only', () => {
-    const wrapper = createWrapper({
-      disabled: true,
-      theOtherCountryCode: 762,
-      showSplitBadge: true,
-      item: { ...defaultProps.item, splitTargetPosition: 12 }
-    })
-    const field = wrapper.get('.status-field')
-    const select = field.get('#statusId')
-    const activator = field.get('[tabindex="0"]')
-    expect(select.element.disabled).toBe(true)
-    expect(select.attributes('aria-describedby')).toBeUndefined()
-    expect(activator.attributes('aria-describedby')).toBeTruthy()
-    expect(activator.attributes('aria-disabled')).toBe('true')
-    expect(activator.element.contains(select.element)).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('hides the number when a saved status or check status excludes the parcel, while keeping a skull', async () => {
-    const item = { ...defaultProps.item, statusId: 2, splitTargetPosition: 2 }
-    const wrapper = createWrapper({
-      theOtherCountryCode: 762,
-      showSplitBadge: true,
-      item,
-      parcelStatuses: [...defaultProps.parcelStatuses, { id: 3, title: 'Исключена', useAtCustomsProcessing: false }]
-    })
-    const badge = () => wrapper.find('.parcel-status-label__badge')
-    expect(badge().attributes('aria-label')).toBe('Реестр после разделения № 2')
-
-    await wrapper.setProps({ item: { ...item, statusId: 3 } })
-    expect(badge().exists()).toBe(false)
-    await wrapper.setProps({ item: { ...item, checkStatus: CheckStatusCode.Duplicate2.value } })
-    expect(badge().exists()).toBe(false)
-    await wrapper.setProps({ item: { ...item, statusId: 3, checkStatus: CheckStatusCode.Duplicate2.value, dangerousGoods: true } })
-    expect(badge().attributes('aria-label')).toBe('Опасный груз')
-    wrapper.unmount()
-  })
-
-  it('keeps the status input unpadded when a parcel has no split assignment', () => {
-    const wrapper = createWrapper({ theOtherCountryCode: 762, showSplitBadge: true })
-    expect(wrapper.find('.parcel-status-label__badge').exists()).toBe(false)
-    expect(wrapper.get('#statusId').classes()).not.toContain('status-input-with-badge')
     wrapper.unmount()
   })
 

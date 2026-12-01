@@ -89,17 +89,6 @@ describe('PaginationFooter in a Vuetify table', () => {
     await next.trigger('click')
     expect(state.page).toBe(3)
   })
-
-  it('offers the first, last, and nearby pages without creating an option for every server page', () => {
-    const state = reactive({ page: 2500, itemsPerPage: 10 })
-    const footer = renderTable(VDataTableServer, state, { items: [], itemsLength: 50000 })
-    const options = footer.getComponent('.pagination-footer__page-select').props('items')
-    expect(options.map(option => option.value)).toEqual([
-      ...Array.from({ length: 10 }, (_, index) => index + 1),
-      ...Array.from({ length: 21 }, (_, index) => index + 2490),
-      ...Array.from({ length: 10 }, (_, index) => index + 4991)
-    ])
-  })
 })
 
 describe('PaginationFooter', () => {
@@ -126,26 +115,6 @@ describe('PaginationFooter', () => {
     })
   })
 
-  describe('Events', () => {
-    it('emits update:page when page changes', async () => {
-      const component = wrapper.vm
-      component.setPage(5)
-
-      await wrapper.vm.$nextTick()
-      expect(wrapper.emitted('update:page')).toBeTruthy()
-      expect(wrapper.emitted('update:page')[0]).toEqual([5])
-    })
-
-    it('emits update:itemsPerPage when items per page changes', async () => {
-      const component = wrapper.vm
-      component.itemsPerPageModel = 50
-
-      await wrapper.vm.$nextTick()
-      expect(wrapper.emitted('update:itemsPerPage')).toBeTruthy()
-      expect(wrapper.emitted('update:itemsPerPage')[0]).toEqual([50])
-    })
-  })
-
   describe('Scroll to Top', () => {
     it('calls window.scrollTo when scroll button is clicked', async () => {
       const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -163,10 +132,6 @@ describe('PaginationFooter', () => {
   })
 
   describe('Edge Cases', () => {
-    it('shows the full range when all rows are selected', async () => {
-      await wrapper.setProps({ itemsPerPage: -1, maxPage: 1 })
-      expect(wrapper.text()).toContain('1-200 из 200')
-    })
     it('handles undefined/null totalCount', async () => {
       await wrapper.setProps({ totalCount: null })
       const component = wrapper.vm

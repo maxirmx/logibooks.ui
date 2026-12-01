@@ -114,7 +114,6 @@ const registersStore = createMockStore({
   update,
   upload,
   uploadFile: ref(null),
-  wbrnImportReexportUpload: ref(false),
   ops: mockOps,
   ensureOpsLoaded: vi.fn(() => Promise.resolve()),
   getTransportationDocument: vi.fn((id) => {
@@ -198,7 +197,6 @@ vi.mock('pinia', async () => {
         return {
           item: mockItem,
           uploadFile: registersStore.uploadFile,
-          wbrnImportReexportUpload: registersStore.wbrnImportReexportUpload,
           items: registersStore.items,
           ops: mockOps
         }
@@ -375,7 +373,6 @@ describe('Register_EditDialog', () => {
     restrictionConfirm.mockReset().mockResolvedValue(true)
     upload.mockResolvedValue({ success: true, registerId: 42 })
     registersStore.uploadFile.value = new File(['data'], 'register.xlsx')
-    registersStore.wbrnImportReexportUpload.value = false
     update.mockResolvedValue()
     Object.keys(__fieldValueMap).forEach((key) => delete __fieldValueMap[key])
     // Create a fresh copy of baseRegisterItem to avoid reference issues
@@ -1901,44 +1898,44 @@ describe('Register_EditDialog', () => {
       expect(upload.mock.calls[0][4]).toBe(false)
     })
 
-    it('limits the new WBR-N layout to ИМ 40 and ЭК 31 and restoration is opt-in', async () => {
-      registersStore.wbrnImportReexportUpload.value = true
+    it.each([
+      [31, true], [31, false], [60, true], [60, false]
+    ])('offers all Core WBR-N procedures and submits restoration for %s as %s', async (code, restore) => {
       mockItem.value = { ...baseRegisterItem, registerType: WBRN_REGISTER_ID, customsProcedureCode: null }
       mockOps.value.customsProcedures = [
         { value: 10, name: 'Экспорт', isExport: true, allowedRegisterTypes: [WBRN_REGISTER_ID] },
         { value: 31, name: 'Реэкспорт', isRe: true, isExport: true, allowedRegisterTypes: [WBRN_REGISTER_ID] },
-        { value: 40, name: 'Импорт', allowedRegisterTypes: [WBRN_REGISTER_ID] }
+        { value: 40, name: 'Импорт', allowedRegisterTypes: [WBRN_REGISTER_ID] },
+        { value: 60, name: 'Реимпорт', isRe: true, allowedRegisterTypes: [WBRN_REGISTER_ID] }
       ]
       const { wrapper, dialog } = await mountUploadEditor()
-      expect(dialog.vm.filteredCustomsProcedures.map((procedure) => procedure.value)).toEqual([31, 40])
-      expect(mockItem.value.customsProcedureCode).toBe(40)
-      dialog.vm.handleProcedureChange({ target: { value: '31' } })
+      expect(dialog.vm.filteredCustomsProcedures.map((procedure) => procedure.value)).toEqual([10, 31, 40, 60])
+      expect(mockItem.value.customsProcedureCode).toBe(10)
+
+      dialog.vm.handleProcedureChange({ target: { value: String(code) } })
       await nextTick()
-      expect(wrapper.get('#transfer2Re').element.checked).toBe(false)
-      await wrapper.get('#transfer2Re').setValue(true)
-      dialog.vm.handleProcedureChange({ target: { value: '40' } })
-      dialog.vm.handleProcedureChange({ target: { value: '31' } })
-      await nextTick()
-      expect(wrapper.get('#transfer2Re').element.checked).toBe(false)
+      const checkbox = wrapper.get('#transfer2Re')
+      expect(checkbox.element.checked).toBe(true)
+      if (!restore) {
+        await checkbox.setValue(false)
+        dialog.vm.handleProcedureChange({ target: { value: '40' } })
+        dialog.vm.handleProcedureChange({ target: { value: String(code) } })
+        await nextTick()
+        expect(checkbox.element.checked).toBe(false)
+      }
+
       await dialog.vm.onSubmit({})
-      expect(upload.mock.calls[0].slice(1, 5)).toEqual([WBRN_REGISTER_ID, 31, true, false])
+      expect(upload.mock.calls[0].slice(1, 5)).toEqual([WBRN_REGISTER_ID, code, true, restore])
       wrapper.unmount()
       expect(registersStore.uploadFile.value).toBeNull()
-      expect(registersStore.wbrnImportReexportUpload.value).toBe(false)
     })
 
-    it('blocks a new-layout upload without explicit Core support or a selected file', async () => {
-      registersStore.wbrnImportReexportUpload.value = true
+    it('blocks a WBR-N upload without a selected file', async () => {
       mockItem.value = { ...baseRegisterItem, registerType: WBRN_REGISTER_ID, customsProcedureCode: 40 }
-      const { wrapper, dialog } = await mountUploadEditor()
-      expect(dialog.vm.filteredCustomsProcedures).toEqual([])
-      await dialog.vm.onSubmit({})
-      expect(upload).not.toHaveBeenCalled()
-      mockOps.value.customsProcedures = [
-        { value: 31, allowedRegisterTypes: [WBRN_REGISTER_ID] },
-        { value: 40, allowedRegisterTypes: [WBRN_REGISTER_ID] }
-      ]
+      mockOps.value.customsProcedures = [{ value: 40, allowedRegisterTypes: [WBRN_REGISTER_ID] }]
       registersStore.uploadFile.value = null
+      const { wrapper, dialog } = await mountUploadEditor()
+
       await dialog.vm.onSubmit({})
       expect(upload).not.toHaveBeenCalled()
       wrapper.unmount()

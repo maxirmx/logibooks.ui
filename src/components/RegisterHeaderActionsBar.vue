@@ -15,8 +15,7 @@ import {
   CUSTOMS_PROCEDURE_EXPORT,
   CUSTOMS_PROCEDURE_REIMPORT,
   isCustomsChargesCalculationProcedure,
-  isImportCustomsProcedure,
-  isWbrNImportOrReexport
+  isImportCustomsProcedure
 } from '@/helpers/customs.procedure.helpers.js'
 import { GTC_COMPANY_ID, WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
@@ -125,7 +124,6 @@ const canDownloadTajikistanManifest = computed(() => {
     (procedure === CUSTOMS_PROCEDURE_EXPORT || procedure === CUSTOMS_PROCEDURE_REIMPORT) &&
     Number(props.item?.theOtherCountryCode) === TAJIKISTAN_ISO_NUMERIC
 })
-const customsDocumentsAvailable = computed(() => !isWbrNImportOrReexport(props.item))
 const hasWarehouse = computed(() => Number(props.item?.warehouseId) > 0)
 
 const documentOptions = computed(() => {
@@ -154,7 +152,7 @@ const documentOptions = computed(() => {
       color: 'no-issues',
       action: () => openInvoiceSettings(InvoiceParcelSelection.Ordinal)
     }
-  ].map(option => ({ ...option, disabled: !customsDocumentsAvailable.value }))
+  ]
 
   if (canDownloadTajikistanManifest.value) {
     options.push({
@@ -170,7 +168,6 @@ const documentOptions = computed(() => {
       label: 'отчёт ДО1 (все)',
       icon: 'fa-solid fa-check-to-slot',
       color: 'not-checked',
-      disabled: !customsDocumentsAvailable.value,
       action: openDo1Settings
     })
   }
@@ -222,7 +219,6 @@ function run(evt, format) {
     (['reconcile-register', 'split-register'].includes(evt) && (!reconciliationEligible.value || props.item?.readOnly === true)) ||
     (evt === 'split-register' && !splitEligible.value) ||
     props.disabled ||
-    (!customsDocumentsAvailable.value && xmlExportEvents.includes(evt)) ||
     (derivedTotalsPending.value && derivedOutputEvents.has(evt)) ||
     props.loading ||
     (props.mutationDisabled && mutationEvents.has(evt)) ||
@@ -234,7 +230,7 @@ function run(evt, format) {
 }
 
 function openInvoiceSettings(selection = InvoiceParcelSelection.All) {
-  if (!customsDocumentsAvailable.value || props.disabled || derivedTotalsPending.value) return
+  if (props.disabled || derivedTotalsPending.value) return
   const registerId = props.item?.id
   if (!registerId) return
   router.push({
@@ -245,7 +241,7 @@ function openInvoiceSettings(selection = InvoiceParcelSelection.All) {
 }
 
 function openDo1Settings() {
-  if (!customsDocumentsAvailable.value || props.disabled || derivedTotalsPending.value ||
+  if (props.disabled || derivedTotalsPending.value ||
       !isImportCustomsProcedure(props.item?.customsProcedureCode)) return
   const registerId = props.item?.id
   if (!registerId) return
@@ -347,7 +343,7 @@ function openCmrSettings() {
         icon="fa-solid fa-upload"
         tooltip-text="Выгрузить XML накладные"
         :iconSize="iconSize"
-        :disabled="!customsDocumentsAvailable || disabled || derivedTotalsPending"
+        :disabled="disabled || derivedTotalsPending"
         :options="[
           {
             label: 'С акцизом',

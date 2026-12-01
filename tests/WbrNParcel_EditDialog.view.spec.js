@@ -878,6 +878,22 @@ describe('WbrNParcel_EditDialog.vue', () => {
     expect(alertError).toHaveBeenCalledWith('save failed')
   })
 
+  it.each([40, 31])('downloads XML from an eligible parcel on procedure %s', async (procedure) => {
+    registerItem.value = { ...registerItem.value, customsProcedureCode: procedure }
+    const wrapper = await mountDialog()
+    const download = wrapper.get('[data-testid="download"]')
+    expect(download.element.disabled).toBe(false)
+    await download.trigger('click')
+    await resolveAll()
+    expect(generateXml).toHaveBeenCalledOnce()
+
+    parcelItem.value = { ...baseParcel, blockedByFellowItem: true }
+    await nextTick()
+    expect(download.element.disabled).toBe(true)
+    await download.trigger('click')
+    expect(generateXml).toHaveBeenCalledOnce()
+  })
+
   it('renders parcel and alert errors and reports download and lookup failures', async () => {
     parcelItem.value = {
       ...baseParcel,

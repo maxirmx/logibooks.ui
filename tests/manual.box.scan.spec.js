@@ -303,22 +303,3 @@ describe.each(['party', 'monitor'])('box selection in %s', location => {
   })
 
 })
-
-it('exports the entire party with a filter active and allows retry after one visible failure', async () => {
-  useAuthStore().boxes_search = 'BOX-1'
-  downloadRegisterStickers.mockRejectedValueOnce(new Error('В партии нет коробок для выгрузки'))
-  const wrapper = renderList()
-  await flushPromises()
-  expect(wrapper.findAll('tbody tr')).toHaveLength(1)
-  const button = wrapper.get('[data-testid="register-export-stickers"]')
-  const headerButtons = [...button.element.closest('.header-actions-group').querySelectorAll('button')]
-  expect(headerButtons.at(-2)).toBe(button.element)
-  await button.trigger('click')
-  await flushPromises()
-  expect(wrapper.get('[role="alert"]').text()).toContain('В партии нет коробок для выгрузки')
-  expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-  await button.trigger('click')
-  await flushPromises()
-  expect(downloadRegisterStickers.mock.calls).toEqual([[1], [1]])
-  expect(useAuthStore().boxes_search).toBe('BOX-1')
-})

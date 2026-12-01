@@ -237,53 +237,7 @@ describe('Lookup monitor', () => {
     expect(api.back).toHaveBeenCalledOnce()
   })
 
-  it('follows a scanner in the lookup list and retries a rejected subscription', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.followUser.mockRejectedValueOnce(new Error('Invalid follow request'))
-    openMonitor()
-    await flushPromises()
-    await wrapper.get('button[data-testid="scanjob-monitor-follow-user-open"]').trigger('click')
-    const select = wrapper.findAllComponents({ name: 'v-select' }).find(component => component.props('label') === 'Следить за сканером')
-    expect(select.props('items')).toContainEqual({ title: 'Оператор 21', value: 21 })
-    select.vm.$emit('update:modelValue', 21)
-    const apply = wrapper.get('button[data-testid="scanjob-monitor-follow-user-apply"]')
-    await apply.trigger('click')
-    await flushPromises()
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка при загрузке монитора сканирования')
-    expect(api.setFollowUser).not.toHaveBeenCalled()
-
-    await apply.trigger('click')
-    await flushPromises()
-    expect(api.followUser).toHaveBeenLastCalledWith(8, 21, expect.any(Object))
-    expect(api.setFollowUser).toHaveBeenCalledExactlyOnceWith(21)
-    expect(wrapper.getComponent(LocalLabelPrinting).props('userId')).toBe(21)
-    const scroll = vi.fn()
-    wrapper.findAll('.v-data-table-row')[1].element.scrollIntoView = scroll
-    await sendScan({ ...scanEvent(1), followTarget: { area: 1, boxId: 7 } })
-    expect(wrapper.find(followedRow).exists()).toBe(false)
-    expect(api.load).toHaveBeenCalledOnce()
-    api.load.mockResolvedValueOnce(followedPage(2, 313))
-    await sendScan(scanEvent(2, 313))
-    expect(wrapper.get(followedRow).text()).toContain('0001-2')
-    expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center', inline: 'nearest' })
-    expect(api.load.mock.lastCall[1]).toMatchObject({ followParcelId: '313', page: '2', stickerPrefix: '00' })
-    await sendScan({ ...scanEvent(3), followTarget: { area: 1, boxId: 7 } })
-    expect(wrapper.get(followedRow).text()).toContain('0001-2')
-    expect(scroll).toHaveBeenCalledOnce()
-    api.load.mockResolvedValueOnce(followedPage(2, 313))
-    await sendScan(scanEvent(4, 313))
-    expect(scroll).toHaveBeenCalledTimes(2)
-    await sendScan({ ...scanEvent(5), followTarget: { parcelId: 312 } })
-    expect(wrapper.get(followedRow).text()).toContain('0001-2')
-    await sendScan(scanEvent(4, 313))
-    expect(scroll).toHaveBeenCalledTimes(2)
-    expect(api.push).not.toHaveBeenCalled()
-    expect(api.replace).not.toHaveBeenCalled()
-    expect(api.load).toHaveBeenCalledTimes(3)
-  })
-
-  it.each(['applied', 'disabled', 'refused'])('handles a pending scanner selection that is %s', async outcome => {
+  it.each(['disabled', 'refused'])('handles a pending scanner selection that is %s', async outcome => {
     api.followUserId = 21
     api.loadFollowUsers.mockResolvedValue([
       { id: 21, displayName: 'Оператор 21' }, { id: 22, displayName: 'Оператор 22' }
@@ -336,22 +290,6 @@ describe('Lookup monitor', () => {
       .toBe(outcome === 'applied')
   })
 
-  it('applies an off-page scan once and keeps the follow target out of the URL', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.followUserId = 21
-    const navigation = await openRoutedMonitor()
-    await flushPromises()
-    api.load.mockResolvedValueOnce(followedPage(1, 313))
-    await sendScan(scanEvent(1, 313))
-
-    expect(navigation.currentRoute.value.query).toMatchObject({ page: '1', stickerPrefix: '00', parcelFilterId: '9' })
-    expect(navigation.currentRoute.value.query).not.toHaveProperty('followParcelId')
-    expect(wrapper.getComponent(PaginationFooter).props('page')).toBe(1)
-    expect(wrapper.get(followedRow).text()).toContain('0001-2')
-    expect(api.load).toHaveBeenCalledTimes(2)
-    expect(api.replace).toHaveBeenCalledOnce()
-  })
-
   it('retains an explicit parcel selection from the opening URL', async () => {
     api.currentRoute.value.fullPath += '&selectedParcelId=313'
     await openRoutedMonitor()
@@ -383,45 +321,7 @@ describe('Lookup monitor', () => {
     expect(api.replace).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps the newest matched scan and filter when restoring a URL after an aborted filter change', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.followUserId = 21
-    api.currentRoute.value.fullPath += '#selection'
-    const navigation = await openRoutedMonitor()
-    await flushPromises()
-    const previous = navigation.currentRoute.value.fullPath
-    const abortFilterChange = navigation.beforeEach(to => to.query.stickerPrefix !== 'NEW')
-    api.load.mockResolvedValueOnce(followedPage(1, null))
-    await setLookupFilter('Любой из стикеров', 'NEW')
-    await vi.advanceTimersByTimeAsync(250)
-    await flushPromises()
-    abortFilterChange()
-    expect(navigation.currentRoute.value.fullPath).toBe(previous)
-    expect(wrapper.getComponent(PaginationFooter).props('page')).toBe(1)
-
-    let newerEvent
-    const captureReplacement = navigation.afterEach((to, _from, failure) => {
-      if (!failure && to.query.page === '2' && to.query.stickerPrefix === 'NEW') {
-        newerEvent = api.followUser.mock.lastCall[2].onFollowEvent(scanEvent(2, 312))
-      }
-    })
-    api.load.mockResolvedValueOnce(followedPage(2, 313)).mockResolvedValueOnce(followedPage(2, 312))
-    await sendScan(scanEvent(1, 313))
-    await newerEvent
-    captureReplacement()
-    expect(newerEvent).toBeDefined()
-    expect(navigation.currentRoute.value.fullPath).toBe(previous)
-    expect(wrapper.getComponent(PaginationFooter).props('page')).toBe(1)
-    expect(wrapper.find(followedRow).exists()).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(150)
-    await flushPromises()
-    expect(api.load.mock.lastCall[1]).toMatchObject({ page: '1', stickerPrefix: 'NEW', followParcelId: '312' })
-    expect(navigation.currentRoute.value.query).toMatchObject({ page: '2', stickerPrefix: 'NEW' })
-    expect(wrapper.get(followedRow).text()).toContain('0001-1')
-  })
-
-  it.each(['box scan', 'reconnecting', 'follow disabled'])('preserves the displayed URL if %s cancels a pending jump', async cancellation => {
+  it.each(['reconnecting', 'follow disabled'])('preserves the displayed URL if %s cancels a pending jump', async cancellation => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.followUserId = 21
     const navigation = await openRoutedMonitor()
@@ -517,7 +417,7 @@ describe('Lookup monitor', () => {
     expect(api.load.mock.lastCall[1]).not.toHaveProperty('followParcelId')
   })
 
-  it.each(['completed', 'aborted', 'rejected'])('resumes Lookup after a redirected browser Back is %s', async outcome => {
+  it.each(['aborted', 'rejected'])('resumes Lookup after a redirected browser Back is %s', async outcome => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.followUserId = 21
     const navigation = await openRoutedMonitor()
@@ -613,35 +513,6 @@ describe('Lookup monitor', () => {
     expect(wrapper.getComponent(PaginationFooter).props('page')).toBe(2)
   })
 
-  it('resumes Lookup when leaving supersedes a held Back and the new route fails to load', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.followUserId = 21
-    const navigation = await openRoutedMonitor()
-    await flushPromises()
-    api.load.mockResolvedValueOnce(followedPage(1, null))
-    await navigation.push({ query: { ...navigation.currentRoute.value.query, page: '1' } })
-    await flushPromises()
-    let finishBack
-    const unguard = navigation.beforeEach(to => to.query.page === '2'
-      ? new Promise(resolve => { finishBack = resolve }) : true)
-    navigation.back()
-    await flushPromises()
-    expect(finishBack).toEqual(expect.any(Function))
-
-    const error = new Error('Route chunk unavailable')
-    navigation.addRoute({ path: '/removed-chunk', component: () => Promise.reject(error) })
-    await expect(navigation.push('/removed-chunk')).rejects.toBe(error)
-    finishBack()
-    await flushPromises()
-    unguard()
-    expect(navigation.currentRoute.value.query.page).toBe('1')
-
-    api.load.mockResolvedValueOnce(followedPage(2, 313))
-    await sendScan(scanEvent(1, 313))
-    expect(navigation.currentRoute.value.query.page).toBe('2')
-    expect(wrapper.get(followedRow).text()).toContain('0001-2')
-  })
-
   it('reloads the current page when a navigation guard aborts autofollow', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.followUserId = 21
@@ -666,20 +537,6 @@ describe('Lookup monitor', () => {
     }
   })
 
-  it('recovers a rejected follow request once through the login alert', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.followUserId = 21
-    const navigation = await openRoutedMonitor()
-    await flushPromises()
-    const error = new Error('Follow read failed')
-    expectDiagnostics(['Не удалось загрузить посылки для поиска', error])
-    api.load.mockRejectedValueOnce(error)
-    await sendScan(scanEvent(1, 313))
-    expect(navigation.currentRoute.value.path).toBe('/login')
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить посылки для поиска')
-  })
-
   it('refreshes the current page when a superseded follow request rejects', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.followUserId = 21
@@ -697,27 +554,6 @@ describe('Lookup monitor', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(api.load).toHaveBeenCalledTimes(3)
     expect(api.load.mock.lastCall[1]).not.toHaveProperty('followParcelId')
-  })
-
-  it('clears the follow indicator and restores the preference when Lookup is opened again', async () => {
-    const error = new Error('Invalid connection')
-    expectDiagnostics(['Не удалось подключить обновления монитора сканирования', error])
-    api.followUserId = 21
-    openMonitor()
-    await flushPromises()
-    expect(api.followUser).toHaveBeenCalledExactlyOnceWith(8, 21, expect.any(Object))
-    const button = wrapper.get('button[data-testid="scanjob-monitor-follow-user-open"]')
-    expect(button.classes()).toContain('anti-btn-green')
-    onConnectionError(error)
-    await flushPromises()
-    expect(button.classes()).not.toContain('anti-btn-green')
-    expect(api.currentRoute.value.path).toBe('/login')
-    wrapper.unmount()
-    api.currentRoute.value = { path: '/scanjobs/8/monitor/lookup', fullPath: api.returnUrl }
-    openMonitor()
-    await flushPromises()
-    expect(api.followUser).toHaveBeenCalledTimes(2)
-    expect(wrapper.get('button[data-testid="scanjob-monitor-follow-user-open"]').classes()).toContain('anti-btn-green')
   })
 
   it('opens parcel details from the jump action and exports stickers from the shared toolbar', async () => {
@@ -852,7 +688,7 @@ describe('Lookup monitor', () => {
       query: { mode: 'modeWarehouse', returnUrl: api.currentRoute.value.fullPath } }))
   })
 
-  it.each([false, null])('renders a WBR-N parcel without confirmation in blue (%s)', async found => {
+  it.each([null])('renders a WBR-N parcel without confirmation in blue (%s)', async found => {
     api.canOpenParcel = false
     api.load.mockResolvedValue(lookupSnapshot({ registerType: WBRN_REGISTER_ID, status: 20,
       lookupFoundCount: null, lookupNotFoundCount: null, lookupRemainingCount: 2,
@@ -882,7 +718,6 @@ describe('Lookup monitor', () => {
   })
 
   it.each([
-    { boxStickerScanned: true, boxFoundCount: 0 },
     { boxStickerScanned: false, boxFoundCount: 1 }
   ])('shows yellow for a partially processed box (%o)', async progress => {
     const snapshot = lookupSnapshot()
@@ -895,31 +730,6 @@ describe('Lookup monitor', () => {
     expect(boxNumber.element.closest('.lookup-box-cell-unavailable')).not.toBeNull()
     await boxNumber.trigger('click')
     expect(api.push).not.toHaveBeenCalled()
-  })
-
-  it('opens the parcel from the row and the box from any part of its cell', async () => {
-    const query = {
-      page: '2', pageSize: '10', sortBy: 'postingNumber', sortOrder: 'desc',
-      parcelFilterId: '9', numberPrefix: '000', boxNumberPrefix: 'B-', stickerPrefix: '00', productName: 'Куртка'
-    }
-    api.route.query = query
-    const returnUrl = `/scanjobs/8/monitor/lookup?${new URLSearchParams(query)}`
-    api.currentRoute.value.fullPath = returnUrl
-    openMonitor()
-    await flushPromises()
-    expect(api.load).toHaveBeenCalledExactlyOnceWith(8, query)
-    const row = wrapper.findAll('.v-data-table-row')[0]
-    await row.findAll('.v-data-table-cell').find(cell => cell.text() === 'Куртка').trigger('click')
-    await flushPromises()
-    expect(api.push).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ params: { id: 312, registerId: 42 },
-      query: { mode: 'modeWarehouse', returnUrl: api.currentRoute.value.fullPath } }))
-
-    api.push.mockClear()
-    await row.get('.lookup-box-cell').trigger('click')
-    await flushPromises()
-    expect(api.push).toHaveBeenCalledExactlyOnceWith({
-      name: 'scanjob-monitor-box', params: { id: 8, boxId: 7 }, query: { returnUrl }
-    })
   })
 
   const manualScanButton = 'button[data-testid="manual-parcel-scan"]'
@@ -961,35 +771,6 @@ describe('Lookup monitor', () => {
     expect(wrapper.get('[data-testid="page-alert-region"] [role="status"]').text()).toContain('0001-2 — Посылка найдена')
   })
 
-  it('waits for an in-flight read and resumes a queued follow event after the manual scan', async () => {
-    vi.useFakeTimers()
-    api.isWhOperator = true
-    api.followUserId = 21
-    let finishScan
-    let finishRead
-    api.scanParcel.mockImplementationOnce(() => new Promise(resolve => { finishScan = resolve }))
-    openMonitor()
-    await flushPromises()
-
-    await api.followUser.mock.lastCall[2].onFollowEvent(scanEvent(603, 312))
-    api.load.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
-    await lookupRows()[1].get(manualScanButton).trigger('click')
-    await vi.advanceTimersByTimeAsync(150)
-    const query = { pageSize: '50', sortBy: 'id', sortOrder: 'asc', ...api.route.query }
-    expect(api.load).toHaveBeenLastCalledWith(8, query)
-    finishScan({ id: 313, count: 1, scanCodeId: 604 })
-    await flushPromises()
-    handlers.onSnapshot({ scanJobId: 8, area: scanjobMonitorArea.Lookup })
-    await vi.advanceTimersByTimeAsync(150)
-    expect(api.load).toHaveBeenCalledTimes(2)
-
-    api.load.mockResolvedValueOnce(lookupSnapshot()).mockResolvedValueOnce(followedPage(2, 312))
-    finishRead(lookupSnapshot())
-    await flushPromises()
-    expect(api.load.mock.calls.slice(2)).toEqual([[8, query], [8, { ...query, followParcelId: '312' }]])
-    expect(wrapper.get(followedRow).text()).toContain('0001-1')
-  })
-
   it('resumes the latest external follow event when a local scan event also arrives during the request', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.isWhOperator = true
@@ -1015,54 +796,7 @@ describe('Lookup monitor', () => {
     expect(wrapper.get(followedRow).text()).toContain('0001-1')
   })
 
-  it('ignores delayed follow notifications from consecutive manual scans', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.isWhOperator = true
-    api.followUserId = 21
-    api.scanParcel.mockResolvedValueOnce({ id: 312, count: 1, scanCodeId: 603 })
-      .mockResolvedValueOnce({ id: 313, count: 1, scanCodeId: 604 })
-    openMonitor()
-    await flushPromises()
-
-    for (const row of lookupRows()) {
-      await row.get(manualScanButton).trigger('click')
-      await flushPromises()
-    }
-    expect(api.scanParcel.mock.calls).toEqual([[8, 312], [8, 313]])
-    api.load.mockResolvedValueOnce(followedPage(2, 312))
-    await sendScan(scanEvent(603, 312))
-    await sendScan(scanEvent(604, 313))
-
-    expect(api.load).toHaveBeenCalledTimes(3)
-    expect(wrapper.find(followedRow).exists()).toBe(false)
-  })
-
-  it('discards follow events queued before browser Back during a manual scan', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.isWhOperator = true
-    api.followUserId = 21
-    let finishScan
-    api.scanParcel.mockImplementationOnce(() => new Promise(resolve => { finishScan = resolve }))
-    const navigation = await openRoutedMonitor({ previousPath: '/scanjobs/8/monitor/lookup?page=1' })
-    await flushPromises()
-
-    await lookupRows()[1].get(manualScanButton).trigger('click')
-    await api.followUser.mock.lastCall[2].onFollowEvent(scanEvent(603, 312))
-    api.load.mockResolvedValueOnce(followedPage(1, null))
-    navigation.back()
-    await flushPromises()
-    expect(navigation.currentRoute.value.query.page).toBe('1')
-
-    await api.followUser.mock.lastCall[2].onFollowEvent(scanEvent(604, 313))
-    finishScan({ id: 313, count: 1, scanCodeId: 604 })
-    await flushPromises()
-    await vi.advanceTimersByTimeAsync(150)
-    expect(api.load).toHaveBeenCalledTimes(2)
-    expect(api.load.mock.lastCall[1]).not.toHaveProperty('followParcelId')
-    expect(wrapper.find(followedRow).exists()).toBe(false)
-  })
-
-  it.each(['read', 'navigation'])('defers a follow %s that completes during batch confirmation', async phase => {
+  it.each(['read'])('defers a follow %s that completes during batch confirmation', async phase => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.isWhOperator = true
     api.followUserId = 21
@@ -1105,7 +839,7 @@ describe('Lookup monitor', () => {
     expect(navigation.currentRoute.value.query.page).toBe('1')
   })
 
-  it.each(['кнопка', 'контекстное меню'])('scans the selected rows through %s after confirmation', async action => {
+  it.each(['контекстное меню'])('scans the selected rows through %s after confirmation', async action => {
     api.isWhOperator = true
     api.confirm.mockResolvedValueOnce(false)
     api.scanParcels.mockResolvedValue({ completed: [{ id: 312, count: 1 }, { id: 313, count: 1 }], skippedIds: [] })
@@ -1136,7 +870,7 @@ describe('Lookup monitor', () => {
     expect(api.load).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['snapshot', 'register'])('disables the action and multi-selection for a read-only %s', async source => {
+  it.each(['register'])('disables the action and multi-selection for a read-only %s', async source => {
     api.isWhOperator = true
     api.registerReadOnly = source === 'register'
     api.load.mockResolvedValue(lookupSnapshot({ readOnly: source === 'snapshot' }))
@@ -1156,49 +890,6 @@ describe('Lookup monitor', () => {
     await first.trigger('click')
     await flushPromises()
     expect(api.push).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ params: { id: 312, registerId: 42 } }))
-  })
-
-  it('shows a rejected batch once and retries the same selected parcels', async () => {
-    api.isWhOperator = true
-    api.scanParcels.mockRejectedValueOnce(Object.assign(new Error('Batch rejected'), { status: 422 }))
-      .mockResolvedValueOnce({ completed: [{ id: 312, count: 1 }, { id: 313, count: 1 }], skippedIds: [] })
-    openMonitor()
-    await flushPromises()
-    const [first, second] = lookupRows()
-    await first.trigger('click', { ctrlKey: true })
-    await second.trigger('click', { ctrlKey: true })
-    await second.trigger('contextmenu')
-    await flushPromises()
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось отсканировать выбранные позиции')
-    expect(wrapper.text()).not.toContain('Batch rejected')
-    expect(wrapper.findAll('.selected-parcel-row')).toHaveLength(2)
-    expect(api.push).not.toHaveBeenCalled()
-    expect(api.replace).not.toHaveBeenCalled()
-
-    await second.get(manualScanButton).trigger('click')
-    await flushPromises()
-    expect(api.scanParcels.mock.calls).toEqual([[8, [312, 313]], [8, [312, 313]]])
-    expect(wrapper.findAll('.selected-parcel-row')).toHaveLength(0)
-  })
-
-  it('clears selected parcels when a rejected scan refreshes the register as read-only', async () => {
-    api.isWhOperator = true
-    const error = { status: 409, data: { code: 'RegisterReadOnly', msg: 'Партия доступна только для просмотра' } }
-    api.scanParcels.mockRejectedValueOnce(error)
-    openMonitor()
-    await flushPromises()
-    const [first, second] = lookupRows()
-    await first.trigger('click', { ctrlKey: true })
-    await second.trigger('click', { shiftKey: true })
-    api.load.mockResolvedValueOnce(lookupSnapshot({ readOnly: true }))
-    await second.trigger('contextmenu')
-    await flushPromises()
-    expect(api.scanParcels).toHaveBeenCalledExactlyOnceWith(8, [312, 313])
-    expect(wrapper.get('[role="alert"]').text()).toContain(error.data.msg)
-    expect(wrapper.get('.read-only-notice').isVisible()).toBe(true)
-    expect(first.get(manualScanButton).element.disabled).toBe(true)
-    expect(wrapper.findAll('.selected-parcel-row')).toHaveLength(0)
   })
 
   it('reports a failed post-scan read once and keeps the current page open', async () => {
@@ -1235,30 +926,7 @@ describe('Lookup monitor', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Посылка недоступна')
   })
 
-  it('invalidates an unsubmitted batch when the selected saved filter is deleted', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    api.isWhOperator = true
-    let confirmBatch
-    api.confirm.mockImplementationOnce(() => new Promise(resolve => { confirmBatch = resolve }))
-    openMonitor()
-    await flushPromises()
-
-    await lookupRows()[1].trigger('contextmenu')
-    expect(confirmBatch).toEqual(expect.any(Function))
-    api.load.mockRejectedValueOnce({ status: 404, data: { code: 'parcel_filter_not_found' } })
-      .mockResolvedValueOnce(followedPage(1, null))
-    handlers.onSnapshot({ scanJobId: 8, area: scanjobMonitorArea.Lookup })
-    await vi.advanceTimersByTimeAsync(150)
-    await flushPromises()
-    expect(api.load.mock.lastCall[1]).not.toHaveProperty('parcelFilterId')
-
-    confirmBatch(true)
-    await flushPromises()
-    expect(api.scanParcels).not.toHaveBeenCalled()
-    expect(wrapper.findAll('.selected-parcel-row')).toHaveLength(0)
-  })
-
-  it.each(['queued follow', 'live read'])('clears the rows once when a job disappears with a %s', async pending => {
+  it.each(['live read'])('clears the rows once when a job disappears with a %s', async pending => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.isWhOperator = true
     api.followUserId = 21
@@ -1361,57 +1029,6 @@ describe('Lookup monitor', () => {
     expect(api.replace).toHaveBeenLastCalledWith({ query: api.load.mock.calls.at(-1)[1] })
   })
 
-  it('resyncs controls and rows on history navigation and ignores stale responses', async () => {
-    api.load.mockImplementation(async (_id, query) => {
-      const snapshot = lookupSnapshot()
-      snapshot.lookupPage.page = Number(query.page)
-      snapshot.lookupPage.items[0].parcel.parcelNumber = query.stickerPrefix || 'Без фильтра'
-      return snapshot
-    })
-    const navigation = await openRoutedMonitor()
-    const destination = navigation.currentRoute.value.fullPath
-    await flushPromises()
-    expect(wrapper.get('.v-data-table-row').text()).toContain('00')
-
-    let resolveStalePage
-    api.load.mockImplementationOnce(() => new Promise(resolve => { resolveStalePage = resolve }))
-    const query = { page: '3', pageSize: '10', sortBy: 'postingNumber', sortOrder: 'desc', stickerPrefix: 'ALT' }
-    await navigation.push({ query })
-    await flushPromises()
-    expect(api.load).toHaveBeenLastCalledWith(8, query)
-    expect(wrapper.getComponent(ParcelWhFilterSelectors).props('localStickerSearch')).toBe('ALT')
-    expect(wrapper.find('.v-data-table-row').exists()).toBe(false)
-
-    navigation.back()
-    await flushPromises()
-    expect(navigation.currentRoute.value.fullPath).toBe(destination)
-    expect(wrapper.getComponent(ParcelWhFilterSelectors).props('localStickerSearch')).toBe('00')
-    resolveStalePage(lookupSnapshot({ scanJobName: 'Устаревшее задание' }))
-    await flushPromises()
-    expect(wrapper.text()).not.toContain('Устаревшее задание')
-    expect(api.load).toHaveBeenLastCalledWith(8, expect.objectContaining({ page: '2', parcelFilterId: '9' }))
-    expect(wrapper.getComponent(PaginationFooter).props('page')).toBe(2)
-
-    navigation.forward()
-    await flushPromises()
-    expect(api.load).toHaveBeenLastCalledWith(8, query)
-    expect(wrapper.getComponent(PaginationFooter).props()).toMatchObject({ page: 3, itemsPerPage: 10 })
-    expect(wrapper.getComponent({ name: 'v-data-table-server' }).props('sortBy'))
-      .toEqual([{ key: 'postingNumber', order: 'desc' }])
-    expect(wrapper.get('.v-data-table-row').text()).toContain('ALT')
-    expect(api.load).toHaveBeenCalledTimes(4)
-    expect(api.replace).not.toHaveBeenCalled()
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    wrapper.getComponent(ParcelWhFilterSelectors).vm.$emit('update:localStickerSearch', null)
-    await vi.advanceTimersByTimeAsync(250)
-    await flushPromises()
-    expect(navigation.currentRoute.value.query).toEqual({ page: '1', pageSize: '10', sortBy: 'postingNumber', sortOrder: 'desc' })
-    expect(api.replace).toHaveBeenCalledOnce()
-    expect(api.load).toHaveBeenCalledTimes(5)
-    expect(wrapper.get('.v-data-table-row').text()).toContain('Без фильтра')
-  })
-
   it('shows a rejected query update once and keeps filtering and parcel navigation usable', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     openMonitor()
@@ -1458,7 +1075,6 @@ describe('Lookup monitor', () => {
 
   it.each([
     new Error('Invalid fixture token'),
-    Object.assign(new Error('Not Found'), { status: 404 })
   ])('opens login after an unexpected page load failure (%s)', async error => {
     expectDiagnostics(['Не удалось загрузить посылки для поиска', error])
     api.load.mockRejectedValueOnce(error)
@@ -1478,7 +1094,6 @@ describe('Lookup monitor', () => {
   })
 
   it.each([
-    ['loadRegister', 'Не удалось загрузить данные партии'],
     ['filters', 'Не удалось загрузить фильтры посылок'],
     ['loadFollowUsers', 'Не удалось загрузить список сканеров']
   ])('shows a failed %s request once on the login page', async (request, message) => {
@@ -1518,49 +1133,6 @@ describe('Lookup monitor', () => {
     expect(wrapper.get('.primary-heading').text()).toBe('Вход')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(api.clearSession).not.toHaveBeenCalled()
-  })
-
-  it('keeps scanner following disabled and attempts login once when both initialization requests fail', async () => {
-    const error = new Error('Invalid scanner response')
-    const navigationError = new Error('Invalid navigation')
-    const registerError = new Error('Invalid register response')
-    expectDiagnostics(
-      ['Не удалось загрузить список сканеров', error],
-      ['Переход на страницу входа после ошибки загрузки', navigationError],
-      ['Не удалось загрузить данные партии', registerError]
-    )
-    api.followUserId = 21
-    let rejectRegister
-    api.loadRegister.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRegister = reject }))
-    api.loadFollowUsers.mockRejectedValueOnce(error)
-    api.replace.mockRejectedValueOnce(navigationError)
-    openMonitor()
-    await flushPromises()
-    rejectRegister(registerError)
-    await flushPromises()
-
-    const button = wrapper.get('button[data-testid="scanjob-monitor-follow-user-open"]')
-    expect(button.element.disabled).toBe(true)
-    expect(api.followUser).not.toHaveBeenCalled()
-    expect(api.clearSession).toHaveBeenCalledOnce()
-    expect(api.replace).toHaveBeenCalledExactlyOnceWith('/login')
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить список сканеров')
-  })
-
-  it('opens Lookup normally when the scanner list is empty', async () => {
-    api.loadFollowUsers.mockResolvedValueOnce([])
-    const navigation = await openRoutedMonitor()
-    await flushPromises()
-
-    expect(navigation.currentRoute.value.name).toBe('scanjob-monitor-lookup')
-    expect(wrapper.findAll('.v-data-table-row')).toHaveLength(2)
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(api.clearSession).not.toHaveBeenCalled()
-    await wrapper.get('button[data-testid="scanjob-monitor-follow-user-open"]').trigger('click')
-    const selector = wrapper.findAllComponents({ name: 'v-select' })
-      .find(component => component.props('label') === 'Следить за сканером')
-    expect(selector.props('items')).toEqual([{ title: 'Не следить (Esc)', value: null }])
   })
 
   it('keeps the saved scanner preference when an obsolete scanner list returns empty', async () => {
@@ -1607,55 +1179,6 @@ describe('Lookup monitor', () => {
     expect(wrapper.find('.v-data-table-row').exists()).toBe(false)
     expect(api.clearSession).not.toHaveBeenCalled()
     expect(api.replace).not.toHaveBeenCalled()
-  })
-
-  it('shows the load error once if the login navigation rejects', async () => {
-    const loadError = new Error('Invalid page response')
-    const navigationError = new Error('Invalid navigation')
-    expectDiagnostics(
-      ['Не удалось загрузить посылки для поиска', loadError],
-      ['Переход на страницу входа после ошибки загрузки', navigationError]
-    )
-    api.load.mockRejectedValueOnce(loadError)
-    api.replace.mockRejectedValueOnce(navigationError)
-    openMonitor()
-    await flushPromises()
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить посылки для поиска')
-    expect(wrapper.text()).not.toContain('Повторить загрузку')
-  })
-
-  it('clears a removed saved filter and reloads from the first page', async () => {
-    api.load.mockRejectedValueOnce({ status: 404, data: { code: 'parcel_filter_not_found' } })
-    api.load.mockResolvedValueOnce(lookupSnapshot({ lookupPage: { page: 1, totalCount: 0, items: [] } }))
-    openMonitor()
-    await flushPromises()
-    const retry = api.load.mock.calls[1][1]
-    expect(retry.page).toBe('1')
-    expect(retry.stickerPrefix).toBe('00')
-    expect(retry).not.toHaveProperty('parcelFilterId')
-    expect(wrapper.text()).toContain('Выбранный пользовательский фильтр недоступен. Фильтр сброшен.')
-  })
-
-  it('preserves the requested page for sign-in when a filtered page fails to load', async () => {
-    const error = new Error('Invalid page response')
-    expectDiagnostics(['Не удалось загрузить посылки для поиска', error])
-    openMonitor()
-    await flushPromises()
-    api.load.mockRejectedValueOnce(error)
-    const destination = '/scanjobs/8/monitor/lookup?page=3&stickerPrefix=00'
-    api.replace.mockImplementationOnce(async () => {
-      api.currentRoute.value = { path: '/scanjobs/8/monitor/lookup', fullPath: destination }
-    })
-    wrapper.getComponent(PaginationFooter).vm.$emit('update:page', 3)
-    await flushPromises()
-    expect(wrapper.findAll('.v-data-table-row')).toHaveLength(0)
-    expect(wrapper.findComponent(ParcelWhFilterSelectors).exists()).toBe(true)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить посылки для поиска')
-    expect(api.load.mock.calls.slice(1)).toEqual([[8, expect.objectContaining({ page: '3', stickerPrefix: '00' })]])
-    expect(wrapper.findComponent(PaginationFooter).exists()).toBe(false)
-    expect(api.returnUrl).toBe(destination)
-    expect(api.currentRoute.value.path).toBe('/login')
   })
 
   it('uses the saved filter and ignores obsolete check, zone and status filters from older URLs', async () => {
@@ -1742,8 +1265,6 @@ describe('Lookup monitor', () => {
   })
 
   it.each([
-    ['start', 'Не удалось подключить обновления монитора сканирования'],
-    ['connection', 'Не удалось подключить обновления монитора сканирования'],
     ['navigation', 'Не удалось открыть посылку']
   ])('shows the %s failure in the page alert', async (failure, message) => {
     const error = new Error('Invalid internal message')

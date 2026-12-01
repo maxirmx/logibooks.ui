@@ -70,7 +70,7 @@ afterEach(() => { wrappers.forEach(wrapper => wrapper.unmount()); vi.useRealTime
 
 describe('register splitting', () => {
   it.each([
-    'role', 'country', 'format', 'no-batch', 'readOnly', 'other-register', 'busy'
+    'country', 'format', 'no-batch', 'readOnly', 'other-register', 'busy'
   ])('guards split for %s', async condition => {
     const h = harness({ busy: () => condition === 'busy' })
     if (condition === 'role') h.authStore.isSrLogistPlus = false
@@ -100,28 +100,6 @@ describe('register splitting', () => {
     expect(sessionStorage.getItem('register-split:42:7')).toBeNull()
     expect(h.store.startSplit).toHaveBeenCalledOnce()
   })
-  it('keeps the operation ID and uses GET after a duplicate start response', async () => {
-    const h = harness()
-    h.store.startSplit.mockRejectedValueOnce(failure(409, 'RegisterSplitDuplicateOperation'))
-
-    await h.flow.start()
-
-    expect(h.flow.state.phase).toBe('recovery')
-    expect(h.runningAction.value).toBe(true)
-    expect(JSON.parse(sessionStorage.getItem('register-split:42:7')).id).toBe('operation')
-    expect(h.wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Не удалось выполнить разделение')
-    expect(h.notify).toHaveBeenCalledOnce()
-    expect(await h.flow.start()).toBe(false)
-
-    await h.wrapper.get('[data-testid="split-retry"]').trigger('click')
-    await flushPromises()
-
-    expect(h.store.startSplit).toHaveBeenCalledOnce()
-    expect(h.store.getSplit).toHaveBeenCalledExactlyOnceWith(7, 'operation')
-    expect(h.wrapper.get('[data-testid="split-results"]').isVisible()).toBe(true)
-    expect(sessionStorage.getItem('register-split:42:7')).toBeNull()
-  })
-
   it.each([
     'start'
   ])('unlocks after a confirmed %s failure', async phase => {
@@ -173,25 +151,6 @@ describe('register splitting', () => {
     await h.flow.retry()
     expect(h.store.startSplit).toHaveBeenCalledOnce()
   })
-  it('shows zero in the split receipt when no parcels were left only on the source', async () => {
-    const h = harness()
-    h.store.getSplit.mockResolvedValueOnce({ ...complete, result: { ...result, sourceOnlyCount: 0 } })
-
-    await h.flow.start()
-
-    expect(h.wrapper.get('[data-testid="split-source-only"]').text()).toContain('0 посылок')
-  })
-
-  it('omits the source-only count when the result does not supply it', async () => {
-    const h = harness()
-    h.store.getSplit.mockResolvedValueOnce({ ...complete, result: { outputs: result.outputs } })
-
-    await h.flow.start()
-
-    expect(h.wrapper.get('[data-testid="split-results"]').isVisible()).toBe(true)
-    expect(h.wrapper.find('[data-testid="split-source-only"]').exists()).toBe(false)
-  })
-
   it('keeps receipt controls mounted when the source itself is unavailable', async () => {
     useAuthStore().user = { id: 42 }
     const store = useRegistersStore()

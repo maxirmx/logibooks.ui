@@ -36,3 +36,5 @@ coverage
 *-rebase-marker
 .git-rebase-marker
 .rebase_marker
+
+.codex-run

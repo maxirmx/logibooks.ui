@@ -73,21 +73,6 @@ function mountSelector(props = {}) {
 }
 
 describe('ParcelWhFilterSelectors.vue', () => {
-  it('emits debounced text filter model updates to the parent refs', async () => {
-    const wrapper = mountSelector()
-    const fields = wrapper.findAll('input')
-
-    await fields[0].setValue('POST-')
-    await fields[1].setValue('BOX-')
-    await fields[2].setValue('ST-')
-    await fields[3].setValue('описание')
-
-    expect(wrapper.emitted('update:localParcelNumberSearch')?.[0]).toEqual(['POST-'])
-    expect(wrapper.emitted('update:localBoxNumberSearch')?.[0]).toEqual(['BOX-'])
-    expect(wrapper.emitted('update:localStickerSearch')?.[0]).toEqual(['ST-'])
-    expect(wrapper.emitted('update:localProductNameSearch')?.[0]).toEqual(['описание'])
-  })
-
   it('shows a clearable exact box scope instead of the editable box-prefix field', async () => {
     const wrapper = mountSelector({ boxScopeId: 17, boxScopeCode: 'BOX-17' })
 

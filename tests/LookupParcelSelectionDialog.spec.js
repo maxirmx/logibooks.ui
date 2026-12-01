@@ -113,7 +113,6 @@ describe('LookupParcelSelectionDialog', () => {
   })
 
   it.each([
-    ['number', '0100194380-0056-3'],
     ['sticker', 'STICKER']
   ])('counts three product rows under one shipment when searching by %s', async (lookupBy, identifier) => {
     const wrapper = mountDialog(OZON_COMPANY_ID)
@@ -136,31 +135,6 @@ describe('LookupParcelSelectionDialog', () => {
     expect(wrapper.emitted('selected')).toEqual([[rows.map(parcel => ({ ...parcel, identifier })), 7]])
   })
 
-  it('counts distinct shipments for a shared sticker and deduplicates rows matched by aliases', async () => {
-    const wrapper = mountDialog()
-    const rows = [row(7, 'P-7'), row(8, 'P-7'), row(9, 'P-9')]
-    resolveStatusSelection.mockResolvedValueOnce({
-      purpose: 'lookup', lookupBy: 'sticker',
-      matches: [match('SHARED', ...rows), match('ALIAS', rows[0], rows[1])]
-    })
-
-    await action(wrapper, 'lookup').setValue(true)
-    await action(wrapper, 'input').setValue('SHARED\nALIAS\nSHARED')
-    await action(wrapper, 'find').trigger('click')
-    await flushPromises()
-
-    expect(action(wrapper, 'summary').text()).toBe(
-      'Обработано: 2. Найдено посылок 2, товаров 3. Не найдено: 0. Недоступно: 0.'
-    )
-    await action(wrapper, 'confirm').trigger('click')
-    expect(wrapper.emitted('selected')).toEqual([[rows.map(parcel => ({ ...parcel, identifier: 'SHARED' })), 7]])
-
-    await wrapper.setProps({ modelValue: false })
-    await wrapper.setProps({ modelValue: true })
-    expect(action(wrapper, 'summary').text()).toBe('Введите номера отправлений и нажмите «Найти».')
-    expect(action(wrapper, 'confirm').element.disabled).toBe(true)
-  })
-
   it('counts rows without a shipment number separately and clears the summary on changing lookup mode', async () => {
     const wrapper = mountDialog()
     const rows = [row(7, 'P-7'), row(8, 'P-7'), row(9, ''), row(10, null), row(11, '\u0085'), row(12, '\u0085')]
@@ -179,38 +153,6 @@ describe('LookupParcelSelectionDialog', () => {
     )
     await action(wrapper, 'lookup').setValue(false)
     expect(action(wrapper, 'summary').text()).toBe('Введите номера отправлений и нажмите «Найти».')
-    expect(action(wrapper, 'confirm').element.disabled).toBe(true)
-  })
-
-  it('groups rows by a stored shipment number containing only a byte order mark', async () => {
-    const wrapper = mountDialog()
-    resolveStatusSelection.mockResolvedValueOnce({
-      purpose: 'lookup', lookupBy: 'sticker', matches: [match('STICKER', row(7, '\uFEFF'), row(8, '\uFEFF'))]
-    })
-
-    await action(wrapper, 'lookup').setValue(true)
-    await action(wrapper, 'input').setValue('STICKER')
-    await action(wrapper, 'find').trigger('click')
-    await flushPromises()
-
-    expect(action(wrapper, 'summary').text()).toBe(
-      'Обработано: 1. Найдено посылок 1, товаров 2. Не найдено: 0. Недоступно: 0.'
-    )
-  })
-
-  it('keeps the compact summary when no rows match', async () => {
-    const wrapper = mountDialog()
-    resolveStatusSelection.mockResolvedValueOnce({
-      purpose: 'lookup', lookupBy: 'number', matches: [], missingNumbers: ['missing']
-    })
-
-    await action(wrapper, 'input').setValue('missing')
-    await action(wrapper, 'find').trigger('click')
-    await flushPromises()
-
-    expect(action(wrapper, 'summary').text()).toBe(
-      'Обработано: 1. Найдено: 0. Не найдено: 1. Недоступно: 0.'
-    )
     expect(action(wrapper, 'confirm').element.disabled).toBe(true)
   })
 

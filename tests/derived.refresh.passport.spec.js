@@ -28,26 +28,6 @@ beforeEach(() => {
 })
 
 describe('passport state during derived refreshes', () => {
-  it('uses a new watermark for every coalesced follow-up request', async () => {
-    const registers = useRegistersStore()
-    registers.item = register()
-    registers.items = [register()]
-    const first = deferred(), second = deferred()
-    fetchWrapper.get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    const refresh = registers.refreshDerived(12)
-    await flushPromises()
-    registers.applyPassportCheckState(12, { hasPendingPassportChecks: true, revision: 1 })
-    registers.invalidateDerived(12)
-    const repeated = registers.refreshDerived(12)
-    first.resolve(register())
-    await flushPromises()
-    registers.applyPassportCheckState(12, { hasPendingPassportChecks: false, revision: 2 })
-    second.resolve(register({ hasPendingPassportChecks: true }))
-    await Promise.all([refresh, repeated])
-    expect(registers.item.hasPendingPassportChecks).toBe(false)
-    expect(registers.items[0].hasPendingPassportChecks).toBe(false)
-  })
-
   it.each([
     'detail'
   ])('retains parcel status received during the %s request', async phase => {

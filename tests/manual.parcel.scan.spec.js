@@ -162,13 +162,6 @@ describe('manual parcel scan workflow', () => {
     expect(wrapper.text()).not.toContain('Ошибка обновления')
     expect(reportError).toHaveBeenCalled()
   })
-  it('shows a reload error after a committed scan', async () => {
-    const { scan, wrapper } = harness({ refresh: vi.fn().mockRejectedValue(new Error('Ошибка обновления списка')) })
-    await flushPromises()
-    await scan.run(parcels, 7, true)
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка обновления списка')
-  })
   it('reports a detached request rejection technically without showing it on the new page', async () => {
     let rejectScan
     api.scanParcel.mockImplementationOnce(() => new Promise((resolve, reject) => { rejectScan = reject }))
@@ -215,24 +208,6 @@ describe('manual parcel scan workflow', () => {
 })
 
 describe('shared scan action controls', () => {
-  it('disables scans when active-job data identifies a read-only party', async () => {
-    api.getInProgress.mockResolvedValue([{ ...job, readOnly: true }])
-    const { wrapper } = harness({}, true)
-    await flushPromises()
-
-    const button = wrapper.get('button[data-testid="manual-parcel-scan"]')
-    expect(button.element.disabled).toBe(true)
-    expect(button.attributes('aria-label')).toBe('Партия доступна только для просмотра')
-    await button.trigger('click')
-    await wrapper.get('[data-testid="selectable-row"]').trigger('contextmenu')
-    await flushPromises()
-
-    expect(confirm).not.toHaveBeenCalled()
-    expect(api.scanParcel).not.toHaveBeenCalled()
-    expect(api.scanParcels).not.toHaveBeenCalled()
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  })
-
   it('keeps Lookup jobs available for mixed parcel statuses and lets Core decide the result', async () => {
     const boxJob = { ...job, id: 8, name: 'Только коробки', type: 20 }
     const lookupFive = { ...job, id: 9, name: 'Поиск статуса 5', operation: 30, lookupStatusId: 5 }

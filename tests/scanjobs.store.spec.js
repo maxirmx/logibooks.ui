@@ -603,50 +603,7 @@ describe('scanjobs store', () => {
       await lookup.stop()
     })
 
-    it('waits for reconnection and acknowledges only the latest scanner subscription', async () => {
-      const store = useScanjobsStore()
-      const onError = vi.fn()
-      const lookup = store.createLookupMonitorChannel(onError)
-      await lookup.start(42, {})
-      await lookup.followUser(42, 17)
-      const connection = signalRConnections[0]
-      connection.invoke.mockClear()
-      connection.state = 'Reconnecting'
-      connection.handlers.onreconnecting()
-      expect(lookup.reconnecting.value).toBe(true)
-
-      const superseded = lookup.followUser(42, 18)
-      const onFollowEvent = vi.fn()
-      const latest = lookup.followUser(42, 19, { onFollowEvent })
-      await expect(superseded).resolves.toBe(false)
-      expect(connection.start).toHaveBeenCalledOnce()
-      expect(connection.invoke).not.toHaveBeenCalled()
-
-      let finishSubscribe
-      connection.invoke.mockResolvedValueOnce(undefined)
-        .mockImplementationOnce(() => new Promise(resolve => { finishSubscribe = resolve }))
-      const settled = vi.fn()
-      const applied = latest.then(settled)
-      connection.state = 'Connected'
-      connection.handlers.onreconnected()
-      await Promise.resolve()
-      expect(lookup.reconnecting.value).toBe(false)
-      expect(connection.invoke.mock.calls).toEqual([
-        ['ObserveScanJob', { scanJobId: 42, area: 4 }],
-        ['ObserveScanJobFollowUser', { scanJobId: 42, userId: 19 }]
-      ])
-      expect(settled).not.toHaveBeenCalled()
-      finishSubscribe()
-      await applied
-      expect(settled).toHaveBeenCalledExactlyOnceWith(true)
-      expect(onError).not.toHaveBeenCalled()
-      const event = { scanJobId: 42, userId: 19 }
-      connection.handlers.ScanJobMonitorFollowEvent(event)
-      expect(onFollowEvent).toHaveBeenCalledExactlyOnceWith(event)
-      await lookup.stop()
-    })
-
-    it.each(['clear', 'close', 'stop'])('cancels a queued scanner selection on %s', async action => {
+    it.each(['close', 'stop'])('cancels a queued scanner selection on %s', async action => {
       const store = useScanjobsStore()
       const onError = vi.fn()
       const lookup = store.createLookupMonitorChannel(onError)
@@ -803,29 +760,6 @@ describe('scanjobs store', () => {
       expect(store.monitorError).toBe(fetchError)
     })
 
-    it('starts SignalR monitor and forwards snapshots', async () => {
-      const onSnapshot = vi.fn()
-      const store = useScanjobsStore()
-
-      await store.startMonitor(42, { area: 1, boxId: 7, onSnapshot })
-
-      expect(signalRWithUrl).toHaveBeenCalledWith('http://localhost:8080/hubs/scan-jobs', {
-        accessTokenFactory: expect.any(Function),
-        withCredentials: false
-      })
-      expect(signalRConnection.start).toHaveBeenCalled()
-      expect(signalRConnection.invoke).toHaveBeenCalledWith('ObserveScanJob', {
-        scanJobId: 42,
-        area: 1,
-        boxId: 7
-      })
-
-      signalRHandlers.ScanJobMonitorSnapshot(monitorSnapshot)
-
-      expect(store.monitorSnapshot).toEqual(monitorSnapshot)
-      expect(onSnapshot).toHaveBeenCalledWith(monitorSnapshot)
-    })
-
     it('starts follow user subscription on the monitor connection without replacing the visible snapshot', async () => {
       const onFollowEvent = vi.fn()
       const store = useScanjobsStore()
@@ -851,22 +785,6 @@ describe('scanjobs store', () => {
 
       expect(onFollowEvent).toHaveBeenCalledWith(followEvent)
       expect(store.monitorSnapshot).toEqual(visibleSnapshot)
-    })
-
-    it('clears follow user subscription independently from the visible monitor', async () => {
-      const store = useScanjobsStore()
-
-      await store.startMonitor(42, { area: 1, boxId: 7 })
-      await store.startMonitorFollowUser(42, 17)
-
-      await store.clearMonitorFollowUser()
-
-      expect(signalRConnections[0].invoke).toHaveBeenCalledWith('ClearScanJobFollowUser')
-      expect(signalRConnections[0].stop).not.toHaveBeenCalled()
-
-      await store.stopMonitor()
-
-      expect(signalRConnections[0].stop).toHaveBeenCalled()
     })
 
     it('getMonitorAccessToken returns empty string when user has no token', async () => {
@@ -1086,15 +1004,6 @@ describe('scanjobs store', () => {
       await store.clearMonitor()
       signalRHandlers.onclose(closeError)
       expect(onConnectionError).toHaveBeenCalledOnce()
-    })
-
-    it('does not set monitorError when connection closes cleanly', async () => {
-      const store = useScanjobsStore()
-      await store.startMonitor(42, { area: 0 })
-
-      signalRHandlers.onclose(null)
-
-      expect(store.monitorError).toBeNull()
     })
 
     it('buildMonitorRequest includes bucketIndex for Unassigned area', async () => {

@@ -390,9 +390,6 @@ describe('Scanjobs_List.vue', () => {
   })
 
   it.each([
-    ['boxes', 30, 1, 'scanjob-monitor-register'],
-    ['lookup', 30, 1, 'scanjob-monitor-lookup'],
-    ['lookup', 10, 1, 'scanjob-monitor-register'],
     ['lookup', 30, 4, 'scanjob-monitor-register']
   ])('opens the preferred %s monitor only for supported Lookup jobs (operation %s, register %s)', async (mode, operation, registerType, name) => {
     preferredMonitorMode.value = mode

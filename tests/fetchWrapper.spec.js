@@ -52,6 +52,21 @@ describe('fetchWrapper', () => {
     vi.resetModules()
   })
 
+  it('forwards a GET cancellation signal and retains the abort cause', async () => {
+    const controller = new globalThis.AbortController()
+    const abort = new globalThis.DOMException('test request aborted', 'AbortError')
+    global.fetch = vi.fn().mockRejectedValueOnce(abort)
+    controller.abort()
+
+    await expect(fetchWrapper.get(`${baseUrl}/status/alta`, undefined, { signal: controller.signal }))
+      .rejects.toMatchObject({ cause: abort })
+    expect(global.fetch).toHaveBeenCalledWith(`${baseUrl}/status/alta`, {
+      method: 'GET',
+      headers: { Authorization: 'Bearer abc' },
+      signal: controller.signal
+    })
+  })
+
   describe('postFile method (requestFile)', () => {
     it('sends request without body when body is null/undefined', async () => {
       const response = {

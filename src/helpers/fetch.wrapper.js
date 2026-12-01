@@ -44,6 +44,7 @@ function request(method) {
       method,
       headers: authHeader(url)
     };
+    if (options.signal) requestOptions.signal = options.signal
     if (body) {
       requestOptions.headers['Content-Type'] = 'application/json';
       // Prepare a safe copy so we don't mutate caller's object (tests expect original unchanged)

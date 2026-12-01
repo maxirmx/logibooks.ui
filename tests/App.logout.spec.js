@@ -19,6 +19,10 @@ import { roleAdmin } from '@/helpers/user.roles.js'
 
 vi.mock('@/helpers/config.js', () => ({ apiUrl: 'http://localhost/api', enableLog: false }))
 vi.mock('vuetify-use-dialog', () => ({ useConfirm: () => vi.fn() }))
+vi.mock('@/composables/useAltaStatus.js', async () => {
+  const { ref } = await import('vue')
+  return { useAltaStatus: () => ref(null) }
+})
 
 // Mock ResizeObserver
 global.ResizeObserver = vi.fn().mockImplementation(function MockResizeObserver() {

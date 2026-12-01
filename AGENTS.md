@@ -7,6 +7,7 @@
 - Use existing operation-progress polling until terminal completion, including cancellation cleanup, then perform one coordinated reload of register, visible boxes, and the current parcel page. Preserve filters, pagination, and entered values.
 - Do not add totals-refresh controls, totals-retry loops, repair queues, or totals notifications. Retain request coalescing, stale-response protection, and unrelated passport/scanner subscriptions.
 - Do not offer page-level reload or retry buttons after a page load or terminal connection failure. Use the shared login recovery flow, preserve the current internal URL for sign-in, and show the failure through the login page's alert region. Operation-specific recovery controls may still check the outcome of an operation.
+- The Alta handshake is an optional application status indicator. During an Alta-only connection outage, keep the current page open, show the handshake in gray, and report the outage once while the status feed reconnects. Use shared login recovery when Core rejects the session.
 - Register headers keep the standalone, leftmost spinner group with `header-actions header-actions-group` and `spinner-border spinner-border-m`. Show it during loading except while a visible operation dialog shows progress. Keep loading flags for action guards and keep spinner visibility independent of totals readiness.
 
 ## Copyright headers
@@ -17,8 +18,9 @@ These instructions apply to the entire repository. Follow them for every new fea
 
 ## Error propagation and ownership
 
-- All user-facing error and validation messages must be in Russian, including transport, SignalR, browser, framework, import, and background-operation failures. Preserve useful Russian domain explanations and entity identifiers. Never display or append raw technical exception text; use a contextual Russian fallback for unknown failures and retain the original exception for diagnostics.
-- This language rule applies to explanatory error text only. Preserve parameter values verbatim, including Latin company/document names, filenames, codes, and other identifiers; never hide, mask, translate, or restrict them based on language.
+- All user-facing messages must be in Russian, including validation, transport, SignalR, browser, framework, import, and background-operation messages. Preserve useful Russian domain explanations and entity identifiers. Never display or append raw technical exception text; use a contextual Russian fallback for unknown failures and retain the original exception for diagnostics.
+- Write log messages and diagnostic context in English, including browser console output and `reportError` contexts. Keep user-facing text separate from log messages. Retain the original exception and preserve parameter values verbatim in logs.
+- Preserve parameter values verbatim in user messages, including Latin company and document names, filenames, codes, and other identifiers.
 - Every user-relevant failure must be displayed exactly once or rethrown to a caller that will display it.
 - Store methods may update reactive `error` state, but transport and server failures must still reject. Use `false` or `null` only for legitimate domain outcomes.
 - The UI operation closest to the user action owns presentation. Domain stores must not also publish the same notification.

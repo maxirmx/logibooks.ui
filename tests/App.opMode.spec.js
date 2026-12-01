@@ -150,8 +150,8 @@ describe('App navigation for registers', () => {
     expect(wrapper.find('a[href="/alta-sync"]').exists()).toBe(false)
     for (const [status, color, label] of [
       [null, 'text-grey', 'Состояние синхронизации неизвестно'],
-      [true, 'text-success', 'Cинхронизация работает'],
-      [false, 'text-error', 'Cинхронизация остановлена']
+      [true, 'text-success', 'Синхронизация работает'],
+      [false, 'text-error', 'Синхронизация остановлена']
     ]) {
       altaOnline.value = status
       await wrapper.vm.$nextTick()

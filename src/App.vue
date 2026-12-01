@@ -30,8 +30,8 @@ const printing = useLabelPrintingStore()
 const route = useRoute()
 const altaOnline = useAltaStatus()
 const altaIndicator = computed(() => {
-  if (altaOnline.value === true) return { color: 'text-success', label: 'Cинхронизация работает' }
-  if (altaOnline.value === false) return { color: 'text-error', label: 'Cинхронизация остановлена' }
+  if (altaOnline.value === true) return { color: 'text-success', label: 'Синхронизация работает' }
+  if (altaOnline.value === false) return { color: 'text-error', label: 'Синхронизация остановлена' }
   return { color: 'text-grey', label: 'Состояние синхронизации неизвестно' }
 })
 const printingSettingsLink = computed(() => ({

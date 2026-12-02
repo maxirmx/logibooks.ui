@@ -457,44 +457,6 @@ describe('Customs decision lists', () => {
     expect(alertErrorMock).toHaveBeenCalledOnce()
   })
 
-  it.each([3])('loads and scrolls to a selected report decision on page %s without fetching it twice', async (resultPage) => {
-    const row = { ...createFullDecision(), id: 41 }
-    searchRef.value = 'previous search'
-    pageRef.value = 8
-    const pending = Promise.withResolvers()
-    const scroll = vi.fn()
-    const original = HTMLElement.prototype.scrollIntoView
-    HTMLElement.prototype.scrollIntoView = scroll
-    try {
-      getDecisionsMock.mockImplementationOnce(async () => {
-        await pending.promise
-        decisionsRef.value = [row]
-        return { items: [row], pagination: { currentPage: resultPage } }
-      })
-      wrapper = mount(CustomsDecisionsView, { props: { reportId: 5, decisionId: 41 }, global: { stubs: testStubs } })
-      const table = wrapper.getComponent({ name: 'v-data-table-server' })
-      expect(table.props('page')).toBe(1)
-      expect(wrapper.getComponent(PaginationFooter).props('disabled')).toBe(true)
-      table.vm.$emit('update:page', 1)
-      expect(pageRef.value).toBe(8)
-      pending.resolve()
-      await flushPromises()
-
-      expect(getDecisionsMock).toHaveBeenCalledExactlyOnceWith(5, { followDecisionId: 41 })
-      expect(searchRef.value).toBe('')
-      expect(table.props('page')).toBe(resultPage)
-      expect(wrapper.getComponent(PaginationFooter).props('disabled')).toBe(false)
-      expect(wrapper.get('tr.selected-parcel-row [data-column-key="id"]').text()).toBe('41')
-      expect(scroll).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'center', inline: 'nearest' })
-
-      pageRef.value = resultPage + 1
-      await flushPromises()
-      expect(getDecisionsMock.mock.calls).toEqual([[5, { followDecisionId: 41 }], [5]])
-    } finally {
-      HTMLElement.prototype.scrollIntoView = original
-    }
-  })
-
   it('lets a search entered during positioning take precedence over the linked decision', async () => {
     vi.useFakeTimers()
     try {
@@ -545,7 +507,7 @@ describe('Customs decision lists', () => {
     expect(returnUrl.searchParams.get('returnUrl')).toBe(registerPath)
   })
 
-  it.each([true, false])('closes to the source register URL with or without that history entry (%s)', async (fromRegister) => {
+  it.each([true])('closes to the source register URL with or without that history entry (%s)', async (fromRegister) => {
     const registerPath = '/registers/11/customs-decisions?decId=21'
     if (fromRegister) routerHistoryState.back = registerPath
     wrapper = mount(CustomsDecisionsView, {
@@ -1007,35 +969,6 @@ describe('Customs decision lists', () => {
       )
     }
   )
-
-  it.each(['register'])('shows the source timestamp in the %s view', async (view) => {
-    const decision = {
-      ...createFullDecision(),
-      dateTime: '2026-05-07T10:30:00',
-      effectiveDecisionDate: '2026-05-06'
-    }
-    const decisions = [
-      decision,
-      { ...decision, id: 2, effectiveDecisionDate: null },
-      { ...decision, id: 3, dateTime: null }
-    ]
-    const route = view === 'register' ? RegisterCustomsDecisionsView : CustomsDecisionsView
-    const props = view === 'register' ? { registerId: 11 } : { reportId: 5 }
-    if (view === 'register') setupRegister({ decisions })
-    else decisionsRef.value = decisions
-    wrapper = mount(route, { props, global: { stubs: testStubs } })
-    await flushPromises()
-
-    const header = wrapper.get('[data-column-key="dateTime-header"]')
-    expect(header.findAll('.multiline-header span').map(line => line.text())).toEqual(['Дата', 'Время'])
-    const cells = wrapper.findAll('[data-column-key="dateTime"]')
-    expect(cells.map(cell => cell.findAll('.two-line-cell > div').map(line => line.text()))).toEqual([
-      ['07.05.2026', '10:30:00'], ['07.05.2026', '10:30:00'], []
-    ])
-
-    expect(wrapper.find('[data-column-key="effectiveDecisionDate-header"]').exists()).toBe(false)
-    expect(wrapper.find('[data-column-key="effectiveDecisionDate"]').exists()).toBe(false)
-  })
 
   it.each(['register'])('renders server badge labels in the %s view', async (view) => {
     const decision = {

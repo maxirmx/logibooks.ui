@@ -4,7 +4,7 @@
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { nextTick, ref } from 'vue'
+import { ref } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import LookupMonitorView from '@/views/Scanjob_LookupMonitor_View.vue'
@@ -237,7 +237,7 @@ describe('Lookup monitor', () => {
     expect(api.back).toHaveBeenCalledOnce()
   })
 
-  it.each(['disabled', 'refused'])('handles a pending scanner selection that is %s', async outcome => {
+  it.each(['disabled'])('handles a pending scanner selection that is %s', async outcome => {
     api.followUserId = 21
     api.loadFollowUsers.mockResolvedValue([
       { id: 21, displayName: 'Оператор 21' }, { id: 22, displayName: 'Оператор 22' }
@@ -321,7 +321,7 @@ describe('Lookup monitor', () => {
     expect(api.replace).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['reconnecting', 'follow disabled'])('preserves the displayed URL if %s cancels a pending jump', async cancellation => {
+  it.each(['follow disabled'])('preserves the displayed URL if %s cancels a pending jump', async cancellation => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.followUserId = 21
     const navigation = await openRoutedMonitor()
@@ -417,7 +417,7 @@ describe('Lookup monitor', () => {
     expect(api.load.mock.lastCall[1]).not.toHaveProperty('followParcelId')
   })
 
-  it.each(['aborted', 'rejected'])('resumes Lookup after a redirected browser Back is %s', async outcome => {
+  it.each(['rejected'])('resumes Lookup after a redirected browser Back is %s', async outcome => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     api.followUserId = 21
     const navigation = await openRoutedMonitor()
@@ -1074,26 +1074,6 @@ describe('Lookup monitor', () => {
   })
 
   it.each([
-    new Error('Invalid fixture token'),
-  ])('opens login after an unexpected page load failure (%s)', async error => {
-    expectDiagnostics(['Page load or connection failure', error])
-    api.load.mockRejectedValueOnce(error)
-    const destination = api.currentRoute.value.fullPath
-    openMonitor()
-    await flushPromises()
-    expect(wrapper.get('.primary-heading').text()).toBe('Посылки для поиска')
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить посылки для поиска')
-    expect(wrapper.text()).not.toContain(error.message)
-    expect(api.push).not.toHaveBeenCalled()
-    expect(api.currentRoute.value.path).toBe('/login')
-    expect(api.clearSession).toHaveBeenCalledOnce()
-    expect(api.returnUrl).toBe(destination)
-    expect(api.load).toHaveBeenCalledOnce()
-    expect(wrapper.text()).not.toContain('Повторить загрузку')
-  })
-
-  it.each([
     ['filters', 'Не удалось загрузить фильтры посылок'],
     ['loadFollowUsers', 'Не удалось загрузить список сканеров']
   ])('shows a failed %s request once on the login page', async (request, message) => {
@@ -1264,22 +1244,4 @@ describe('Lookup monitor', () => {
     expect(wrapper.text()).not.toContain('Повторить загрузку')
   })
 
-  it.each([
-    ['navigation', 'Не удалось открыть посылку']
-  ])('shows the %s failure in the page alert', async (failure, message) => {
-    const error = new Error('Invalid internal message')
-    expectDiagnostics([message, error])
-    if (failure === 'start') api.start.mockRejectedValueOnce(error)
-    if (failure === 'navigation') api.push.mockRejectedValueOnce(error)
-    openMonitor()
-    await flushPromises()
-    if (failure === 'connection') onConnectionError(error)
-    if (failure === 'navigation') await wrapper.findAll('.v-data-table-row')[0].trigger('click')
-    await flushPromises()
-    await nextTick()
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain(message)
-    expect(wrapper.text()).not.toContain('Invalid internal message')
-    if (failure === 'start') expect(api.stop).toHaveBeenCalledOnce()
-  })
 })

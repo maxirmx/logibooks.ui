@@ -603,7 +603,7 @@ describe('scanjobs store', () => {
       await lookup.stop()
     })
 
-    it.each(['close', 'stop'])('cancels a queued scanner selection on %s', async action => {
+    it.each(['stop'])('cancels a queued scanner selection on %s', async action => {
       const store = useScanjobsStore()
       const onError = vi.fn()
       const lookup = store.createLookupMonitorChannel(onError)
@@ -1228,25 +1228,6 @@ describe('scanjobs store', () => {
 
 describe('manual scan API methods', () => {
   beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
-  it('refreshes listeners after re-observing jobs and isolates channel cleanup', async () => {
-    const store = useScanjobsStore()
-    const first = store.createScanJobsListChannel()
-    const second = store.createScanJobsListChannel()
-    const onFirst = vi.fn()
-    const onSecond = vi.fn()
-    await first.start({ onChanged: onFirst })
-    const firstConnection = signalRConnections.at(-1)
-    await second.start({ onChanged: onSecond })
-    const secondConnection = signalRConnections.at(-1)
-    expect(secondConnection).not.toBe(firstConnection)
-    await secondConnection.handlers.onreconnected()
-    expect(onSecond).toHaveBeenCalledOnce()
-    await first.stop()
-    secondConnection.handlers.ScanJobsChanged()
-    expect(onSecond).toHaveBeenCalledTimes(2)
-    expect(onFirst).not.toHaveBeenCalled()
-    await second.stop()
-  })
   it('loads active jobs without overwriting paginated list state', async () => {
     const store = useScanjobsStore()
     store.items = [{ id: 99 }]

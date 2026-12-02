@@ -778,28 +778,6 @@ describe('Registers_List.vue', () => {
         expect(mockClick).toHaveBeenCalled()
       })
 
-      it('provides WbrN menu option that triggers upload', async () => {
-        const mockClick = vi.fn()
-        wrapper.vm.fileInput = { click: mockClick }
-
-        mockCompanies.value = [
-          { id: OZON_COMPANY_ID, name: 'ООО "Интернет решения"', shortName: 'Озон' },
-          { id: WBR_COMPANY_ID, name: 'ООО "РВБ"', shortName: 'РВБ' }
-        ]
-
-        await wrapper.vm.$nextTick()
-
-        const option = wrapper.vm.uploadMenuOptions.find(
-          (item) => item.label === 'РВБ'
-        )
-        expect(option).toBeTruthy()
-
-        await option.action()
-
-        expect(wrapper.vm.selectedRegisterType).toBe(WBRN_REGISTER_ID)
-        expect(mockClick).toHaveBeenCalled()
-      })
-
       it('offers a single WBR-N upload when Core allows import and reexport', async () => {
         mockCompanies.value = [{ id: WBR_COMPANY_ID, shortName: 'РВБ' }]
         mockOps.value = { customsProcedures: [

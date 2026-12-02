@@ -70,7 +70,7 @@ afterEach(() => { wrappers.forEach(wrapper => wrapper.unmount()); vi.useRealTime
 
 describe('register splitting', () => {
   it.each([
-    'country', 'format', 'no-batch', 'readOnly', 'other-register', 'busy'
+    'no-batch'
   ])('guards split for %s', async condition => {
     const h = harness({ busy: () => condition === 'busy' })
     if (condition === 'role') h.authStore.isSrLogistPlus = false

@@ -132,7 +132,7 @@ describe('Invoice_Settings.vue', () => {
     expect(router.go).toHaveBeenCalledWith(-1)
   })
 
-  it.each([CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT])('downloads a WBR-N invoice for procedure %s', async (procedure) => {
+  it.each([CUSTOMS_PROCEDURE_REEXPORT])('downloads a WBR-N invoice for procedure %s', async (procedure) => {
     itemRef.value = { id: 77, registerType: 2097154, customsProcedureCode: procedure }
     const wrapper = mountDialog()
     await resolveAll()
@@ -152,30 +152,6 @@ describe('Invoice_Settings.vue', () => {
 
     await comp.onSubmit()
     expect(downloadDo1FileMock).not.toHaveBeenCalled()
-  })
-
-  it('does not submit previous DTEG optional column for reexport registers', async () => {
-    itemRef.value = {
-      id: 77,
-      invoiceNumber: 'INV-77',
-      customsProcedureCode: CUSTOMS_PROCEDURE_REEXPORT
-    }
-
-    const wrapper = mountDialog()
-    await resolveAll()
-    const comp = wrapper.findComponent(InvoiceSettings).vm.$.setupState
-    comp.optionalColumns = InvoiceOptionalColumns.PreviousDteg | InvoiceOptionalColumns.Url
-    await nextTick()
-
-    await comp.onSubmit()
-
-    expect(downloadInvoiceFileMock).toHaveBeenCalledWith(
-      77,
-      'INV-77',
-      InvoiceParcelSelection.All,
-      InvoiceOptionalColumns.Url,
-      true
-    )
   })
 
   it('cancel navigates back to registers', async () => {

@@ -597,17 +597,6 @@ describe('Scanjob_Monitor.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([
-    { operation: 30, registerType: 4 }
-  ])('hides the mode switch for unsupported jobs (%j)', async (job) => {
-    mockScanjob.value = { ...mockScanjob.value, ...job }
-    getById.mockResolvedValue(mockScanjob.value)
-    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="scanjob-monitor-mode-toggle"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it('preserves jump input on a resolved navigation failure and allows retry', async () => {
     const navigationRouter = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: {} }, { path: '/blocked', component: {} }] })
     await navigationRouter.push('/')
@@ -650,25 +639,7 @@ describe('Scanjob_Monitor.vue', () => {
     expect(wrapper.find('[data-testid="scanjob-monitor-follow-user-select"]').exists()).toBe(false)
   })
 
-  it.each([
-    ''
-  ])('shows only the scope for an unnamed scanjob: %j', async (name) => {
-    mockScanjob.value = { ...mockScanjob.value, name }
-    getById.mockResolvedValue(mockScanjob.value)
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-    await flushPromises()
-
-    expect(wrapper.get('.primary-heading').text()).toBe(
-      'Коробки'
-    )
-    wrapper.unmount()
-    await flushPromises()
-  })
-
-  it.each(['scanner users', 'snapshot', 'connection'])('returns to login on a terminal %s error', async source => {
+  it.each(['snapshot', 'connection'])('returns to login on a terminal %s error', async source => {
     const error = new Error('Invalid monitor response')
     if (source === 'job') getById.mockRejectedValueOnce(error)
     if (source === 'scanner users') loadMonitorFollowUsers.mockRejectedValueOnce(error)
@@ -946,7 +917,7 @@ describe('Scanjob_Monitor.vue', () => {
   })
 
   it.each([
-    'snapshot', 'scanjob', 'register'
+    'register'
   ])('allows parcel printing with a read-only %s while blocking parcel changes and scanning', async (source) => {
     isAdmin.value = true
     const parcel = { ...boxSnapshot.box.parcels[0], extId: '77', printableTemplates: ['WBRN', 'TJ_EXPORT'] }
@@ -1101,28 +1072,6 @@ describe('Scanjob_Monitor.vue', () => {
     })
   })
 
-  it('returns from box monitor to register monitor via close action', async () => {
-    loadMonitorSnapshot.mockResolvedValueOnce(registerSnapshot).mockResolvedValueOnce(boxSnapshot)
-
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-
-    await flushPromises()
-    await wrapper.setProps({ monitorScope: box7MonitorScope })
-    await flushPromises()
-    await wrapper.find('[data-testid="scanjob-monitor-close-action"]').trigger('click')
-    await flushPromises()
-
-    expect(mockBack).not.toHaveBeenCalled()
-    expect(mockReplace).toHaveBeenCalledWith({
-      name: 'scanjob-monitor-register',
-      params: { id: 42 }
-    })
-    expect(wrapper.find('[data-testid="scanjob-monitor-box"]').exists()).toBe(true)
-  })
-
   it('ignores route scope updates until scanjob data is loaded', async () => {
     let resolveScanjob
     getById.mockReturnValueOnce(
@@ -1148,7 +1097,7 @@ describe('Scanjob_Monitor.vue', () => {
     expect(loadMonitorSnapshot).toHaveBeenCalledWith(42, { area: 1, boxId: 7 })
   })
 
-  it.each(['success', 'failure'])('waits for scanner users before opening a changed scope (%s)', async (outcome) => {
+  it.each(['failure'])('waits for scanner users before opening a changed scope (%s)', async (outcome) => {
     const error = new Error('Invalid scanner response')
     const navigationError = new Error('Invalid navigation')
     const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => undefined)

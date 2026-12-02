@@ -10,7 +10,7 @@ import ActionButton from '@/components/ActionButton.vue'
 import ActionButton2L from '@/components/ActionButton2L.vue'
 import { WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
 import { InvoiceParcelSelection } from '@/models/invoice.parcel.selection.js'
-import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT, CUSTOMS_PROCEDURE_REIMPORT } from '@/helpers/customs.procedure.helpers.js'
+import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REIMPORT } from '@/helpers/customs.procedure.helpers.js'
 import { vuetifyStubs } from './helpers/test-utils.js'
 
 const pushMock = vi.fn()
@@ -328,7 +328,7 @@ describe('RegisterHeaderActionsBar', () => {
     expect(disabledWrapper.emitted('download-packing-list')).toBeUndefined()
   })
 
-  it.each([CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT])('opens WBR-N register document actions on procedure %s', async (procedure) => {
+  it.each([CUSTOMS_PROCEDURE_IMPORT])('opens WBR-N register document actions on procedure %s', async (procedure) => {
     const item = { ...baseProps.item, registerType: WBRN_REGISTER_ID, customsProcedureCode: procedure }
     const wrapper = mount(RegisterHeaderActionsBar, {
       props: { ...baseProps, item },

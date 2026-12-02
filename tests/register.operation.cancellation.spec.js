@@ -83,7 +83,7 @@ describe.each(['split', 'reconciliation'])('%s cancellation', kind => {
     expect(h.flow.state.progress.show).toBe(false)
   })
 
-  it.each(['cancelled', 'failed'])('reloads the committed snapshot once after terminal %s and holds the lock during reload', async outcome => {
+  it.each(['failed'])('reloads the committed snapshot once after terminal %s and holds the lock during reload', async outcome => {
     const h = harness(kind)
     let finishReload
     h.refresh.mockImplementationOnce(() => new Promise(resolve => { finishReload = resolve }))

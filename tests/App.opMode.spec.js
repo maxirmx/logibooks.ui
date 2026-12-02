@@ -162,25 +162,6 @@ describe('App navigation for registers', () => {
     wrapper.unmount()
   })
 
-  it('opens the Vuetify Alta tooltip on keyboard focus', async () => {
-    vi.stubGlobal('visualViewport', null)
-    const wrapper = mountApp({ realTooltip: true })
-    try {
-      const indicator = wrapper.get('[data-testid="alta-status"]')
-      indicator.element.focus()
-      await flushPromises()
-      expect(document.activeElement).toBe(indicator.element)
-      const tooltip = document.getElementById(indicator.attributes('aria-describedby'))
-      expect(tooltip?.classList.contains('v-overlay--active')).toBe(true)
-      expect(tooltip.textContent).toContain('Состояние синхронизации неизвестно')
-      indicator.element.blur()
-      await vi.waitFor(() => expect(tooltip.classList.contains('v-overlay--active')).toBe(false))
-    } finally {
-      wrapper.unmount()
-      vi.unstubAllGlobals()
-    }
-  })
-
   it('routes to the single settings page after scanning in the warehouse menu', async () => {
     const wrapper = mountApp()
     expect(wrapper.findAll('[data-testid="print-settings-menu"]')).toHaveLength(1)

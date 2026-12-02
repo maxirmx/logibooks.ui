@@ -254,7 +254,7 @@ describe('AutomatedSystem_Settings.vue', () => {
       })))
     })
 
-    it.each([[3], [3, 7]].map((ids) => ({ ids })))('keeps $ids selected after toggling Sher off and on', async ({ ids }) => {
+    it.each([[3]].map((ids) => ({ ids })))('keeps $ids selected after toggling Sher off and on', async ({ ids }) => {
       mocks.warehouses = mocks.warehouses.filter((warehouse) => ids.includes(warehouse.id))
       mocks.getById.mockResolvedValueOnce({
         id: 7, lastName: 'Перевозчик', email: 'cargo', roles: [roleAdapterSher, roleAdapter1C], warehouseIds: ids

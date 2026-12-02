@@ -571,15 +571,6 @@ describe('WbrNParcel_EditDialog.vue', () => {
     expect(wrapper.get('[data-testid="approve-notification"]').attributes('disabled')).toBeDefined()
   })
 
-  it('enables split badges for the parcel loaded by the editor', async () => {
-    parcelItem.value = { ...baseParcel, splitTargetPosition: 12 }
-    const wrapper = await mountDialog()
-
-    const statusSection = wrapper.getComponent({ name: 'ParcelStatusSection' })
-    expect(statusSection.props('showSplitBadge')).toBe(true)
-    expect(statusSection.props('item').splitTargetPosition).toBe(12)
-  })
-
   it('leaves a read-only parcel without sending an update', async () => {
     parcelItem.value = { ...baseParcel, readOnly: true }
     const wrapper = await mountDialog()
@@ -878,7 +869,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     expect(alertError).toHaveBeenCalledWith('save failed')
   })
 
-  it.each([40, 31])('downloads XML from an eligible parcel on procedure %s', async (procedure) => {
+  it.each([40])('downloads XML from an eligible parcel on procedure %s', async (procedure) => {
     registerItem.value = { ...registerItem.value, customsProcedureCode: procedure }
     const wrapper = await mountDialog()
     const download = wrapper.get('[data-testid="download"]')

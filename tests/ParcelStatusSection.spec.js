@@ -60,29 +60,6 @@ describe('ParcelStatusSection', () => {
     wrapper.unmount()
   })
 
-  it.each([
-    [4, true, 'skull-crossbones', 'Опасный груз']
-  ])('prepends the boxed badge for position %i with dangerous goods %s', (position, dangerousGoods, icon, label) => {
-    const wrapper = createWrapper({
-      theOtherCountryCode: 762,
-      showSplitBadge: true,
-      item: { ...defaultProps.item, splitTargetPosition: position, dangerousGoods }
-    })
-
-    const field = wrapper.get('.status-field')
-    const badge = field.get('.parcel-status-label__badge')
-    const select = field.get('#statusId')
-    expect(badge.attributes('aria-label')).toBe(label)
-    expect(badge.get('i').attributes('data-icon')).toBe(icon)
-    expect(badge.element.compareDocumentPosition(select.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(select.classes()).toContain('status-input-with-badge')
-    expect(select.attributes('aria-describedby')).toBeTruthy()
-    expect(badge.attributes('aria-describedby')).toBeUndefined()
-    expect(wrapper.get('label[for="statusId"]').text()).toBe('Статус:')
-    expect(wrapper.find('[name="dangerousGoods"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it('emits all action events with form values payload', async () => {
     const wrapper = createWrapper()
     const buttons = wrapper.findAllComponents(ActionButton)

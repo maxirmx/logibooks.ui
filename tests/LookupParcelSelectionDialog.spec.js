@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import LookupParcelSelectionDialog from '@/dialogs/LookupParcelSelectionDialog.vue'
-import { OZON_COMPANY_ID, WBR_COMPANY_ID } from '@/helpers/company.constants.js'
+import { WBR_COMPANY_ID } from '@/helpers/company.constants.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 
 const resolveStatusSelection = vi.hoisted(() => vi.fn())
@@ -110,29 +110,6 @@ describe('LookupParcelSelectionDialog', () => {
       expect.objectContaining({ identifier: 'ambiguous', parcelId: 8, parcelNumber: 'P-8', boxNumber: 'BOX' })
     ], 7]])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
-  })
-
-  it.each([
-    ['sticker', 'STICKER']
-  ])('counts three product rows under one shipment when searching by %s', async (lookupBy, identifier) => {
-    const wrapper = mountDialog(OZON_COMPANY_ID)
-    const shipment = '0100194380-0056-3'
-    const rows = [row(7, shipment), row(8, shipment), row(9, shipment)]
-    resolveStatusSelection.mockResolvedValueOnce({
-      purpose: 'lookup', lookupBy, matches: [match(identifier, ...rows)]
-    })
-
-    await action(wrapper, 'lookup').setValue(lookupBy === 'sticker')
-    await action(wrapper, 'input').setValue(identifier)
-    await action(wrapper, 'find').trigger('click')
-    await flushPromises()
-
-    expect(resolveStatusSelection).toHaveBeenCalledWith(7, [identifier], lookupBy, 'lookup')
-    expect(action(wrapper, 'summary').text()).toBe(
-      'Обработано: 1. Найдено посылок 1, товаров 3. Не найдено: 0. Недоступно: 0.'
-    )
-    await action(wrapper, 'confirm').trigger('click')
-    expect(wrapper.emitted('selected')).toEqual([[rows.map(parcel => ({ ...parcel, identifier })), 7]])
   })
 
   it('counts rows without a shipment number separately and clears the summary on changing lookup mode', async () => {

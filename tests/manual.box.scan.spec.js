@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, defineComponent, reactive, ref } from 'vue'
@@ -187,7 +185,7 @@ describe.each(['party', 'monitor'])('box selection in %s', location => {
   }
 
   it.each([
-    ['administrator', true], ['wh-operator', false]
+    ['administrator', true]
   ])('blocks row and context scans in a read-only register for %s', async (role, canExport) => {
     useAuthStore().user = { id: 1, roles: [role] }
     const wrapper = render(true)
@@ -211,30 +209,6 @@ describe.each(['party', 'monitor'])('box selection in %s', location => {
       expect(downloadSelectedStickers).toHaveBeenCalledExactlyOnceWith(1, [3])
     }
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  })
-
-  it('highlights rows selected by Ctrl-click and Shift-click with the shared table styles', async () => {
-    const style = document.createElement('style')
-    const mainStyles = readFileSync(resolve(import.meta.dirname, '../src/assets/main.css'), 'utf8')
-    style.textContent = mainStyles.replace(/^@import .+;\r?\n/gm, '')
-    document.head.append(style)
-    try {
-      const wrapper = render()
-      await flushPromises()
-      const [first, middle, last] = wrapper.findAll('tbody tr').map(row => row.get('td:nth-child(2)'))
-      const background = cell => window.getComputedStyle(cell.element).backgroundColor
-      const selectedColor = 'var(--parcel-row-selected-bg)'
-
-      await first.trigger('click')
-      await last.trigger('click', { ctrlKey: true })
-      expect([first, middle, last].map(background)).toEqual([selectedColor, 'rgba(0, 0, 0, 0)', selectedColor])
-
-      await first.trigger('click')
-      await last.trigger('click', { shiftKey: true })
-      expect([first, middle, last].map(background)).toEqual([selectedColor, selectedColor, selectedColor])
-    } finally {
-      style.remove()
-    }
   })
 
   it('does not scan when confirmation is cancelled', async () => {

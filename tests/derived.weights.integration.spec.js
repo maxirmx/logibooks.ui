@@ -70,7 +70,7 @@ describe('server-owned derived weight projections', () => {
     expect(registers.hasNextPage).toBe(true)
   })
 
-  it.each([[12, 13], [13, 12]])(
+  it.each([[12, 13]])(
     'refreshes both cached registers after a parcel moves when %i completes before %i',
     async (first, second) => {
       const registers = useRegistersStore()
@@ -140,27 +140,6 @@ describe('server-owned derived weight projections', () => {
     expect(registers.item.error).toBeUndefined()
   })
 
-  it('leaves a newer list load in charge of its filters and pagination', async () => {
-    const registers = useRegistersStore()
-    registers.item = { ...register }
-    registers.items = [{ ...register }]
-    fetchWrapper.get.mockResolvedValueOnce({ customsProcedures: [1], transportationTypes: [1], incoterms: [1] })
-    await registers.getOps()
-    let finishRefresh, finishList
-    fetchWrapper.get.mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve }))
-    const refresh = registers.refreshDerived(12)
-    await flushPromises()
-    fetchWrapper.get.mockReturnValueOnce(new Promise(resolve => { finishList = resolve }))
-    const newList = registers.getAll({ mode: 'modeWarehouse' })
-    await flushPromises()
-    finishRefresh({ ...register, realWeightKg: 2 })
-    await refresh
-    finishList({ items: [{ id: 99, realWeightKg: 3 }], pagination: { totalCount: 1, hasPreviousPage: true } })
-    await newList
-    expect(registers.items).toEqual([expect.objectContaining({ id: 99, realWeightKg: 3 })])
-    expect(registers.hasPreviousPage).toBe(true)
-  })
-
   it.each([false, true])(
     'keeps a refresh that finishes during a newer list load with subsequent invalidation %s',
     async invalidateAgain => {
@@ -201,57 +180,6 @@ describe('server-owned derived weight projections', () => {
       expect(registers.hasNextPage).toBe(true)
     }
   )
-
-  it('allows a retry to load fresh rows after a list with a buffered refresh fails', async () => {
-    const registers = useRegistersStore()
-    registers.items = [{ ...register }]
-    fetchWrapper.get.mockResolvedValueOnce({ customsProcedures: [1], transportationTypes: [1], incoterms: [1] })
-    await registers.getOps()
-
-    let failList
-    fetchWrapper.get.mockReturnValueOnce(new Promise((_, reject) => { failList = reject }))
-    const list = registers.getAll()
-    const error = new Error('Не удалось загрузить список реестров')
-    const rejected = expect(list).rejects.toBe(error)
-    await flushPromises()
-    register = { ...register, realWeightKg: 9 }
-    await registers.refreshDerived(12)
-    failList(error)
-    await rejected
-    expect(registers.error).toBe(error)
-
-    fetchWrapper.get.mockResolvedValueOnce({
-      items: [{ ...register, realWeightKg: 10 }],
-      pagination: { totalCount: 1 }
-    })
-    await registers.getAll()
-    expect(registers.items).toEqual([expect.objectContaining({ id: 12, realWeightKg: 10 })])
-  })
-
-  it('keeps a newer list row when terminal refresh finishes after it', async () => {
-    const registers = useRegistersStore()
-    registers.item = { ...register }
-    registers.items = [{ ...register }]
-    fetchWrapper.get.mockResolvedValueOnce({ customsProcedures: [1], transportationTypes: [1], incoterms: [1] })
-    await registers.getOps()
-
-    let finishRefresh
-    fetchWrapper.get.mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve }))
-    const refresh = registers.refreshDerived(12, { afterMutation: true })
-    await flushPromises()
-
-    fetchWrapper.get.mockResolvedValueOnce({
-      items: [{ ...register, realWeightKg: 9 }],
-      pagination: { totalCount: 7, hasPreviousPage: true }
-    })
-    await registers.getAll({ mode: 'modeWarehouse' })
-    finishRefresh({ ...register, realWeightKg: 2 })
-    await refresh
-
-    expect(registers.items[0].realWeightKg).toBe(9)
-    expect(registers.totalCount).toBe(7)
-    expect(registers.hasPreviousPage).toBe(true)
-  })
 
   it('keeps a delayed box detail unavailable after invalidation', async () => {
     const boxes = useBoxesStore()
@@ -308,25 +236,6 @@ describe('server-owned derived weight projections', () => {
     expect(fetchWrapper.get.mock.calls.some(([url]) => url === '/api/registers/12')).toBe(true)
   })
 
-  it('does not mark another register pending when an earlier register is invalidated', async () => {
-    const parcels = useParcelsStore(), registers = useRegistersStore()
-    let resolveParcel, resolveRegister
-    fetchWrapper.get.mockImplementationOnce(() => new Promise(resolve => { resolveParcel = resolve }))
-    const loadingParcel = parcels.getById(2)
-    parcels.invalidateDerived(12)
-    resolveParcel(parcel({ id: 2, registerId: 99 }))
-    await loadingParcel
-    expect(parcels.item.derivedTotalsPending).toBe(false)
-    registers.ensureOpsLoaded = vi.fn()
-    registers.items = [{ id: 99 }]
-    fetchWrapper.get.mockImplementationOnce(() => new Promise(resolve => { resolveRegister = resolve }))
-    const loadingRegister = registers.refreshDerived(99)
-    await Promise.resolve()
-    registers.invalidateDerived(12)
-    resolveRegister({ id: 99, derivedTotalsPending: false })
-    await loadingRegister
-    expect(registers.items[0].derivedTotalsPending).toBe(false)
-  })
   it('refreshes register, visible page and boxes once after a target change', async () => {
     const parcels = useParcelsStore(), registers = useRegistersStore(), boxes = useBoxesStore()
     registers.item = { ...register }

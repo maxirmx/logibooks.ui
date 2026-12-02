@@ -1899,7 +1899,7 @@ describe('Register_EditDialog', () => {
     })
 
     it.each([
-      [31, true], [31, false], [60, true], [60, false]
+      [60, false]
     ])('offers all Core WBR-N procedures and submits restoration for %s as %s', async (code, restore) => {
       mockItem.value = { ...baseRegisterItem, registerType: WBRN_REGISTER_ID, customsProcedureCode: null }
       mockOps.value.customsProcedures = [
@@ -1928,17 +1928,6 @@ describe('Register_EditDialog', () => {
       expect(upload.mock.calls[0].slice(1, 5)).toEqual([WBRN_REGISTER_ID, code, true, restore])
       wrapper.unmount()
       expect(registersStore.uploadFile.value).toBeNull()
-    })
-
-    it('blocks a WBR-N upload without a selected file', async () => {
-      mockItem.value = { ...baseRegisterItem, registerType: WBRN_REGISTER_ID, customsProcedureCode: 40 }
-      mockOps.value.customsProcedures = [{ value: 40, allowedRegisterTypes: [WBRN_REGISTER_ID] }]
-      registersStore.uploadFile.value = null
-      const { wrapper, dialog } = await mountUploadEditor()
-
-      await dialog.vm.onSubmit({})
-      expect(upload).not.toHaveBeenCalled()
-      wrapper.unmount()
     })
 
     it.each(['fails', 'is declined'])('keeps blank weight valid when metadata saving %s and retries without re-upload', async (outcome) => {

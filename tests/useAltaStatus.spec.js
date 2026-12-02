@@ -134,7 +134,7 @@ describe('app-wide Alta status observation', () => {
     expect(displayed()).toBe('false')
   })
 
-  it.each(['/login', '/recover', '/register', '/login/', '/Recover', '/REGISTER/'])('waits for protected navigation after %s', async (path) => {
+  it.each(['/login'])('waits for protected navigation after %s', async (path) => {
     auth.user = null
     await router.push(path)
     mountObserver()

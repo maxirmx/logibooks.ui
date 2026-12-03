@@ -59,7 +59,7 @@ function close() {
           <span class="spinner-border spinner-border-m"></span>
         </div>
         <div class="header-actions header-actions-group">
-          <ActionButton :item="null" icon="fa-solid fa-list" tooltip-text="Все решения" aria-label="Все решения"
+          <ActionButton :item="null" icon="fa-solid fa-list" icon-size="2x" tooltip-text="Все решения" aria-label="Все решения"
             :disabled="busy || !summary" @click="() => openDecisions()" />
           <ActionButton :item="null" icon="fa-solid fa-xmark" icon-size="2x" tooltip-text="Закрыть" aria-label="Закрыть" @click="close" />
         </div>

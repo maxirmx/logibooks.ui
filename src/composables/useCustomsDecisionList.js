@@ -8,30 +8,27 @@ import { reportError } from '@/helpers/error.helpers.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useCustomsReportsStore } from '@/stores/customs.reports.store.js'
 
+const DESCRIPTION_WIDTH = '360px'
+// Zero-percent widths keep surplus table space out of compact columns.
 const allHeaders = [
   { title: 'Номер записи', key: 'id', align: 'start', width: '72px' },
   { title: 'Номер отправления', key: 'parcelNumber', align: 'start', width: '140px' },
   { title: 'Результат обработки', key: 'processingResult', align: 'start', width: '180px' },
-  { title: 'УИН', key: 'uin', align: 'start', width: '160px' },
-  { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '140px' },
-  { title: 'Мастер накладная', key: 'masterInvoice', align: 'start', width: '150px' },
-  { title: 'Получатель', key: 'recipient', align: 'start', width: '180px' },
-  { title: 'Описание', key: 'description', align: 'start', width: '260px' },
-  { title: 'Код ТНВЭД', key: 'tnVed', align: 'start', width: '150px' },
+//  { title: 'УИН', key: 'uin', align: 'start', width: '160px' },
+  { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '216px' },
+//  { title: 'Мастер накладная', key: 'masterInvoice', align: 'start', width: '150px' },
+  { title: 'Получатель', key: 'recipient', align: 'start', width: '0%', minWidth: '164px', maxWidth: '164px' },
+  { title: 'Описание', key: 'description', align: 'start', width: DESCRIPTION_WIDTH, minWidth: DESCRIPTION_WIDTH },
+  { title: 'Код ТНВЭД', secondaryTitle: 'Предшествующий', key: 'tnVed', align: 'start', width: '150px' },
   { title: 'Количество', key: 'quantity', align: 'end', width: '90px' },
   { title: 'Вес', key: 'totalWeight', align: 'end', width: '130px' },
   { title: 'Стоимость', key: 'totalCost', align: 'end', width: '140px' },
-  { title: 'Пред. месяц', key: 'previousMonthValueOrWeight', align: 'start' },
-  { title: 'Пошлины, налоги', key: 'customsDutiesAndTaxes', align: 'start' },
-  { title: 'Сборы', key: 'customsFees', align: 'start' },
-  {
-    title: 'Запреты и ограничения',
-    key: 'prohibitionsAndRestrictions',
-    align: 'start',
-    width: '220px'
-  },
-  { title: 'ID резервирования', key: 'customsPaymentReservationId', align: 'start' },
-  { title: 'Дата и время', key: 'dateTime', align: 'start', width: '150px' },
+//  { title: 'Пред. месяц', key: 'previousMonthValueOrWeight', align: 'start' },
+//  { title: 'Пошлины, налоги', key: 'customsDutiesAndTaxes', align: 'start' },
+//  { title: 'Сборы', key: 'customsFees', align: 'start' },
+//  { title: 'Запреты и ограничения',  key: 'prohibitionsAndRestrictions', align: 'start', width: '220px' },
+//  { title: 'ID резервирования', key: 'customsPaymentReservationId', align: 'start' },
+  { title: 'Дата и время', key: 'dateTime', align: 'start', width: '0%', minWidth: '112px', maxWidth: '112px' },
   { title: 'Комментарии', key: 'comments', align: 'start', width: '250px' },
   { title: 'Источник', key: 'source', align: 'start', sortable: false }
 ]

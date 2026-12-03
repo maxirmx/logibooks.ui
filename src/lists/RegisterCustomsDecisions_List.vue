@@ -7,9 +7,11 @@ import { computed, getCurrentScope, onBeforeUnmount, ref, toRef, watch } from 'v
 import { mdiMagnify } from '@mdi/js'
 import ActionButton from '@/components/ActionButton.vue'
 import ClickableCell from '@/components/ClickableCell.vue'
+import CustomsDecisionCellValue from '@/components/CustomsDecisionCellValue.vue'
 import CustomsDecisionsTable from '@/components/CustomsDecisionsTable.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import ResponsiveFilterBar from '@/components/ResponsiveFilterBar.vue'
+import SortableMultilineHeader from '@/components/SortableMultilineHeader.vue'
 import { useCustomsDecisionHeaders, useCustomsDecisionOps } from '@/composables/useCustomsDecisionList.js'
 import { useDebouncedFilterSync } from '@/composables/useDebouncedFilterSync.js'
 import { useRegisterCustoms } from '@/composables/useRegisterCustoms.js'
@@ -73,21 +75,22 @@ const deleteDisabled = computed(() => deleting.value || summary.value?.register?
 
 const HIDDEN_COLUMN_KEYS = new Set(['recipient', 'comments'])
 const SORTABLE_COLUMN_KEYS = new Set(['id', 'dTag', 'parcelNumber', 'processingResult'])
-const GOODS_COLUMNS = [
-  { key: 'description', title: 'Описание' },
-  { key: 'tnVed', title: 'Код ТН ВЭД' },
-  { key: 'prevTnVed', title: 'Предшествующий код' },
-  { key: 'quantity', title: 'Количество' },
-  { key: 'totalCost', title: 'Общая стоимость' }
-]
+const GOODS_COLUMN_KEYS = new Set(['description', 'tnVed', 'quantity', 'totalCost'])
 const visibleHeaders = useCustomsDecisionHeaders(decisionsColumns, sortBy, DEFAULT_SORT)
 const headers = computed(() => [
-  ...(canDelete.value ? [{ title: '', key: 'actions', sortable: false }] : []),
-  ...(decisions.value.some(hasExpandableGoods) ? [{ title: '', key: 'goods', sortable: false }] : []),
+  // Keep both icon columns at the button's intrinsic width plus cell padding.
+  ...(canDelete.value ? [{ title: '', key: 'actions', sortable: false, width: '0%' }] : []),
+  ...(decisions.value.some(hasExpandableGoods) ? [{ title: '', key: 'goods', sortable: false, width: '0%' }] : []),
   ...visibleHeaders.value
     .filter(header => !HIDDEN_COLUMN_KEYS.has(header.key))
     .map(header => ({ ...header, sortable: !deleting.value && SORTABLE_COLUMN_KEYS.has(header.key) }))
 ])
+const goodsColumns = computed(() => headers.value.filter(header => GOODS_COLUMN_KEYS.has(header.key)))
+const goodsStart = computed(() => headers.value.findIndex(header => GOODS_COLUMN_KEYS.has(header.key)))
+const goodsEnd = computed(() => headers.value.findLastIndex(header => GOODS_COLUMN_KEYS.has(header.key)) + 1)
+const goodsExpansionDisabled = computed(() =>
+  loading.value || displayedFilterKey.value !== decisionFilterKey.value || !goodsColumns.value.length
+)
 
 let lastRequest = 0
 
@@ -149,6 +152,7 @@ function hasExpandableGoods(item) {
 }
 
 function toggleGoods(id) {
+  if (goodsExpansionDisabled.value) return
   expandedDecisionId.value = expandedDecisionId.value === id ? null : id
 }
 
@@ -239,6 +243,10 @@ function closeDecisions() {
       :items-per-page-options="registerPageOptions"
       :loading="loading"
       :pagination-disabled="deleting"
+      :has-expandable-goods="hasExpandableGoods"
+      :expanded-decision-id="expandedDecisionId"
+      :goods-expansion-disabled="goodsExpansionDisabled"
+      @toggle-goods="toggleGoods"
     >
       <template #actions="{ item }">
         <ActionButton :item="item" icon="fa-solid fa-trash-can"
@@ -253,7 +261,7 @@ function closeDecisions() {
           tooltip-text="Товары"
           aria-label="Товары"
           :aria-expanded="expandedDecisionId === item.id"
-          :disabled="loading || displayedFilterKey !== decisionFilterKey"
+          :disabled="goodsExpansionDisabled"
           @click="toggleGoods"
         />
       </template>
@@ -261,29 +269,34 @@ function closeDecisions() {
         <button v-if="canOpenSourceReport(item)" type="button" class="source-action" @click="openReportSource(item)">
           {{ label }}
         </button>
-        <span v-else-if="item.source === SYNC_SOURCE || item.source === REPORT_SOURCE"
+        <span v-else-if="item.source === SYNC_SOURCE || item.source === REPORT_SOURCE || hasExpandableGoods(item)"
           class="unlinked-source">{{ label }}</span>
         <ClickableCell v-else :item="item" :display-value="label"
           :disabled="!canOpenParcel(item)" @click="openParcel" />
       </template>
-      <template #expanded-row="{ item, columns, canOpenParcel, openParcel }">
-        <tr v-if="hasExpandableGoods(item) && expandedDecisionId === item.id">
-          <td :colspan="columns.length">
+      <template #expanded-row="{ item, columns, canOpenParcel, openParcel, getColumnAlignmentClass }">
+        <tr v-if="goodsColumns.length && expandedDecisionId === item.id && hasExpandableGoods(item)">
+          <td v-if="goodsStart > 0" :colspan="goodsStart" aria-hidden="true"></td>
+          <td :colspan="goodsEnd - goodsStart" class="goods-table-cell">
             <div class="table-card app-table-card">
               <div class="app-table-scroll">
                 <table class="app-table interlaced-table goods-table" aria-label="Товары">
                   <thead>
                     <tr>
-                      <th v-for="column in GOODS_COLUMNS" :key="column.key" scope="col">{{ column.title }}</th>
+                      <th v-for="column in goodsColumns" :key="column.key" scope="col"
+                        :class="getColumnAlignmentClass(column)">
+                        <SortableMultilineHeader v-if="column.secondaryTitle" :column="column"
+                          :lines="[column.title, column.secondaryTitle]" />
+                        <template v-else>{{ column.title }}</template>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     <ClickableCell v-for="(goods, index) in item.items" :key="index" tag="tr" :item="goods"
-                      :disabled="!canOpenParcel(goods, registerId)" @click="openParcel(goods, registerId)">
-                      <td v-for="column in GOODS_COLUMNS" :key="column.key">
-                        <button v-if="column.key === 'description' && canOpenParcel(goods, registerId)" type="button"
-                          class="decision-link" @click.stop="openParcel(goods, registerId)">{{ goods.description }}</button>
-                        <template v-else>{{ goods[column.key] }}</template>
+                      :disabled="!canOpenParcel(goods, registerId)" :tabindex="canOpenParcel(goods, registerId) ? 0 : undefined"
+                      @click="openParcel(goods, registerId)" @keydown.enter.self.prevent="openParcel(goods, registerId)">
+                      <td v-for="column in goodsColumns" :key="column.key" :class="getColumnAlignmentClass(column)">
+                        <CustomsDecisionCellValue :item="goods" :column-key="column.key" />
                       </td>
                     </ClickableCell>
                   </tbody>
@@ -291,6 +304,7 @@ function closeDecisions() {
               </div>
             </div>
           </td>
+          <td v-if="goodsEnd < columns.length" :colspan="columns.length - goodsEnd" aria-hidden="true"></td>
         </tr>
       </template>
     </CustomsDecisionsTable>
@@ -298,18 +312,24 @@ function closeDecisions() {
 </template>
 
 <style scoped>
-.unlinked-source {
-  cursor: default;
+:deep(.v-data-table td:is([data-column-key='actions'], [data-column-key='goods'])) {
+  padding-inline: 4px;
 }
-.source-action,
-.decision-link {
+:deep(.v-data-table td.goods-table-cell) {
+  padding-inline: 0;
+}
+
+.unlinked-source {
+  cursor: inherit;
+}
+.source-action {
   cursor: pointer;
   text-align: start;
 }
-.decision-link {
-  text-decoration: underline;
-}
 .goods-table .clickable-cell:not(.clickable-cell-disabled) > td {
   cursor: pointer !important;
+}
+.goods-table td:first-child {
+  overflow-wrap: anywhere;
 }
 </style>

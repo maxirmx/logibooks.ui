@@ -49,7 +49,6 @@ function makeConnection() {
 const account = { id: 1, token: 'token', roles: [roleAdmin] }
 const transportError = new Error('test transport error')
 const errorWithStatus = (status) => Object.assign(new Error('test HTTP error'), { status })
-const outageMessage = 'Не удалось получить состояние синхронизации с Альта Софт'
 
 describe('app-wide Alta status observation', () => {
   let router
@@ -207,7 +206,7 @@ describe('app-wide Alta status observation', () => {
     expect(snapshot).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the page during a prolonged outage, reports once and recovers in the background', async () => {
+  it('keeps the page during an outage, logs once and recovers without an alert', async () => {
     connection.start.mockRejectedValue(transportError)
     const retry = makeConnection()
     retry.start.mockRejectedValue(Object.assign(new Error('test hub not found'), { statusCode: 404 }))
@@ -217,21 +216,25 @@ describe('app-wide Alta status observation', () => {
     expect(displayed()).toBe('unknown')
     expect(router.currentRoute.value.path).toBe('/work')
     expect(auth.user).toEqual(account)
-    expect(alerts()).toHaveLength(1)
-    expect(alerts()[0].text()).toContain(outageMessage)
-    await alerts()[0].get('button').trigger('click')
+    expect(alerts()).toHaveLength(0)
+    expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[Alta status observation]', transportError)
 
     await vi.advanceTimersByTimeAsync(30_000)
     expect(build).toHaveBeenCalledTimes(2)
     expect(alerts()).toHaveLength(0)
+    expect(diagnostic).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(build).toHaveBeenCalledTimes(3)
     restored.push({ online: true })
     await wrapper.vm.$nextTick()
     expect(displayed()).toBe('true')
+    useAlertStore().error('Не удалось удалить решение')
     restored.close()
     await flushPromises()
+    expect(displayed()).toBe('unknown')
     expect(alerts()).toHaveLength(1)
+    expect(alerts()[0].text()).toContain('Не удалось удалить решение')
+    expect(diagnostic).toHaveBeenCalledTimes(2)
   })
 
   it('recovers once to login with the actual protected URL on an active 401', async () => {
@@ -273,7 +276,8 @@ describe('app-wide Alta status observation', () => {
     connection.close(transportError)
     await vi.advanceTimersByTimeAsync(5_000)
     expect(snapshot.mock.calls[1][0].aborted).toBe(true)
-    expect(alerts()).toHaveLength(1)
+    expect(alerts()).toHaveLength(0)
+    expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[Alta status observation]', transportError)
     wrapper.unmount()
     wrapper = undefined
     await vi.advanceTimersByTimeAsync(30_000)
@@ -307,15 +311,14 @@ describe('app-wide Alta status observation', () => {
     expect(alerts()).toHaveLength(0)
   })
 
-  it('handles malformed hub events and rejected cleanup without duplicate user messages', async () => {
+  it('logs malformed hub events and rejected cleanup without showing an alert', async () => {
     await showWork()
     connection.stop.mockRejectedValueOnce(transportError)
     connection.push({ online: 'false' })
     await flushPromises()
     expect(displayed()).toBe('unknown')
-    expect(alerts()).toHaveLength(1)
+    expect(alerts()).toHaveLength(0)
     expect(diagnostic).toHaveBeenCalledTimes(2)
-    expect(useAlertStore().alert.message).toBe(outageMessage)
   })
 
   it('handles an observation failure that occurs on a connected transport', async () => {
@@ -325,8 +328,7 @@ describe('app-wide Alta status observation', () => {
     connection.invoke.mockRejectedValueOnce(wrapped)
     await showWork()
     expect(displayed()).toBe('unknown')
-    expect(alerts()).toHaveLength(1)
-    expect(useAlertStore().alert.message).toBe(outageMessage)
+    expect(alerts()).toHaveLength(0)
     expect(diagnostic).toHaveBeenCalledWith('[Alta status observation]', wrapped)
     expect(connection.stop).toHaveBeenCalledTimes(1)
   })

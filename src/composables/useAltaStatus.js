@@ -14,7 +14,6 @@ import { useAuthStore } from '@/stores/auth.store.js'
 import { useStatusStore } from '@/stores/status.store.js'
 
 const hubUrl = `${apiUrl.replace(/\/api\/?$/i, '')}/hubs/status`
-const statusFailure = 'Не удалось получить состояние синхронизации с Альта Софт'
 const accessDenied = 'Доступ к состоянию синхронизации с Альта Софт запрещён'
 const requestTimeout = 5_000
 const restartDelay = 30_000
@@ -88,7 +87,7 @@ export function useAltaStatus() {
 
       if (code === 401) {
         try {
-          await recoverPageLoad(router, failure, statusFailure, {
+          await recoverPageLoad(router, failure, undefined, {
             diagnosticContext: 'Alta status session rejected',
             message: LOGIN_REQUIRED_MESSAGE
           })
@@ -101,7 +100,8 @@ export function useAltaStatus() {
       if (!outageReported) {
         outageReported = true
         reportError(error, { context: 'Alta status observation' })
-        alerts.error(code === 403 ? accessDenied : statusFailure)
+        // The gray handshake indicates an Alta status connection outage.
+        if (code === 403) alerts.error(accessDenied)
       }
       if (code !== 403) {
         restartTimer = setTimeout(async () => {

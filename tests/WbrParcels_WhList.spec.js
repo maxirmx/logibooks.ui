@@ -296,6 +296,17 @@ describe('WbrParcels_WhList.vue', () => {
     navigateToEditParcel.mockClear()
   })
 
+  it('shows and formats the warehouse fee column, including zero', async () => {
+    registerItem.value = { ...registerItem.value, customsProcedureCode: 40, customsFee: 0 }
+    mockItems.value[0].customsFee = 0
+    const wrapper = mount(WbrParcelsWhList, { props: { registerId: 1 }, global: { stubs: globalStubs } })
+    await resolveAll()
+    expect(wrapper.text()).toContain('Сбор, руб')
+    expect(wrapper.text()).not.toContain('Пошлина, руб')
+    expect(wrapper.get('.customs-charge-display').text()).toMatch(/^0([.,]00)?$/)
+    wrapper.unmount()
+  })
+
   it('opens parcel status bulk dialog and reloads warehouse parcels after update', async () => {
     const wrapper = mount(WbrParcelsWhList, {
       props: { registerId: 1 },

@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
-import { ref } from 'vue'
+import { computed, effectScope, nextTick, ref } from 'vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useParcelsStore } from '@/stores/parcels.store.js'
@@ -13,6 +13,7 @@ import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { apiUrl } from '@/helpers/config.js'
 import { ParcelApprovalMode } from '@/models/parcel.approval.mode.js'
 import { loadParcels } from '@/helpers/parcels.list.helpers.js'
+import { useListPageBounds } from '@/composables/useListPageBounds.js'
 
 vi.mock('@/helpers/fetch.wrapper.js', () => ({
   fetchWrapper: {
@@ -91,6 +92,100 @@ describe('parcels store', () => {
     mockAuthStore.parcels_wh_box_number = ''
     mockAuthStore.parcels_wh_sticker = ''
     mockAuthStore.parcels_wh_product_name = ''
+  })
+
+  it('uses only the accepted page to report customs charge sort availability', async () => {
+    const store = useParcelsStore()
+    mockAuthStore.parcels_sort_by = [{ key: 'customsFee', order: 'desc' }]
+    mockAuthStore.parcels_wh_sort_by = [{ key: 'customsDuty', order: 'asc' }]
+    fetchWrapper.get.mockResolvedValueOnce({ items: [], availableCustomsChargeSorts: ['customsFee'] })
+      .mockResolvedValueOnce({ items: [{ id: 1 }], availableCustomsChargeSorts: [] })
+      .mockResolvedValueOnce({ items: [], availableCustomsChargeSorts: ['customsFee', 'customsDuty'] })
+    const earlier = await store.getAll(12, { updateStore: false })
+    const active = await store.getAll(13, { showMarkedByPartner: true, boxId: 5, updateStore: false })
+    expect(fetchWrapper.get.mock.calls[0][0]).toContain('sortBy=customsFee&sortOrder=desc')
+    expect(fetchWrapper.get.mock.calls[1][0]).toContain('/parcels/a?')
+    expect(fetchWrapper.get.mock.calls[1][0]).toContain('boxId=5&sortBy=customsDuty&sortOrder=asc')
+    store.updateItems(active)
+    store.updateItems(earlier)
+    expect(store.customsChargeSortAvailability).toEqual({ registerId: 13, warehouse: true, sorts: [] })
+    expect(store.items.map(item => item.id)).toEqual([1])
+    await store.getAll(12)
+    expect(store.customsChargeSortAvailability).toEqual({ registerId: 12, warehouse: false, sorts: ['customsFee', 'customsDuty'] })
+  })
+
+  it('rejects a failed charge sort and shows a single localized list error without the exception text', async () => {
+    const store = useParcelsStore()
+    const alerts = useAlertStore()
+    const wrapper = mount(PageAlertRegion)
+    const error = new Error('Bad internal sort executor output')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockAuthStore.parcels_sort_by = [{ key: 'customsFee', order: 'desc' }]
+    fetchWrapper.get.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    try {
+      await expect(store.getAll(12)).rejects.toBe(error)
+      expect(alerts.alert).toBeNull()
+      await expect(loadParcels(12, store, ref(true), alerts)).resolves.toBe(false)
+      expect(store.error).toBe(error)
+      expect(log).toHaveBeenCalledExactlyOnceWith('[Parcel list load failed]', error)
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(wrapper.text()).toContain('Не удалось загрузить список посылок')
+      expect(wrapper.text()).not.toContain(error.message)
+    } finally {
+      log.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it('keeps current rows and the alert area when an older charge sort fails', async () => {
+    const store = useParcelsStore()
+    const alerts = useAlertStore()
+    const wrapper = mount(PageAlertRegion)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const error = new Error('Older charge query failed')
+    let rejectOlder
+    const older = new Promise((resolve, reject) => { rejectOlder = reject })
+    mockAuthStore.parcels_sort_by = [{ key: 'customsFee', order: 'desc' }]
+    fetchWrapper.get.mockReturnValueOnce(older).mockResolvedValueOnce({ items: [{ id: 55 }] })
+    try {
+      const request = loadParcels(12, store, ref(true), alerts)
+      expect(await loadParcels(12, store, ref(true), alerts)).toBe(true)
+      rejectOlder(error)
+      await expect(request).resolves.toBe(false)
+      expect(log).toHaveBeenCalledExactlyOnceWith('[Parcel list load failed after replacement]', error)
+      expect(store.items.map(item => item.id)).toEqual([55])
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    } finally {
+      log.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it('uses the accepted background page for bounds when an earlier load is superseded', async () => {
+    const store = useParcelsStore()
+    const page = ref(3)
+    const scope = effectScope()
+    const loaded = scope.run(() => useListPageBounds(page,
+      computed(() => Math.max(1, Math.ceil(store.totalCount / 10))),
+      () => !store.loading && !store.error,
+      () => store.visibleListPageAccepted))
+    let resolveOlder
+    const older = new Promise((resolve) => { resolveOlder = resolve })
+    fetchWrapper.get.mockReturnValueOnce(older)
+      .mockResolvedValueOnce({ items: [], pagination: { totalCount: 12 } })
+    try {
+      const request = loadParcels(12, store, ref(true), useAlertStore())
+      await nextTick()
+      expect(page.value).toBe(3)
+      store.updateItems(await store.getAll(12, { updateStore: false }))
+      resolveOlder({ items: [], pagination: { totalCount: 30 } })
+      loaded.value = await request
+      await nextTick()
+      expect(loaded.value).toBe(false)
+      expect(page.value).toBe(2)
+    } finally {
+      scope.stop()
+    }
   })
 
   it('clears a deleted filter and reloads once with one visible warning', async () => {

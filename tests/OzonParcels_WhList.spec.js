@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import OzonParcelsWhList from '@/lists/OzonParcels_WhList.vue'
+import CustomsChargeDisplay from '@/components/CustomsChargeDisplay.vue'
 import { vuetifyStubs, resolveAll } from './helpers/test-utils.js'
 import { scanjobCheckStatusProjectionKind } from '@/helpers/scanjob.check-status.helpers.js'
 import { OZON_COMPANY_ID } from '@/helpers/company.constants.js'
@@ -211,6 +212,26 @@ const globalStubs = {
 }
 
 describe('OzonParcels_WhList.vue', () => {
+  it('displays the grouped charge and keeps the editor disabled for warehouse-only users', async () => {
+    hasLogistRole.value = false
+    registerItem.value = { ...registerItem.value, customsProcedureCode: 60, customsFee: 1231, customsDuty: null }
+    mockItems.value[0].customsFee = 0
+    mockItems.value[0].customsChargeGroup = { customsFee: 1231, customsDuty: 0 }
+    const wrapper = mount(OzonParcelsWhList, {
+      props: { registerId: 1 },
+      global: { stubs: { ...globalStubs, 'font-awesome-icon': true } }
+    })
+    await resolveAll()
+
+    expect(wrapper.text()).toContain('Сбор, руб')
+    expect(wrapper.text()).not.toContain('Пошлина, руб')
+    const display = wrapper.getComponent(CustomsChargeDisplay)
+    expect(display.text().replace(/\s/g, '')).toContain('1231')
+    await display.trigger('click')
+    expect(navigateToEditParcel).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('prints supported parcel stickers using the shared settings and disables unsupported labels', async () => {
     mockItems.value[0].printableTemplates = ['OZON']
     const wrapper = mount(OzonParcelsWhList, { props: { registerId: 1 }, global: { stubs: globalStubs } })

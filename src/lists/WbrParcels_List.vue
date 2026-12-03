@@ -444,7 +444,8 @@ const headers = computed(() => {
       sortable: false,
       key: 'productName',
       align: 'start',
-      width: '200px'
+      headerProps: { class: 'parcel-product-name-column' },
+      cellProps: { class: 'parcel-product-name-column' }
     },
     {
       title: wbrRegisterColumnTitles.productLink,

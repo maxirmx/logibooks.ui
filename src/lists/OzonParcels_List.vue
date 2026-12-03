@@ -557,7 +557,8 @@ const headers = computed(() => {
       key: 'productName',
       sortable: false,
       align: 'start',
-      width: '200px'
+      headerProps: { class: 'parcel-product-name-column' },
+      cellProps: { class: 'parcel-product-name-column' }
     },
     {
       title: ozonRegisterColumnTitles.productLink,

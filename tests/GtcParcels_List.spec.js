@@ -349,7 +349,32 @@ describe('GtcParcels_List.vue', () => {
     bulkAssignTnved.mockRejectedValue(conflict)
     await wrapper.vm.handleAssignTnvedConfirm([1], '6403999300')
     expect(getById).toHaveBeenCalledWith(1)
-    expect(alertError).toHaveBeenCalledWith('Изменения запрещены')
+    expect(alertError).toHaveBeenCalledWith(conflict, { fallback: 'Не удалось назначить код ТН ВЭД' })
     expect(wrapper.vm.runningAction).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('closes the old assignment dialog and reloads the current box after a pending write', async () => {
+    const wrapper = mount(GtcParcels_List, {
+      props: { registerId: 1, boxId: 18 },
+      global: { plugins: [createPinia()], stubs: globalStubs }
+    })
+    await resolveAll()
+    getById.mockClear()
+    let finish
+    bulkAssignTnved.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    wrapper.vm.showAssignTnvedDialog = true
+    await wrapper.vm.$nextTick()
+    const pending = wrapper.vm.handleAssignTnvedConfirm([1], '6403999300')
+    await wrapper.setProps({ boxId: 19 })
+    expect(wrapper.vm.showAssignTnvedDialog).toBe(false)
+
+    finish({})
+    await pending
+    expect(bulkAssignTnved).toHaveBeenCalledExactlyOnceWith([1], '6403999300')
+    expect(getById).toHaveBeenCalledExactlyOnceWith(1)
+    expect(scopedMocks.loadParcels.mock.lastCall[4]).toEqual({ boxId: 19 })
+    expect(alertError).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

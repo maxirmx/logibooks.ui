@@ -10,6 +10,7 @@ import ClickableCell from '@/components/ClickableCell.vue'
 import CustomsDecisionCellValue from '@/components/CustomsDecisionCellValue.vue'
 import CustomsDecisionsTable from '@/components/CustomsDecisionsTable.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import RegisterCustomsSummary from '@/components/RegisterCustomsSummary.vue'
 import ResponsiveFilterBar from '@/components/ResponsiveFilterBar.vue'
 import SortableMultilineHeader from '@/components/SortableMultilineHeader.vue'
 import { useCustomsDecisionHeaders, useCustomsDecisionOps } from '@/composables/useCustomsDecisionList.js'
@@ -194,7 +195,7 @@ function closeDecisions() {
 
 <template>
   <div class="settings table-3 list-with-filters">
-    <div class="header-with-actions">
+    <div class="header-with-actions register-customs-heading">
       <h1 class="primary-heading">Решения о выпуске — {{ registerHeading }}</h1>
       <div class="header-actions-bar">
         <div v-if="loading || deleting" class="header-actions header-actions-group">
@@ -222,6 +223,7 @@ function closeDecisions() {
         </div>
       </div>
     </div>
+    <RegisterCustomsSummary :register-id="registerId" :register="summary?.register" />
     <hr class="hr" />
     <PageAlertRegion />
 

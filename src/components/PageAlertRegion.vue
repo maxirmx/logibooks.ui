@@ -7,7 +7,8 @@ import { computed, onMounted, onUnmounted } from 'vue'
 import { useAlertStore } from '@/stores/alert.store.js'
 
 const props = defineProps({
-  fallback: { type: Boolean, default: false }
+  fallback: { type: Boolean, default: false },
+  notificationId: { type: Number, default: undefined }
 })
 
 const alertStore = useAlertStore()
@@ -15,7 +16,9 @@ const notification = computed(() => alertStore.alert ?? null)
 const activePageHosts = computed(() => alertStore.activePageHosts ?? 0)
 
 const isVisible = computed(
-  () => notification.value !== null && (!props.fallback || activePageHosts.value === 0)
+  () => notification.value !== null &&
+    (props.notificationId === undefined || props.notificationId === notification.value.id) &&
+    (!props.fallback || activePageHosts.value === 0)
 )
 
 function alertClass(severity) {

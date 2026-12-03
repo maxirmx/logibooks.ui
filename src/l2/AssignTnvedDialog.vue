@@ -8,6 +8,7 @@ import ActionButton from '@/components/ActionButton.vue'
 import AppDialogFrame from '@/components/AppDialogFrame.vue'
 import FeacnCodeSearch from '@/components/FeacnCodeSearch.vue'
 import FeacnCodeSearchByKeyword from '@/components/FeacnCodeSearchByKeyword.vue'
+import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import {
   APP_DIALOG_BUTTON_PROPS,
   APP_DIALOG_MAX_WIDTH,
@@ -15,6 +16,7 @@ import {
 } from '@/helpers/dialog.helpers.js'
 import { getFeacnInfo } from '@/helpers/feacn.info.helpers.js'
 import { getErrorMessage } from '@/helpers/error.helpers.js'
+import { useAlertStore } from '@/stores/alert.store.js'
 
 const props = defineProps({
   show: { type: Boolean, required: true },
@@ -22,6 +24,17 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:show', 'confirm', 'progress-visible'])
+const alerts = useAlertStore()
+const notificationId = ref(null)
+let dialogScope = 0
+let submittedIds = null
+
+function clearSubmissionAlert() {
+  dialogScope++
+  submittedIds = null
+  if (notificationId.value != null) alerts.dismiss(notificationId.value)
+  notificationId.value = null
+}
 
 const inputRef = ref(null)
 
@@ -136,11 +149,13 @@ watch(
 
 // Cleanup on unmount
 onUnmounted(() => {
+  clearSubmissionAlert()
   document.removeEventListener('keydown', handleKeydown)
   if (lookupTimeout) clearTimeout(lookupTimeout)
 })
 
 function close() {
+  clearSubmissionAlert()
   emit('update:show', false)
 }
 
@@ -166,7 +181,15 @@ function resetState() {
 
 function confirm() {
   if (!isTnVedValid.value) return
-  emit('confirm', props.selectedIds, normalizedTargetTnVed.value)
+  submittedIds ??= [...props.selectedIds]
+  const scope = dialogScope
+  const isCurrent = () => props.show && scope === dialogScope
+  emit('confirm', submittedIds, normalizedTargetTnVed.value, {
+    isCurrent,
+    showError(error, options) {
+      notificationId.value = alerts.error(error, options)
+    }
+  })
 }
 
 function toggleSearch() {
@@ -201,9 +224,11 @@ watch(
   () => props.show,
   (visible) => {
     if (!visible) {
+      clearSubmissionAlert()
       resetState()
     }
-  }
+  },
+  { flush: 'sync' }
 )
 </script>
 
@@ -219,6 +244,7 @@ watch(
   >
     <div class="assign-tnved-layout">
       <AppDialogFrame title="Код ТН ВЭД для выбранных посылок">
+        <PageAlertRegion v-if="show" :notification-id="notificationId" />
         <div class="target-input-row">
           <input
             ref="inputRef"

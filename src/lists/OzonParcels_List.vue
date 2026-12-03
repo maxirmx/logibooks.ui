@@ -24,6 +24,8 @@ import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
 import { buildPageOptions } from '@/helpers/pagination.helpers.js'
 import { buildParcelListHeading } from '@/helpers/register.heading.helpers.js'
 import RegisterHeadingWithStats from '@/components/RegisterHeadingWithStats.vue'
+import RegisterCustomsSummary from '@/components/RegisterCustomsSummary.vue'
+import { useBulkTnVed } from '@/composables/useBulkTnVed.js'
 import { storeToRefs } from 'pinia'
 import { ozonRegisterColumnTitles } from '@/helpers/ozon.register.mapping.js'
 import { getCheckStatusClass } from '@/helpers/parcels.check.helpers.js'
@@ -183,31 +185,6 @@ const {
   hideActionDialog: hideWeightUpdateActionDialog
 } = useActionDialog()
 
-async function handleAssignTnvedConfirm(ids, tnVed) {
-  if (registersStore.item?.readOnly === true || runningAction.value) return
-  runningAction.value = true
-  try {
-    const result = await parcelsStore.bulkAssignTnved(ids, tnVed)
-    if ((result?.skippedReadOnlyCount || 0) > 0) {
-      alertStore.success(
-        `ТН ВЭД обновлен для ${result.updatedCount || 0} посылок. ` +
-          `Пропущено из-за запрета изменений: ${result.skippedReadOnlyCount}`
-      )
-    }
-    showAssignTnvedDialog.value = false
-    selectedParcelIds.value = new Set()
-    selectedParcelId.value = null
-    lastClickedId.value = null
-    await fetchRegister()
-    if (await loadParcelsWrapper()) await parcelsStore.refreshCachedDetail(registersStore.item.id)
-  } catch (error) {
-    if (error?.status === 409) await fetchRegister()
-    alertStore.error(error?.message || 'Ошибка при назначении кода ТН ВЭД')
-  } finally {
-    runningAction.value = false
-  }
-}
-
 async function handleParcelStatusBulkUpdated() {
   await loadParcelsWrapper()
 }
@@ -342,6 +319,20 @@ async function loadParcelsWrapper() {
   parcelsLoaded.value = await loadParcels(props.registerId, parcelsStore, isComponentMounted, alertStore)
   return parcelsLoaded.value
 }
+
+const handleAssignTnvedConfirm = useBulkTnVed({
+  scope: () => [authStore.user?.id, props.registerId],
+  isComponentMounted,
+  runningAction,
+  loadParcels: loadParcelsWrapper,
+  refreshDetail: parcelsStore.refreshCachedDetail,
+  onSaved: () => {
+    showAssignTnvedDialog.value = false
+    selectedParcelIds.value = new Set()
+    selectedParcelId.value = null
+    lastClickedId.value = null
+  }
+})
 
 const inlineTnVed = useInlineTnVed({
   scope: () => [authStore.user?.id, props.registerId],
@@ -690,7 +681,7 @@ function getGenericTemplateHeaders() {
 
 <template>
   <div class="settings table-3 list-with-filters">
-    <div class="header-with-actions">
+    <div class="header-with-actions register-customs-heading">
       <RegisterHeadingWithStats
         :register="registersStore.item"
         :heading="registerHeading"
@@ -735,9 +726,10 @@ function getGenericTemplateHeaders() {
       style="display: none"
       @change="onWeightUpdateFileSelected"
     />
+    <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />
 
-    <PageAlertRegion v-if="!showParcelStatusBulkDialog && !xmlDialog.cancellable" />
+    <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable" />
     <div v-if="registersStore.item?.readOnly" class="alert alert-warning read-only-notice">
       Изменения запрещены. Просмотр, фильтрация и скачивание документов доступны.
     </div>

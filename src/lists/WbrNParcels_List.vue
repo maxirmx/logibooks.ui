@@ -22,6 +22,8 @@ import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
 import { buildPageOptions } from '@/helpers/pagination.helpers.js'
 import { buildParcelListHeading } from '@/helpers/register.heading.helpers.js'
 import RegisterHeadingWithStats from '@/components/RegisterHeadingWithStats.vue'
+import RegisterCustomsSummary from '@/components/RegisterCustomsSummary.vue'
+import { useBulkTnVed } from '@/composables/useBulkTnVed.js'
 import { storeToRefs } from 'pinia'
 import { wbrnRegisterColumnTitles } from '@/helpers/wbrn.register.mapping.js'
 import { getCheckStatusClass } from '@/helpers/parcels.check.helpers.js'
@@ -164,30 +166,6 @@ const showParcelStatusBulkDialog = ref(false)
 const bulkStatusProgressVisible = ref(false)
 const assignTnvedProgressVisible = ref(false)
 
-async function handleAssignTnvedConfirm(ids, tnVed) {
-  if (registersStore.item?.readOnly === true || runningAction.value) return
-  runningAction.value = true
-  try {
-    const result = await parcelsStore.bulkAssignTnved(ids, tnVed)
-    if ((result?.skippedReadOnlyCount || 0) > 0) {
-      alertStore.success(
-        `ТН ВЭД обновлен для ${result.updatedCount || 0} посылок. ` +
-          `Пропущено из-за запрета изменений: ${result.skippedReadOnlyCount}`
-      )
-    }
-    showAssignTnvedDialog.value = false
-    selectedParcelIds.value = new Set()
-    selectedParcelId.value = null
-    lastClickedId.value = null
-    await loadParcelsWrapper()
-  } catch (error) {
-    if (error?.status === 409) await fetchRegister()
-    alertStore.error(error?.message || 'Ошибка при назначении кода ТН ВЭД')
-  } finally {
-    runningAction.value = false
-  }
-}
-
 async function handleParcelStatusBulkUpdated() {
   await loadParcelsWrapper()
 }
@@ -242,6 +220,19 @@ async function loadParcelsWrapper(options = {}) {
   parcelsLoaded.value = await loadParcels(props.registerId, parcelsStore, isComponentMounted, alertStore, options)
   return parcelsLoaded.value
 }
+
+const handleAssignTnvedConfirm = useBulkTnVed({
+  scope: () => [authStore.user?.id, props.registerId],
+  isComponentMounted,
+  runningAction,
+  loadParcels: loadParcelsWrapper,
+  onSaved: () => {
+    showAssignTnvedDialog.value = false
+    selectedParcelIds.value = new Set()
+    selectedParcelId.value = null
+    lastClickedId.value = null
+  }
+})
 
 const inlineTnVed = useInlineTnVed({
   scope: () => [authStore.user?.id, props.registerId],
@@ -606,7 +597,7 @@ function getGenericTemplateHeaders() {
 
 <template>
   <div class="settings table-3 list-with-filters">
-    <div class="header-with-actions">
+    <div class="header-with-actions register-customs-heading">
       <RegisterHeadingWithStats
         :register="registersStore.item"
         :heading="registerHeading"
@@ -643,9 +634,10 @@ function getGenericTemplateHeaders() {
         @close="closeList"
       />
     </div>
+    <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />
 
-    <PageAlertRegion v-if="!showParcelStatusBulkDialog && !xmlDialog.cancellable" />
+    <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable" />
     <RegisterSplitDialogs :state="splitState" @cancel="split.cancel" @retry="split.retry" @acknowledge="split.acknowledgeUnknown" @close="splitState.summaryVisible = false" />
     <input ref="reconciliationFileInput" type="file" :accept="reconciliation.accept" multiple hidden data-testid="reconciliation-file-input" @change="reconciliation.selectFiles" />
     <div v-if="['retry-start', 'retry-status', 'unknown'].includes(reconciliationState.phase)" class="header-actions-bar">

@@ -171,6 +171,30 @@ describe('inline TN VED through a suggested-code click', () => {
     expect(registers.item).toMatchObject({ customsFee: null, customsDuty: null, derivedTotalsPending: false })
   })
 
+  it('applies the charge sort fallback with the saved page and leaves the preference intact', async () => {
+    const preference = [{ key: 'customsFee', order: 'desc' }]
+    auth.parcels_sort_by = preference
+    const { parcels, registers } = await startList()
+    vi.useFakeTimers()
+    const response = savedPage(2)
+    response.page.sorting = { sortBy: 'id', sortOrder: 'asc' }
+    response.page.availableCustomsChargeSorts = []
+    fetchWrapper.put.mockResolvedValueOnce(response)
+
+    await wrapper.get('.matching-feacn-code-item').trigger('click')
+    await nextTick()
+    await vi.runAllTimersAsync()
+
+    expect(fetchWrapper.put.mock.calls[0][1].listContext).toMatchObject({ sortBy: 'customsFee', sortOrder: 'desc' })
+    expect(fetchWrapper.get).not.toHaveBeenCalled()
+    expect(auth.parcels_page).toBe(2)
+    expect(auth.parcels_sort_by).toEqual(preference)
+    expect(registers.item.customsFee).toBeNull()
+    expect(parcels.customsChargeSortAvailability).toEqual({
+      registerId: 12, warehouse: false, sorts: []
+    })
+  })
+
   it('locks the confirmed register and its rows locally after one rejected request', async () => {
     const { parcels, registers, alerts } = await startList()
     const other = { id: 99, readOnly: false }

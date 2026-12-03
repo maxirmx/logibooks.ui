@@ -12,6 +12,7 @@ import { preloadFeacnInfo, getCachedFeacnInfo } from '@/helpers/feacn.info.helpe
 import { formatDate } from '@/helpers/date.formatters.js'
 import { buildParcelEditLocation } from '@/helpers/parcel.navigation.helpers.js'
 import { REMOVED_PARCEL_FILTER_MESSAGE } from '@/helpers/parcel.filters.js'
+import { reportError } from '@/helpers/error.helpers.js'
 
 import { useAlertStore } from '@/stores/alert.store.js'
 
@@ -159,18 +160,6 @@ export function formatPassport(item) {
 }
 
 export { formatCustomsCharge } from '@/helpers/customs.charges.helpers.js'
-
-const customsChargeHeaders = [
-  { title: 'Сбор, руб', key: 'customsFee', sortable: false, align: 'end', width: '120px' },
-  { title: 'Пошлина, руб', key: 'customsDuty', sortable: false, align: 'end', width: '120px' }
-]
-
-export function getCustomsChargeHeaders(register) {
-  const registerValue = unrefValue(register)
-  return customsChargeHeaders
-    .filter((header) => registerValue?.[header.key] != null)
-    .map((header) => ({ ...header }))
-}
 
 /**
  * Returns sort direction for frozen order column based on the effective primary sort.
@@ -378,6 +367,7 @@ export async function loadParcels(
         ...safeOptions,
         updateStore: false
       })
+      if (!isComponentMounted.value || parcelsStore.isCurrentListResponse?.(response) === false) return false
       if (response?.parcelFilterRemoved && isComponentMounted.value) alertStore.warning(REMOVED_PARCEL_FILTER_MESSAGE)
 
       if (response && response.items && response.items.length > 0) {
@@ -389,25 +379,31 @@ export async function loadParcels(
           try {
             await preloadFeacnInfo(tnvedCodes)
           } catch (error) {
-            if (alertStore) {
-              alertStore.error(error, {
+            if (isComponentMounted.value && parcelsStore.isCurrentListResponse?.(response) !== false) {
+              alertStore?.error(error, {
                 fallback: 'Не удалось загрузить информацию о кодах ТН ВЭД'
               })
+            } else {
+              // FEACN metadata belongs to a superseded parcel page.
+              reportError(error, { context: 'Parcel FEACN preload failed after replacement' })
             }
           }
         }
       }
 
       // Now update the reactive store - watchers will fire with FEACN data ready
+      if (!isComponentMounted.value || parcelsStore.isCurrentListResponse?.(response) === false) return false
       parcelsStore.updateItems(response)
       return true
     } catch (error) {
       if (throwOnError) throw error
-      if (isComponentMounted.value) {
-        const message =
-          error?.response?.data?.message || error?.message || 'Ошибка при загрузке данных'
-        parcelsStore.error = message
-        alertStore?.error(message)
+      if (isComponentMounted.value && parcelsStore.isCurrentListFailure?.(error) !== false) {
+        const status = error?.status ?? error?.response?.status
+        if (!status || status >= 500) reportError(error, { context: 'Parcel list load failed' })
+        alertStore?.error(error, { fallback: 'Не удалось загрузить список посылок' })
+      } else {
+        // The rejected request belongs to a disposed page or was superseded by a newer read.
+        reportError(error, { context: 'Parcel list load failed after replacement' })
       }
       return false
     }

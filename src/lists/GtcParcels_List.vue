@@ -4,6 +4,7 @@
 // This file is a part of Logibooks ui application
 
 import { useParcelBoxScope } from '@/composables/useParcelBoxScope.js'
+import { useParcelCustomsChargeSort } from '@/composables/useParcelCustomsChargeSort.js'
 import { useInlineTnVed } from '@/composables/useInlineTnVed.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
@@ -42,8 +43,7 @@ import {
   getFrozenOrderSortDir,
   loadParcels,
   formatPassport,
-  formatCustomsCharge,
-  getCustomsChargeHeaders
+  formatCustomsCharge
 } from '@/helpers/parcels.list.helpers.js'
 import { handleFellowsClick } from '@/helpers/parcel.number.ext.helpers.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
@@ -103,6 +103,13 @@ const {
   parcels_product_name,
   selectedParcelId
 } = storeToRefs(authStore)
+
+const { chargeHeaders, sortBy } = useParcelCustomsChargeSort({
+  registerId: () => props.registerId,
+  register: () => registersStore.item,
+  preference: parcels_sort_by,
+  pageAvailability: () => parcelsStore.customsChargeSortAvailability
+})
 
 const localTnvedSearch = ref(parcels_tnved.value || '')
 const localParcelNumberSearch = ref(parcels_number.value || '')
@@ -213,7 +220,9 @@ const pageOptions = computed(() => buildPageOptions(maxPage.value, parcels_page.
 const registerLoading = computed(() => Boolean(registersStore.item?.loading))
 const runningAction = ref(false)
 const isInitializing = ref(true)
-const parcelsLoaded = useListPageBounds(parcels_page, maxPage, () => !loading.value && !isInitializing.value && !unref(parcelsStore.error))
+const parcelsLoaded = useListPageBounds(parcels_page, maxPage,
+  () => !loading.value && !isInitializing.value && !unref(parcelsStore.error),
+  () => parcelsStore.visibleListPageAccepted)
 const isComponentMounted = ref(true)
 const registerHeading = computed(() => {
   if (registerLoading.value) return 'Загрузка...'
@@ -588,7 +597,7 @@ const headers = computed(() => {
     // Status Information - Current state of the order
     { title: gtcRegisterColumnTitles.statusId, key: 'statusId', align: 'start', width: '120px' },
     { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '120px' },
-    ...getCustomsChargeHeaders(registersStore.item)
+    ...chargeHeaders.value
   ]
 
   // Вероятно, потребуется, когда дело дойдёт до реэкспорта
@@ -725,7 +734,7 @@ function getGenericTemplateHeaders() {
         :items-per-page-options="itemsPerPageOptions"
         page-text="{0}-{1} из {2}"
         v-model:page="parcels_page"
-        v-model:sort-by="parcels_sort_by"
+        v-model:sort-by="sortBy"
         :headers="headers"
         :items="items"
         :row-props="getRowPropsForGtcParcel"

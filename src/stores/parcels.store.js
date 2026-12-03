@@ -125,6 +125,11 @@ function toListContext(params) {
   return context
 }
 
+function readCustomsChargeSortAvailability(registerId, warehouse, response) {
+  const sorts = response.availableCustomsChargeSorts
+  return Array.isArray(sorts) ? { registerId: Number(registerId), warehouse, sorts } : null
+}
+
 export function buildParcelsNumberParams(number) {
   const params = new URLSearchParams()
   if (number) {
@@ -158,6 +163,8 @@ export const useParcelsStore = defineStore('parcels', () => {
   const loading = ref(false)
   const error = ref(null)
   const totalCount = ref(0)
+  const visibleListPageAccepted = ref(false)
+  const customsChargeSortAvailability = ref(null)
   const hasNextPage = ref(false)
   const hasPreviousPage = ref(false)
   const extIdRevisionByParcelId = new Map()
@@ -196,6 +203,8 @@ export const useParcelsStore = defineStore('parcels', () => {
     ++listScope
     listReadOnlyConflict = null
     lastListRequest = null
+    visibleListPageAccepted.value = false
+    customsChargeSortAvailability.value = null
     ++listRequestSequence
     listLoadingRequestSequence = 0
     loading.value = false
@@ -315,6 +324,7 @@ export const useParcelsStore = defineStore('parcels', () => {
   async function getAll(registerId, options = {}) {
     const { updateStore = true, showMarkedByPartner = false } = options
     const requestSequence = ++listRequestSequence
+    visibleListPageAccepted.value = false
     const revision = projectionRevision
     lastListRequest = { registerId, options }
     const authStore = useAuthStore()
@@ -337,11 +347,14 @@ export const useParcelsStore = defineStore('parcels', () => {
         return isProjectionCurrent(registerId, revision) ? projection : pendingWeightProjection(projection)
       })
 
+      const chargeSortAvailability = readCustomsChargeSortAvailability(registerId, showMarkedByPartner, response)
       if (updateStore && requestSequence === listRequestSequence) {
         items.value = responseItems
+        customsChargeSortAvailability.value = chargeSortAvailability
         totalCount.value = response.pagination?.totalCount || 0
         hasNextPage.value = response.pagination?.hasNextPage || false
         hasPreviousPage.value = response.pagination?.hasPreviousPage || false
+        visibleListPageAccepted.value = true
       }
 
       const result = {
@@ -353,7 +366,7 @@ export const useParcelsStore = defineStore('parcels', () => {
         }
       }
       responseCheckStatusWatermarks.set(result, checkStatusWatermark)
-      responseProjectionMetadata.set(result, { revision, requestSequence, registerId })
+      responseProjectionMetadata.set(result, { revision, requestSequence, registerId, chargeSortAvailability })
       return result
     } catch (err) {
       if (requestSequence === listRequestSequence && (err?.status ?? err?.response?.status) === 404 &&
@@ -362,7 +375,10 @@ export const useParcelsStore = defineStore('parcels', () => {
         try {
           await useParcelFiltersStore().getById(filterId)
         } catch (filterError) {
-          if ((filterError?.status ?? filterError?.response?.status) !== 404) throw filterError
+          if ((filterError?.status ?? filterError?.response?.status) !== 404) {
+            if (requestSequence === listRequestSequence) error.value = filterError
+            throw filterError
+          }
           if (requestSequence === listRequestSequence && authStore.parcels_filter_id === filterId) {
             const previousSelection = authStore.parcels_filter_id
             authStore.setParcelFilterId(null)
@@ -400,10 +416,19 @@ export const useParcelsStore = defineStore('parcels', () => {
     }
   }
 
+  function isCurrentListResponse(responseData) {
+    return responseProjectionMetadata.get(responseData)?.requestSequence === listRequestSequence
+  }
+
+  function isCurrentListFailure(failure) {
+    return error.value === failure
+  }
+
   function updateItems(responseData) {
     if (responseData) {
       const metadata = responseProjectionMetadata.get(responseData)
       if (metadata && metadata.requestSequence !== listRequestSequence) return
+      if (metadata) customsChargeSortAvailability.value = metadata.chargeSortAvailability
       const checkStatusWatermark =
         responseCheckStatusWatermarks.get(responseData) ?? liveCheckStatusArrival
       const readOnly = metadata && isListReadOnly(metadata.registerId, metadata.requestSequence)
@@ -417,6 +442,7 @@ export const useParcelsStore = defineStore('parcels', () => {
       totalCount.value = responseData.pagination?.totalCount || 0
       hasNextPage.value = responseData.pagination?.hasNextPage || false
       hasPreviousPage.value = responseData.pagination?.hasPreviousPage || false
+      if (metadata) visibleListPageAccepted.value = true
     }
     loading.value = false
   }
@@ -465,11 +491,15 @@ export const useParcelsStore = defineStore('parcels', () => {
       params.toString() !== paperworkListKey(registerId, getBoxId())
     // Reads started before the write was acknowledged may contain the previous snapshot.
     const nextSequence = ++listRequestSequence
-    if (superseded) return 'refresh'
+    if (superseded) {
+      visibleListPageAccepted.value = false
+      return 'refresh'
+    }
 
     seedFeacnInfo(result.feacnInfo)
     responseCheckStatusWatermarks.set(page, checkStatusWatermark)
-    responseProjectionMetadata.set(page, { revision, requestSequence: nextSequence, registerId })
+    const chargeSortAvailability = readCustomsChargeSortAvailability(registerId, false, page)
+    responseProjectionMetadata.set(page, { revision, requestSequence: nextSequence, registerId, chargeSortAvailability })
     applyPage(page.pagination.currentPage)
     updateItems(page)
     return 'applied'
@@ -770,9 +800,13 @@ export const useParcelsStore = defineStore('parcels', () => {
     loading,
     error,
     totalCount,
+    visibleListPageAccepted,
+    customsChargeSortAvailability,
     hasNextPage,
     hasPreviousPage,
     getAll,
+    isCurrentListResponse,
+    isCurrentListFailure,
     getById,
     update,
     updateItems,

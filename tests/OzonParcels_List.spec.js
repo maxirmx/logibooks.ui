@@ -304,7 +304,7 @@ describe('OzonParcels_List.vue – multi-select', () => {
 
   it('shows saved group amounts with the shared action icon style in both clickable charge cells', async () => {
     wrapper.unmount()
-    mockRegisterItem.value = { dealNumber: 'D-1', customsFee: 1231, customsDuty: 800 }
+    mockRegisterItem.value = { id: 1, dealNumber: 'D-1', customsProcedureCode: 40, customsFee: 1231, customsDuty: 800 }
     const item = { id: 10, registerId: 1, postingNumber: 'P-10', customsFee: 0, customsDuty: 0,
       customsChargeGroup: { customsFee: 1231, customsDuty: 800 } }
     mockItems.value = [item]

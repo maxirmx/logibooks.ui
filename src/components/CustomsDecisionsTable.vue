@@ -5,7 +5,9 @@
 
 import { computed, getCurrentScope, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { faTurnDown, faTurnUp } from '@fortawesome/free-solid-svg-icons'
 import ClickableCell from '@/components/ClickableCell.vue'
+import CustomsDecisionCellValue from '@/components/CustomsDecisionCellValue.vue'
 import PaginationFooter from '@/components/PaginationFooter.vue'
 import SortableMultilineHeader from '@/components/SortableMultilineHeader.vue'
 import TruncateTooltipCell from '@/components/TruncateTooltipCell.vue'
@@ -28,9 +30,13 @@ const props = defineProps({
   itemsPerPageOptions: { type: Array, required: true },
   selectedDecisionId: { type: Number, default: null },
   getParcelReturnUrl: { type: Function, default: () => getCurrentInternalRoute(router) },
+  hasExpandableGoods: { type: Function, default: () => false },
+  expandedDecisionId: { type: Number, default: null },
+  goodsExpansionDisabled: Boolean,
   loading: Boolean,
   paginationDisabled: Boolean
 })
+const emit = defineEmits(['toggle-goods'])
 const itemsPerPage = defineModel('itemsPerPage', { type: Number, required: true })
 const page = defineModel('page', { type: Number, required: true })
 const sortBy = defineModel('sortBy', { type: Array, required: true })
@@ -38,13 +44,14 @@ const sortBy = defineModel('sortBy', { type: Array, required: true })
 const authStore = useAuthStore()
 const tableRef = ref(null)
 const componentScope = getCurrentScope()
-const { decisionSources, decisionBadges } = storeToRefs(useCustomsReportsStore())
+const { decisionSources } = storeToRefs(useCustomsReportsStore())
 const sourceNames = computed(() =>
   new Map(decisionSources.value?.map(({ value, name }) => [value, name]))
 )
-const badgeNames = computed(() =>
-  new Map(decisionBadges.value?.map(({ value, name }) => [value, name]))
-)
+const DECISION_INDICATORS = new Map([
+  ['decUpdated', { icon: faTurnUp, tooltip: 'Решение было обновлено' }],
+  ['decRestored', { icon: faTurnDown, tooltip: 'После очистки было восстановлено старое решение' }]
+])
 
 const maxPage = computed(() => Math.max(1, Math.ceil((props.totalCount || 0) / itemsPerPage.value)))
 const pageOptions = computed(() => buildPageOptions(maxPage.value, page.value))
@@ -84,6 +91,16 @@ function openParcel(item, registerId = item?.registerId) {
   })
 }
 
+function canToggleGoods(item) {
+  return props.hasExpandableGoods(item) && !props.goodsExpansionDisabled
+}
+
+function toggleGoodsFromRow(item, event) {
+  if (canToggleGoods(item) && !event.target.closest('button, a[href], [role="button"]')) {
+    emit('toggle-goods', item.id)
+  }
+}
+
 function formatPosition(item) {
   if (!item.items?.length || item.rowNumber) return `Позиция ${item.rowNumber ?? ''}`
   const positions = [...new Set(item.items.map(goods => goods.rowNumber).filter(position => position > 0))]
@@ -99,11 +116,6 @@ function getColumnAlignmentClass(column) {
     : 'text-start'
 }
 
-function joinDisplayParts(...parts) {
-  return parts
-    .filter((part) => part !== null && part !== undefined && String(part).trim() !== '')
-    .join(' ')
-}
 </script>
 
 <template>
@@ -125,7 +137,7 @@ function joinDisplayParts(...parts) {
     >
       <template #[`header.tnVed`]="{ column, isSorted, getSortIcon }">
         <SortableMultilineHeader
-          :lines="['Код ТНВЭД', 'Предшествующий']"
+          :lines="[column.title, column.secondaryTitle]"
           :column="column"
           :is-sorted="isSorted"
           :get-sort-icon="getSortIcon"
@@ -161,7 +173,16 @@ function joinDisplayParts(...parts) {
 
       <!-- Row-level slot -->
       <template #item="{ item, columns }">
-        <tr :class="{ 'v-data-table__tr selected-parcel-row': item.id === selectedDecisionId }">
+        <tr
+          :class="{
+            'v-data-table__tr selected-parcel-row': item.id === selectedDecisionId,
+            'expandable-goods-row': canToggleGoods(item)
+          }"
+          :tabindex="canToggleGoods(item) ? 0 : undefined"
+          :aria-expanded="hasExpandableGoods(item) ? expandedDecisionId === item.id : undefined"
+          @click.exact="toggleGoodsFromRow(item, $event)"
+          @keydown.enter.self.exact="toggleGoodsFromRow(item, $event)"
+        >
           <td
             v-for="col in columns"
             :key="col.key"
@@ -174,49 +195,30 @@ function joinDisplayParts(...parts) {
             <ClickableCell v-else
               :item="item"
               cell-class="clickable-cell"
-              :disabled="!isParcelRowClickable(item)"
-              @click="openParcel"
+              :disabled="hasExpandableGoods(item) ? goodsExpansionDisabled : !isParcelRowClickable(item)"
+              @click="!hasExpandableGoods(item) && openParcel(item)"
             >
               <!-- DTag column: two-line display with secondary muted line for rowNumber -->
               <template v-if="col.key === 'dTag'">
                 <div class="two-line-cell">
-                  <div class="primary-line">{{ item.dTag }}</div>
+                  <div class="primary-line dtag-number">{{ item.dTag }}</div>
                   <div class="secondary-line">{{ formatPosition(item) }}</div>
                 </div>
               </template>
 
-              <!-- TN VED column: current code with previous code on the second line -->
-              <template v-else-if="col.key === 'tnVed'">
-                <div class="two-line-cell">
-                  <div class="primary-line">{{ item.tnVed }}</div>
-                  <div class="secondary-line tnved-previous-line">{{ item.prevTnVed || '' }}</div>
-                </div>
-              </template>
-
-              <!-- Combined value/unit columns -->
-              <template v-else-if="col.key === 'totalWeight'">
-                <span class="nowrap-cell">{{
-                  joinDisplayParts(item.totalWeight, item.weightUnit)
-                }}</span>
-              </template>
-              <template v-else-if="col.key === 'totalCost'">
-                <span class="nowrap-cell">{{
-                  joinDisplayParts(item.totalCost, item.currency)
-                }}</span>
-              </template>
-
-              <template v-else-if="col.key === 'processingResult'">
-                <div class="two-line-cell">
-                  <div class="primary-line">{{ item.processingResult }}</div>
-                  <div v-if="item.badgeCodes?.length">
-                    <template v-for="code in item.badgeCodes" :key="code">
-                      <v-chip v-if="badgeNames.has(code)" size="small" variant="tonal" class="mr-1">
-                        {{ badgeNames.get(code) }}
-                      </v-chip>
+              <span v-else-if="col.key === 'processingResult'" class="processing-result">
+                <template v-for="code in item.badgeCodes" :key="code">
+                  <v-tooltip v-if="DECISION_INDICATORS.has(code)" :text="DECISION_INDICATORS.get(code).tooltip" location="top">
+                    <template #activator="{ props: activatorProps }">
+                      <span v-bind="activatorProps" class="processing-result-icon" role="img" tabindex="0"
+                        :aria-label="DECISION_INDICATORS.get(code).tooltip">
+                        <font-awesome-icon :icon="DECISION_INDICATORS.get(code).icon" aria-hidden="true" />
+                      </span>
                     </template>
-                  </div>
-                </div>
-              </template>
+                  </v-tooltip>
+                </template>
+                <span>{{ item.processingResult }}</span>
+              </span>
 
               <template v-else-if="col.key === 'dateTime'">
                 <div class="two-line-cell">
@@ -240,13 +242,12 @@ function joinDisplayParts(...parts) {
                 {{ sourceNames.get(item.source) ?? '—' }}
               </template>
 
-              <template v-else>
-                {{ item[col.key] }}
-              </template>
+              <CustomsDecisionCellValue v-else :item="item" :column-key="col.key" />
             </ClickableCell>
           </td>
         </tr>
-        <slot name="expanded-row" :item="item" :columns="columns" :can-open-parcel="isParcelRowClickable" :open-parcel="openParcel" />
+        <slot name="expanded-row" :item="item" :columns="columns" :can-open-parcel="isParcelRowClickable"
+          :open-parcel="openParcel" :get-column-alignment-class="getColumnAlignmentClass" />
       </template>
     </v-data-table-server>
     <div class="v-data-table-footer">
@@ -264,6 +265,17 @@ function joinDisplayParts(...parts) {
 </template>
 
 <style scoped>
+.v-data-table .expandable-goods-row > td {
+  cursor: pointer !important;
+}
+
+:deep(td:is([data-column-key='recipient'], [data-column-key='description']) .truncate-cell) {
+  display: block;
+  min-width: 0;
+  max-width: none;
+  contain: inline-size;
+}
+
 .two-line-cell {
   display: flex;
   flex-direction: column;
@@ -271,17 +283,21 @@ function joinDisplayParts(...parts) {
 .two-line-cell .primary-line {
   font-weight: 400;
 }
+.dtag-number {
+  white-space: nowrap;
+}
+.processing-result {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375em;
+}
+.processing-result-icon {
+  flex-shrink: 0;
+}
 .two-line-cell .secondary-line {
   font-size: 0.85em;
   color: #2a2c2d; /* muted gray */
 }
-.tnved-previous-line {
-  min-height: 1em;
-}
-.nowrap-cell {
-  white-space: nowrap;
-}
-
 /* Minimal width for truncation columns */
 .col-text {
   min-width: 140px;

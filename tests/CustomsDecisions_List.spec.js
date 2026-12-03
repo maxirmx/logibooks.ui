@@ -22,7 +22,6 @@ import router from '@/router'
 
 const decisionsRef = ref([])
 const decisionSourcesRef = ref(null)
-const decisionBadgesRef = ref(null)
 const decisionsColumnsRef = ref([])
 const decisionsCustomsProcedureRef = ref(null)
 const loadingRef = ref(false)
@@ -140,7 +139,6 @@ function createFullDecision() {
 
 const testStubs = {
   ...defaultGlobalStubs,
-  'v-chip': { template: '<span data-testid="decision-badge"><slot /></span>' },
   'v-data-table': {
     name: 'v-data-table',
     inheritAttrs: false,
@@ -350,7 +348,6 @@ describe('Customs decision lists', () => {
     getDecisionsMock.mockReset().mockResolvedValue(undefined)
     ensureOpsLoadedMock.mockReset().mockResolvedValue(undefined)
     decisionSourcesRef.value = null
-    decisionBadgesRef.value = null
     resetDecisionsMock.mockReset()
     accountVersionRef.value = 0
     decisionsRef.value = []
@@ -366,7 +363,6 @@ describe('Customs decision lists', () => {
     customsReportsStoreMock = {
       decisions: decisionsRef,
       decisionSources: decisionSourcesRef,
-      decisionBadges: decisionBadgesRef,
       ensureOpsLoaded: ensureOpsLoadedMock,
       decisionsLoading: loadingRef,
       accountVersion: accountVersionRef,
@@ -426,7 +422,7 @@ describe('Customs decision lists', () => {
     ]
     const row = { ...createFullDecision(), parcelId: 31, registerId: 11 }
     setupRegister({ decisions: [
-      { ...row, id: 41, source: 0, customsReportId: 5 },
+      { ...row, id: 41, source: 0, customsReportId: 5, items: [{}, {}] },
       { ...row, id: 42, source: 1 },
       { ...row, id: 43, source: 0 },
       { ...row, id: 44, source: 2 }
@@ -447,6 +443,7 @@ describe('Customs decision lists', () => {
     expect(routerPushMock).toHaveBeenCalledWith({
       path: '/customs-reports/5/decisions', query: { masterInvoice: 'MASTER-001', decisionId: '41', returnUrl: registerPath }
     })
+    expect(wrapper.find('table[aria-label="Товары"]').exists()).toBe(false)
     await manual.getComponent(ClickableCell).trigger('click')
     expect(routerPushMock).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Редактирование посылки' }))
 
@@ -601,6 +598,13 @@ describe('Customs decision lists', () => {
     const table = wrapper.getComponent({ name: 'v-data-table-server' })
     expect(table.props('itemsPerPageOptions').map(option => option.value)).toEqual([10, 50, 100, 500])
     expect(table.props('headers').find(column => column.key === 'tnVed').sortable).toBe(false)
+    expect(table.props('headers').find(column => column.key === 'actions').width).toBe('0%')
+    expect(wrapper.get('[data-column-key="actions"]').findAllComponents(ActionButton)).toHaveLength(1)
+    expect(table.props('headers').find(column => column.key === 'dateTime')).toMatchObject({
+      width: '0%', minWidth: '112px', maxWidth: '112px'
+    })
+    const descriptionHeader = table.props('headers').find(column => column.key === 'description')
+    expect(descriptionHeader.minWidth).toBe(descriptionHeader.width)
 
     action('Удалить решение').vm.$emit('click', { id: 1 })
     await flushPromises()
@@ -633,12 +637,12 @@ describe('Customs decision lists', () => {
     expect(routerPushMock).toHaveBeenLastCalledWith({ name: 'ДТЭГ/ПТДЭГ реестра', params: { registerId: 11 } })
   })
 
-  it('shows the positions of grouped Alta goods and opens each linked parcel', async () => {
+  it('toggles grouped Alta goods from the decision row and opens each linked parcel', async () => {
     const registerPath = '/registers/11/customs-decisions?decId=21'
     router.currentRoute.value = { fullPath: registerPath }
     const alta = {
-      id: 21, dTag: 'DEC-21', parcelNumber: '00042', rowNumber: 0,
-      processingResult: 'Выпущено',
+      id: 21, dTag: '10000000/291126/0000242', parcelNumber: '00042', rowNumber: 0,
+      processingResult: 'Выпущено', source: 2, parcelId: 31, registerId: 11,
       items: [
         { description: 'Чай', tnVed: '1234567890', prevTnVed: '0987654321', quantity: '3', totalCost: '10.00',
           rowNumber: 467, parcelId: 31 },
@@ -654,42 +658,74 @@ describe('Customs decision lists', () => {
     })
     await flushPromises()
     const button = () => wrapper.get('[data-column-key="goods"] [aria-expanded]')
+    const decisionRow = wrapper.get('tr.expandable-goods-row')
     expect(action('Товары').props('icon')).toBe('fa-solid fa-boxes-stacked')
     expect(button().attributes('aria-label')).toBe('Товары')
     expect(button().attributes('aria-expanded')).toBe('false')
+    expect(decisionRow.attributes('aria-expanded')).toBe('false')
+    expect(decisionRow.attributes('tabindex')).toBe('0')
+    expect(wrapper.get('[data-column-key="dTag"] .dtag-number').text()).toBe(alta.dTag)
     expect(wrapper.get('[data-column-key="dTag"] .secondary-line').text()).toBe('Позиции 467, 468')
     expect(action('Удалить решение')).toBeUndefined()
-    expect(wrapper.getComponent({ name: 'v-data-table-server' }).props('itemsLength')).toBe(1)
+    const table = wrapper.getComponent({ name: 'v-data-table-server' })
+    expect(table.props('itemsLength')).toBe(1)
+    expect(table.props('headers').find(column => column.key === 'goods').width).toBe('0%')
 
-    await button().trigger('click')
-    expect(action('Товары').emitted('click')).toEqual([[alta.id]])
+    await decisionRow.get('.dtag-number').trigger('click')
+    expect(decisionRow.attributes('aria-expanded')).toBe('true')
     expect(button().attributes('aria-expanded')).toBe('true')
     const goods = wrapper.get('table[aria-label="Товары"]')
+    const columnKeys = table.props('headers').map(header => header.key)
+    const descriptionIndex = columnKeys.indexOf('description')
+    const costIndex = columnKeys.indexOf('totalCost')
+    expect(Array.from(goods.element.closest('td').parentElement.cells, cell => cell.colSpan)).toEqual([
+      descriptionIndex, costIndex - descriptionIndex + 1, columnKeys.length - costIndex - 1
+    ])
+    const tnVedHeader = wrapper.get('[data-column-key="tnVed-header"]').text()
+    expect(goods.findAll('thead th').map(header => header.text())).toEqual([
+      'Описание', tnVedHeader, 'Количество', 'Стоимость'
+    ])
     expect(goods.findAll('tbody tr').map(row => row.findAll('td').map(cell => cell.text()))).toEqual([
-      ['Чай', '1234567890', '0987654321', '3', '10.00'],
-      ['Кофе', '', '', '1', '9007199254740993.0001'],
-      ['Какао', '', '', '1', '0']
+      ['Чай', '12345678900987654321', '3', '10.00'],
+      ['Кофе', '', '1', '9007199254740993.0001'],
+      ['Какао', '', '1', '0']
     ])
     expect(routerPushMock).not.toHaveBeenCalled()
     expect(deleteCustomsMock).not.toHaveBeenCalled()
     const goodsRows = goods.findAll('tbody tr')
     expect(goodsRows.map(row => row.attributes('aria-disabled'))).toEqual([undefined, undefined, 'true'])
-    expect(goodsRows[0].get('button').text()).toBe('Чай')
-    expect(goodsRows[2].find('button').exists()).toBe(false)
+    expect(goodsRows.map(row => row.attributes('tabindex'))).toEqual(['0', '0', undefined])
+    expect(goodsRows[0].get('.tnved-previous-line').text()).toBe('0987654321')
+    expect(goods.find('tbody button, tbody a').exists()).toBe(false)
     for (const row of goodsRows) await row.get('td:last-child').trigger('click')
-    expect(routerPushMock.mock.calls).toEqual([31, 32].map(id => [{
+    const parcelLocation = id => ({
       name: 'Редактирование посылки', params: { id, registerId: 11 },
       query: { mode: OP_MODE_PAPERWORK, returnUrl: registerPath }
-    }]))
+    })
+    expect(routerPushMock.mock.calls).toEqual([31, 32].map(id => [parcelLocation(id)]))
+    await goodsRows[2].trigger('keydown', { key: 'Enter' })
+    expect(routerPushMock).toHaveBeenCalledTimes(2)
+    await goodsRows[0].trigger('keydown', { key: 'Enter' })
+    expect(routerPushMock).toHaveBeenCalledTimes(3)
+    expect(routerPushMock).toHaveBeenLastCalledWith(parcelLocation(31))
 
     routerPushMock.mockRejectedValueOnce(new Error('Route failure'))
-    await goodsRows[0].get('button').trigger('click')
+    await goodsRows[0].get('td').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось открыть карточку посылки')
     expect(alertErrorMock).toHaveBeenCalledTimes(1)
-    await button().trigger('click')
+    await decisionRow.get('[data-column-key="description"]').trigger('click')
+    expect(decisionRow.attributes('aria-expanded')).toBe('false')
     expect(wrapper.find('table[aria-label="Товары"]').exists()).toBe(false)
+    await decisionRow.trigger('keydown', { key: 'Enter' })
+    expect(decisionRow.attributes('aria-expanded')).toBe('true')
     await button().trigger('click')
+    expect(action('Товары').emitted('click')).toEqual([[alta.id]])
+    expect(decisionRow.attributes('aria-expanded')).toBe('false')
+    routerPushMock.mockClear()
+    await decisionRow.get('[data-column-key="source"] .unlinked-source').trigger('click')
+    expect(decisionRow.attributes('aria-expanded')).toBe('true')
+    expect(routerPushMock).not.toHaveBeenCalled()
     accountVersionRef.value++
     await flushPromises()
     expect(wrapper.find('table[aria-label="Товары"]').exists()).toBe(false)
@@ -731,7 +767,12 @@ describe('Customs decision lists', () => {
     })
     await flushPromises()
     await wrapper.get('[data-column-key="goods"] button').trigger('click')
-    expect(wrapper.find('table[aria-label="Товары"]').exists()).toBe(true)
+    const goods = wrapper.get('table[aria-label="Товары"]')
+    const headers = wrapper.getComponent(CustomsDecisionsTable).props('headers')
+    expect(headers[0].key).toBe('actions')
+    expect(goods.element.closest('td').previousElementSibling.colSpan).toBe(
+      headers.findIndex(header => header.key === 'description')
+    )
 
     await wrapper.setProps({ decId: 21 })
     await flushPromises()
@@ -844,8 +885,9 @@ describe('Customs decision lists', () => {
     expect(deleteCustomsMock).not.toHaveBeenCalled()
   })
 
-  it('disables deletion while the displayed rows belong to the previous search', async () => {
-    setupRegister()
+  it('disables deletion and goods expansion while the displayed rows belong to the previous search', async () => {
+    const decision = { ...createFullDecision(), items: [{}, {}] }
+    setupRegister({ decisions: [decision] })
     wrapper = mount(RegisterCustomsDecisionsView, {
       props: { registerId: 11 }, global: { stubs: testStubs }
     })
@@ -853,8 +895,15 @@ describe('Customs decision lists', () => {
     expect(action('Удалить решение').props('disabled')).toBe(false)
     await wrapper.get('input').setValue('новый поиск')
     expect(action('Удалить решение').props('disabled')).toBe(true)
+    expect(action('Товары').props('disabled')).toBe(true)
     action('Удалить решение').vm.$emit('click', { id: 1 })
     expect(confirmCustomsMock).not.toHaveBeenCalled()
+    const decisionCell = wrapper.get('[data-column-key="description"]')
+    expect(decisionCell.element.parentElement.hasAttribute('tabindex')).toBe(false)
+    await decisionCell.trigger('click')
+    action('Товары').vm.$emit('click', decision.id)
+    await flushPromises()
+    expect(wrapper.find('table[aria-label="Товары"]').exists()).toBe(false)
   })
 
   it('drops stale rows when the current filter fails and fences an open delete confirmation', async () => {
@@ -934,11 +983,14 @@ describe('Customs decision lists', () => {
   it.each([
     'ИМ 40'
   ])(
-    'uses full headers and cells for %s report columns',
+    'hides processing result and source in the %s report and resets the saved sort on a hidden column',
     async (customsProcedure) => {
       decisionsColumnsRef.value = fullColumnKeys
       decisionsCustomsProcedureRef.value = customsProcedure
-      decisionsRef.value = [createFullDecision()]
+      decisionsRef.value = [{ ...createFullDecision(), source: 0 }]
+      sortByRef.value = [{ key: 'processingResult', order: 'desc' }]
+      let requestedSort
+      getDecisionsMock.mockImplementationOnce(async () => { requestedSort = sortByRef.value })
 
       wrapper = mount(CustomsDecisionsList, {
         props: { reportId: 5 },
@@ -949,7 +1001,19 @@ describe('Customs decision lists', () => {
 
       await flushPromises()
 
-      expect(wrapper.vm.headers.map((header) => header.key)).toEqual(fullColumnKeys)
+      expect(getDecisionsMock).toHaveBeenCalledExactlyOnceWith(5)
+      expect(requestedSort).toEqual([{ key: 'rowNumber', order: 'asc' }])
+      expect(wrapper.find('[data-column-key="processingResult-header"]').exists()).toBe(false)
+      expect(wrapper.find('[data-column-key="processingResult"]').exists()).toBe(false)
+      expect(wrapper.find('[data-column-key="source-header"]').exists()).toBe(false)
+      expect(wrapper.find('[data-column-key="source"]').exists()).toBe(false)
+      const headers = wrapper.getComponent(CustomsDecisionsTable).props('headers')
+      expect(headers).toEqual(expect.arrayContaining([
+        expect.objectContaining({ key: 'recipient', width: '0%', minWidth: '164px', maxWidth: '164px' }),
+        expect.objectContaining({ key: 'dateTime', width: '0%', minWidth: '112px', maxWidth: '112px' })
+      ]))
+      const descriptionHeader = headers.find(header => header.key === 'description')
+      expect(descriptionHeader.minWidth).toBe(descriptionHeader.width)
       expect(wrapper.get('[data-column-key="recipient"]').text()).toBe('Получатель')
       expect(wrapper.get('[data-column-key="description"]').text()).toBe('УИН:UIN-001; описание')
       expect(wrapper.get('[data-column-key="quantity"]').text()).toBe('2')
@@ -957,45 +1021,46 @@ describe('Customs decision lists', () => {
       expect(wrapper.get('[data-column-key="totalCost"]').text()).toBe('99.95 USD')
       expect(wrapper.get('[data-column-key="comments-header"]').text()).toBe('Комментарии')
       expect(wrapper.get('[data-column-key="comments"]').text()).toBe('10-выпуск')
-      expect(wrapper.find('[data-column-key="masterInvoice"]').text()).toContain('MASTER-001')
-      expect(wrapper.find('[data-column-key="previousMonthValueOrWeight"]').text()).toContain(
-        'предыдущий месяц'
-      )
-      expect(wrapper.find('[data-column-key="prohibitionsAndRestrictions"]').text()).toContain(
-        'запреты'
-      )
-      expect(wrapper.find('[data-column-key="customsPaymentReservationId"]').text()).toContain(
-        '12345'
-      )
     }
   )
 
-  it.each(['register'])('renders server badge labels in the %s view', async (view) => {
+  it('prepends known decision icons with tooltips to the processing result', async () => {
     const decision = {
       ...createFullDecision(),
-      processingResult: 'Предупреждение о более раннем решении',
       badgeCodes: ['decUpdated', 'unknownCode', 'decRestored']
     }
-    const props = view === 'register' ? { registerId: 11 } : { reportId: 5 }
-    if (view === 'register') setupRegister({ decisions: [decision] })
-    else decisionsRef.value = [decision]
-    const list = view === 'register' ? RegisterCustomsDecisionsList : CustomsDecisionsList
-    wrapper = mount(list, { props, global: { stubs: testStubs } })
+    setupRegister({ decisions: [decision] })
+    wrapper = mount(RegisterCustomsDecisionsList, {
+      props: { registerId: 11 },
+      global: {
+        stubs: {
+          ...testStubs,
+          'v-tooltip': {
+            props: ['text'],
+            template: `<span :data-tooltip="text"><slot name="activator" :props="{ 'data-activator': text }" /></span>`
+          },
+          'font-awesome-icon': {
+            props: ['icon'],
+            template: '<i :data-icon="icon.iconName ?? icon" />'
+          }
+        }
+      }
+    })
     await flushPromises()
 
-    const status = wrapper.get('[data-column-key="processingResult"]')
-    expect(status.text()).toContain(decision.processingResult)
-    expect(status.findAll('[data-testid="decision-badge"]')).toHaveLength(0)
-
-    decisionBadgesRef.value = [
-      { value: 'decUpdated', name: 'Отметка об обновлении' },
-      { value: 'decRestored', name: 'Отметка о восстановлении' }
+    const status = wrapper.get('[data-column-key="processingResult"] .processing-result')
+    const messages = [
+      'Решение было обновлено',
+      'После очистки было восстановлено старое решение'
     ]
-    await wrapper.vm.$nextTick()
-    expect(status.findAll('[data-testid="decision-badge"]').map(badge => badge.text())).toEqual([
-      'Отметка об обновлении', 'Отметка о восстановлении'
-    ])
-    expect(status.text()).not.toContain('unknownCode')
+    expect(Array.from(status.element.children, child => child.getAttribute('data-tooltip') ?? child.textContent))
+      .toEqual([...messages, decision.processingResult])
+    expect(status.text()).toBe(decision.processingResult)
+    const icons = status.findAll('[role="img"]')
+    expect(icons.map(icon => icon.get('[data-icon]').attributes('data-icon'))).toEqual(['turn-up', 'turn-down'])
+    expect(icons.map(icon => icon.attributes('aria-label'))).toEqual(messages)
+    expect(icons.map(icon => icon.attributes('data-activator'))).toEqual(messages)
+    expect(icons.map(icon => icon.attributes('tabindex'))).toEqual(['0', '0'])
   })
 
   it('loads decisions and changes pages while ops is pending, then shows one error and retries', async () => {
@@ -1004,7 +1069,7 @@ describe('Customs decision lists', () => {
     decisionsRef.value = [createFullDecision()]
     wrapper = mount(CustomsDecisionsList, { props: { reportId: 5 }, global: { stubs: testStubs } })
     await flushPromises()
-    expect(wrapper.find('[data-column-key="source"]').text()).toBe('—')
+    expect(wrapper.get('[data-column-key="parcelNumber"]').text()).toBe('PN-001')
 
     pageRef.value = 2
     await flushPromises()
@@ -1015,7 +1080,7 @@ describe('Customs decision lists', () => {
     await flushPromises()
     expect(alertErrorMock).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('Не удалось загрузить справочники решений о выпуске')
-    expect(wrapper.find('[data-column-key="source"]').text()).toBe('—')
+    expect(wrapper.get('[data-column-key="parcelNumber"]').text()).toBe('PN-001')
 
     pageRef.value = 3
     await flushPromises()

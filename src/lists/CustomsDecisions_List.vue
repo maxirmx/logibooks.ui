@@ -51,15 +51,22 @@ const { accountVersion, scope, isMounted, loadDecisionOps } = useCustomsDecision
   [toRef(props, 'reportId'), toRef(props, 'decisionId')], () => { reportChangePending.value = true }
 )
 const loading = computed(() => reportChangePending.value || decisionsLoading.value)
-const headers = useCustomsDecisionHeaders(decisionsColumns, sortBy, { key: 'rowNumber', order: 'asc' })
+const DEFAULT_SORT = { key: 'rowNumber', order: 'asc' }
+const HIDDEN_COLUMN_KEYS = new Set(['processingResult', 'source'])
+const availableHeaders = useCustomsDecisionHeaders(decisionsColumns, sortBy, DEFAULT_SORT)
+const headers = computed(() => availableHeaders.value.filter(header => !HIDDEN_COLUMN_KEYS.has(header.key)))
 let stopBackNavigation = null
+
+watch(() => sortBy.value[0]?.key, (key) => {
+  if (HIDDEN_COLUMN_KEYS.has(key)) sortBy.value = [{ ...DEFAULT_SORT }]
+}, { immediate: true, flush: 'sync' })
 
 const headingText = computed(() => {
   const label = props.masterInvoice || `№${props.reportId}`
   const procedure = String(decisionsCustomsProcedure.value ?? '').trim().replace(/^([А-ЯЁ]{2})\s+(\d+)$/u, '$1$2')
   return procedure
-    ? `Решения о выпуске для ${label} по процедуре ${procedure}`
-    : `Решения о выпуске для ${label}`
+    ? `Отчёт о выпуске — ${label} по процедуре ${procedure}`
+    : `Отчёт о выпуске — ${label}`
 })
 
 watch([() => props.reportId, () => props.decisionId], ([, decisionId]) => {

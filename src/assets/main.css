@@ -1024,6 +1024,30 @@ a,
   table-layout: fixed;
 }
 
+.parcel-product-name-column {
+  --parcel-product-name-width: 200px;
+}
+
+@media (min-width: 1600px) {
+  .parcel-product-name-column {
+    --parcel-product-name-width: 600px;
+  }
+}
+
+.single-line-table tr:not(.v-data-table__tr--mobile) > .parcel-product-name-column {
+  /* Let the other columns take any space beyond the description width. */
+  width: 0%;
+  min-width: var(--parcel-product-name-width);
+  max-width: var(--parcel-product-name-width);
+}
+
+.parcel-product-name-column > .v-data-table__td-value {
+  min-width: 0;
+  max-width: var(--parcel-product-name-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .warehouse-product-name-cell {
   display: inline-block;
   max-width: 260px;

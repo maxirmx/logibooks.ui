@@ -5,6 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
+import { ref } from 'vue'
+import { useBulkTnVed } from '@/composables/useBulkTnVed.js'
+import { useAlertStore } from '@/stores/alert.store.js'
+import * as errors from '@/helpers/error.helpers.js'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
 import { useBoxesStore } from '@/stores/boxes.store.js'
@@ -117,6 +121,46 @@ describe('server-owned derived weight projections', () => {
     await Promise.all([oldRefresh, terminalRefresh])
     expect(fetchWrapper.get.mock.calls.filter(([url]) => url === '/api/registers/12')).toHaveLength(2)
     expect(registers.item).toMatchObject({ hasReconciliationBatch: true, totalWeightKgToRelease: 9 })
+  })
+
+  it.each([false, true])('reads the customs snapshot committed by a bulk chunk when an older read fails (%s)', async olderReadFails => {
+    const registers = useRegistersStore()
+    const original = { ...register, customsTotals: { shipments: { withNonzeroCustomsPayments: 1 } } }
+    registers.item = original
+    let finishOld, rejectOld
+    const obsoleteFailure = new Error('Older register read failed')
+    const diagnostic = vi.spyOn(errors, 'reportError').mockImplementation(() => {})
+    fetchWrapper.get.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finishOld = resolve
+      rejectOld = reject
+    }))
+    const oldRefresh = registers.refreshDerived(12)
+    await flushPromises()
+
+    fetchWrapper.post.mockImplementationOnce(async () => {
+      register = { ...original, customsTotals: { shipments: { withNonzeroCustomsPayments: 0 } } }
+      throw Object.assign(new Error('Later chunk failed'), { status: 500 })
+    })
+    const onSaved = vi.fn()
+    const submit = useBulkTnVed({
+      scope: () => [1, 12], isComponentMounted: ref(true), runningAction: ref(false),
+      onSaved, loadParcels: vi.fn()
+    })
+    const partialWrite = submit([1], '2222222222')
+    await flushPromises()
+    if (olderReadFails) rejectOld(obsoleteFailure)
+    else finishOld(original)
+    await Promise.all([oldRefresh, partialWrite])
+    expect(registers.item.customsTotals).toEqual(register.customsTotals)
+    expect(fetchWrapper.get.mock.calls.filter(([url]) => url === '/api/registers/12')).toHaveLength(2)
+    expect(fetchWrapper.post).toHaveBeenCalledOnce()
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(useAlertStore().alert.message).toBe('Не удалось назначить код ТН ВЭД')
+    if (olderReadFails) {
+      expect(diagnostic).toHaveBeenCalledExactlyOnceWith(obsoleteFailure, { context: 'Superseded snapshot refresh for register 12' })
+    } else {
+      expect(diagnostic).not.toHaveBeenCalled()
+    }
   })
 
   it('recovers the current detail when its older read fails before the terminal reload finishes', async () => {

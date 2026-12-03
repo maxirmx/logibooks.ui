@@ -66,6 +66,7 @@ export function useRegisterCustoms(registerId, decId = ref(null)) {
 
   async function remove({ decision, dec, refresh, canSubmit = () => true }) {
     if (deleting.value || !auth.isShiftLeadPlus || summary.value?.register?.readOnly !== false) return
+    const registerScope = scope
     const key = ++action
     const ownsAction = () => action === key
     const endpoint = decision
@@ -87,7 +88,7 @@ export function useRegisterCustoms(registerId, decId = ref(null)) {
       if (!approved || !ownsAction() || !canSubmit() ||
         !auth.isShiftLeadPlus || summary.value?.register?.readOnly !== false) return
       await fetchWrapper.delete(base.value + endpoint)
-      if (ownsAction()) await Promise.all([loadSummary(), refresh?.()])
+      if (registerScope === scope) await Promise.all([loadSummary(), refresh?.()])
     } catch (error) {
       if (ownsAction()) alerts.error(error, { fallback: 'Не удалось удалить решения о выпуске' })
       else reportError(error, { context: 'customs decision deletion after scope change' })

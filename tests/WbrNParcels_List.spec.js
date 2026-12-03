@@ -782,7 +782,7 @@ describe('WbrNParcels_List.vue', () => {
     bulkAssignTnved.mockRejectedValue(conflict)
     await wrapper.vm.handleAssignTnvedConfirm([10], '6403999300')
     expect(getRegisterById).toHaveBeenCalledWith(7)
-    expect(alertError).toHaveBeenCalledWith('Изменения запрещены')
+    expect(alertError).toHaveBeenCalledWith(conflict, { fallback: 'Не удалось назначить код ТН ВЭД' })
     expect(wrapper.vm.runningAction).toBe(false)
   })
 

@@ -148,7 +148,10 @@ describe('inline TN VED through a suggested-code click', () => {
   it('uses one PUT even with a cold cache and a clamped page', async () => {
     const { parcels, registers, selected } = await startList()
     vi.useFakeTimers()
-    fetchWrapper.put.mockResolvedValueOnce(savedPage(2))
+    const response = savedPage(2)
+    const customsTotals = { shipments: { noDecision: 1 }, parcels: { noDecision: 2 } }
+    response.registerCharges.customsTotals = customsTotals
+    fetchWrapper.put.mockResolvedValueOnce(response)
     await wrapper.get('.matching-feacn-code-item').trigger('click')
     await nextTick()
     await vi.runAllTimersAsync()
@@ -169,6 +172,8 @@ describe('inline TN VED through a suggested-code click', () => {
     expect(parcels.totalCount).toBe(2)
     expect(selected.value).toBe(31)
     expect(registers.item).toMatchObject({ customsFee: null, customsDuty: null, derivedTotalsPending: false })
+    expect(registers.item.customsTotals).toEqual(customsTotals)
+    expect(registers.items[0].customsTotals).toEqual(customsTotals)
   })
 
   it('applies the charge sort fallback with the saved page and leaves the preference intact', async () => {

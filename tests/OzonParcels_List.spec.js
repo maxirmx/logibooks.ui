@@ -169,6 +169,7 @@ vi.mock('@/stores/registers.store.js', () => ({
     },
     ops: { customsProcedures: mockCustomsProcedures, transportationTypes: [] },
     getById: mockGetRegister,
+    refreshDerived: vi.fn().mockResolvedValue(),
     updateWeightsFromFile: mockUpdateWeightsFromFile,
     ensureOpsLoaded: vi.fn().mockResolvedValue(),
     getTransportationDocument: vi.fn(() => 'Документ')
@@ -364,12 +365,13 @@ describe('OzonParcels_List.vue – multi-select', () => {
   })
 
   it('resets running flag when bulk assignment fails', async () => {
-    mockBulkAssignTnved.mockRejectedValueOnce(new Error('failed'))
+    const failure = new Error('failed')
+    mockBulkAssignTnved.mockRejectedValueOnce(failure)
     wrapper.vm.showAssignTnvedDialog = true
 
     await wrapper.vm.handleAssignTnvedConfirm([1], '1234567890')
 
-    expect(alertError).toHaveBeenCalledWith('failed')
+    expect(alertError).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Не удалось назначить код ТН ВЭД' })
     expect(wrapper.vm.runningAction).toBe(false)
     expect(wrapper.vm.showAssignTnvedDialog).toBe(true)
   })

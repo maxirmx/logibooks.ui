@@ -4,7 +4,9 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import AssignTnvedDialog from '@/l2/AssignTnvedDialog.vue'
+import { useAlertStore } from '@/stores/alert.store.js'
 import { vuetifyStubs } from './helpers/test-utils.js'
 
 const { mockGetFeacnInfo } = vi.hoisted(() => ({
@@ -51,6 +53,7 @@ function createWrapper(props = {}) {
       ...props
     },
     global: {
+      plugins: [createPinia()],
       stubs: {
         teleport: true,
         ...vuetifyStubs,
@@ -101,8 +104,45 @@ describe('AssignTnvedDialog', () => {
 
     const confirmEvents = wrapper.emitted('confirm')
     expect(confirmEvents).toBeTruthy()
-    expect(confirmEvents[0]).toEqual([[101, 102], '1234567890'])
+    expect(confirmEvents[0]).toEqual([[101, 102], '1234567890', expect.objectContaining({
+      showError: expect.any(Function), isCurrent: expect.any(Function)
+    })])
     expect(wrapper.emitted('update:show')).toBeFalsy()
+  })
+
+  it('displays the submission error in the dialog and retries the original selection', async () => {
+    const wrapper = createWrapper()
+    await setInputAndWaitLookup(wrapper, '1234567890')
+    await wrapper.findAll('[data-testid="v-btn"]')[1].trigger('click')
+    const [, , submission] = wrapper.emitted('confirm')[0]
+    submission.showError(new Error('Bulk write failed'), { fallback: 'Не удалось назначить код ТН ВЭД' })
+    await wrapper.setProps({ selectedIds: [102] })
+    expect(wrapper.get('[role="alert"] .page-alert-region__content').text()).toBe('Не удалось назначить код ТН ВЭД')
+    expect(wrapper.get('[data-testid="target-tnved-input"]').element.value).toBe('1234567890')
+
+    await wrapper.findAll('[data-testid="v-btn"]')[1].trigger('click')
+    expect(wrapper.emitted('confirm')[1].slice(0, 2)).toEqual([[101, 102], '1234567890'])
+    await wrapper.setProps({ show: false })
+    expect(submission.isCurrent()).toBe(false)
+    expect(useAlertStore().alert).toBeNull()
+    await wrapper.setProps({ show: true })
+    expect(submission.isCurrent()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('preserves a replacement alert from outside the dialog on unmount', async () => {
+    const wrapper = createWrapper()
+    await setInputAndWaitLookup(wrapper, '1234567890')
+    await wrapper.findAll('[data-testid="v-btn"]')[1].trigger('click')
+    const [, , submission] = wrapper.emitted('confirm')[0]
+    submission.showError(new Error('Bulk write failed'), { fallback: 'Не удалось назначить код ТН ВЭД' })
+    const alerts = useAlertStore()
+    const outsideAlert = alerts.error('Ошибка реестра')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    wrapper.unmount()
+    expect(alerts.alert.id).toBe(outsideAlert)
   })
 
   it('disables confirm when code does not exist in catalog', async () => {

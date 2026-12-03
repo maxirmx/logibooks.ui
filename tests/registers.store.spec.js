@@ -1068,6 +1068,11 @@ describe('registers store', () => {
     })
   })
   describe('calculateCustomsCharges', () => {
+    const customsTotals = paid => ({
+      shipments: { withNonzeroCustomsPayments: paid },
+      parcels: { withNonzeroCustomsPayments: paid }
+    })
+
     it('preserves null calculated register charges for empty register-list display', async () => {
       fetchWrapper.post.mockResolvedValueOnce({
         registerId: 77,
@@ -1086,6 +1091,52 @@ describe('registers store', () => {
       expect(store.items[0].customsDuty).toBeNull()
       expect(store.item.customsFee).toBeNull()
       expect(store.item.customsDuty).toBeNull()
+    })
+
+    it('keeps the newer customs totals on a late detail read after a fee-only calculation', async () => {
+      const store = useRegistersStore()
+      const pending = Promise.withResolvers()
+      fetchWrapper.get.mockResolvedValueOnce({ customsProcedures: [], transportationTypes: [], incoterms: validIncoterms })
+      await store.ensureOpsLoaded()
+      fetchWrapper.get.mockReturnValueOnce(pending.promise)
+      const reading = store.getById(77)
+
+      store.patchRegisterCharges({
+        registerId: 77, customsFee: null, customsDuty: null, customsTotals: customsTotals(0)
+      })
+      fetchWrapper.post.mockResolvedValueOnce({ registerId: 77, customsFee: 200, customsDuty: 50 })
+      await store.calculateCustomsCharges(77)
+      pending.resolve({ id: 77, customsFee: 100, customsDuty: 20, customsTotals: customsTotals(4) })
+      await reading
+
+      expect(store.item).toMatchObject({
+        customsFee: 200, customsDuty: 50, customsTotals: customsTotals(0)
+      })
+    })
+
+    it('accepts customs totals from a read started after the totals-bearing patch', async () => {
+      const store = useRegistersStore()
+      const pending = Promise.withResolvers()
+      fetchWrapper.get.mockResolvedValueOnce({ customsProcedures: [], transportationTypes: [], incoterms: validIncoterms })
+      await store.ensureOpsLoaded()
+      store.patchRegisterCharges({
+        registerId: 77, customsFee: null, customsDuty: null, customsTotals: customsTotals(0)
+      })
+      fetchWrapper.get.mockReturnValueOnce(pending.promise)
+      const reading = store.getById(77)
+
+      fetchWrapper.post.mockResolvedValueOnce({ registerId: 77, customsFee: 200, customsDuty: 50 })
+      await store.calculateCustomsCharges(77)
+      pending.resolve({ id: 77, customsFee: 100, customsDuty: 20, customsTotals: customsTotals(3) })
+      await reading
+
+      expect(store.item).toMatchObject({
+        customsFee: 200, customsDuty: 50, customsTotals: customsTotals(3)
+      })
+
+      fetchWrapper.get.mockResolvedValueOnce({ id: 77, customsFee: 200, customsDuty: 50, customsTotals: customsTotals(5) })
+      await store.getById(77)
+      expect(store.item.customsTotals).toEqual(customsTotals(5))
     })
 
     it('stores and rethrows calculate endpoint errors', async () => {

@@ -69,6 +69,10 @@ export const useRegistersStore = defineStore('registers', () => {
     if (charges && charges.arrival > watermark && charges.accountId === accountId) {
       register = { ...register, ...charges.charges }
     }
+    const totals = charges?.totals
+    if (totals && totals.arrival > watermark && charges.accountId === accountId) {
+      register = { ...register, customsTotals: totals.value }
+    }
     if (conflict && conflict.arrival > watermark && conflict.accountId === accountId) {
       register = { ...register, readOnly: true }
     }
@@ -510,39 +514,44 @@ export const useRegistersStore = defineStore('registers', () => {
     state.promise = Promise.resolve().then(async () => {
       do {
         state.dirty = false
-        const sequence = itemRequestSequence
-        const listSequence = listRequestSequence
-        const revision = projectionRevisions.get(Number(id)) ?? 0
-        state.revision = revision
-        const isCurrent = () => Number(item.value?.id) === key ||
-          (item.value?.id == null && itemRequestRegisterId === key && (item.value?.loading || item.value?.error))
-        if (!isCurrent() && !items.value.some(r => Number(r.id) === key)) {
+        try {
+          const sequence = itemRequestSequence
+          const listSequence = listRequestSequence
+          const revision = projectionRevisions.get(Number(id)) ?? 0
+          state.revision = revision
+          const isCurrent = () => Number(item.value?.id) === key ||
+            (item.value?.id == null && itemRequestRegisterId === key && (item.value?.loading || item.value?.error))
+          if (!isCurrent() && !items.value.some(r => Number(r.id) === key)) {
+            await useParcelsStore().refreshVisibleDerived(id)
+            continue
+          }
+          const registerWatermark = getRegisterSnapshotWatermark()
+          const passportCheckStateWatermark = livePassportCheckStateArrival
+          const response = await fetchWrapper.get(`${baseUrl}/${id}`)
+          if (!response || revision !== (projectionRevisions.get(Number(id)) ?? 0)) continue
+          const register = mergeRegisterSnapshot(mergeLivePassportCheckState(response, passportCheckStateWatermark), registerWatermark)
+          setDestinationField(register)
+          // A successful terminal snapshot supersedes older reads, including loading/error
+          // detail placeholders. A newer list/filter change or detail navigation keeps ownership.
+          if (sequence === itemRequestSequence && isCurrent()) {
+            ++itemRequestSequence
+            item.value = register
+          }
+          const appliedToList = listSequence === listRequestSequence &&
+            items.value.some(row => Number(row?.id) === key)
+          pendingListRefreshes?.set(key, {
+            register, revision, registerWatermark, passportCheckStateWatermark, appliedToList
+          })
+          if (appliedToList) {
+            items.value = items.value.map(row => Number(row?.id) === key ? register : row)
+          }
+          await useBoxesStore().refreshDerived(id)
+          // The visible parcel page must follow the authoritative register/box refresh.
           await useParcelsStore().refreshVisibleDerived(id)
-          continue
+        } catch (error) {
+          if (!state.dirty) throw error
+          reportError(error, { context: `Superseded snapshot refresh for register ${id}` })
         }
-        const registerWatermark = getRegisterSnapshotWatermark()
-        const passportCheckStateWatermark = livePassportCheckStateArrival
-        const response = await fetchWrapper.get(`${baseUrl}/${id}`)
-        if (!response || revision !== (projectionRevisions.get(Number(id)) ?? 0)) continue
-        const register = mergeRegisterSnapshot(mergeLivePassportCheckState(response, passportCheckStateWatermark), registerWatermark)
-        setDestinationField(register)
-        // A successful terminal snapshot supersedes older reads, including loading/error
-        // detail placeholders. A newer list/filter change or detail navigation keeps ownership.
-        if (sequence === itemRequestSequence && isCurrent()) {
-          ++itemRequestSequence
-          item.value = register
-        }
-        const appliedToList = listSequence === listRequestSequence &&
-          items.value.some(row => Number(row?.id) === key)
-        pendingListRefreshes?.set(key, {
-          register, revision, registerWatermark, passportCheckStateWatermark, appliedToList
-        })
-        if (appliedToList) {
-          items.value = items.value.map(row => Number(row?.id) === key ? register : row)
-        }
-        await useBoxesStore().refreshDerived(id)
-        // The visible parcel page must follow the authoritative register/box refresh.
-        await useParcelsStore().refreshVisibleDerived(id)
       } while (state.dirty)
     }).finally(() => {
       derivedRefreshes.delete(key)
@@ -1154,21 +1163,27 @@ export const useRegistersStore = defineStore('registers', () => {
 
     const registerId = Number(result.registerId)
     const accountId = useAuthStore().user?.id
-    const previous = chargeSnapshots.get(registerId)
-    if (previous?.accountId === accountId && previous?.arrival > watermark) return
+    const cached = chargeSnapshots.get(registerId)
+    const previous = cached?.accountId === accountId ? cached : undefined
+    if (previous?.arrival > watermark) return
     const charges = {
       customsFee: result.customsFee ?? null,
       customsDuty: result.customsDuty ?? null
     }
-    chargeSnapshots.set(registerId, { arrival: ++registerSnapshotArrival, accountId, charges })
+    const arrival = ++registerSnapshotArrival
+    const customsTotals = result.customsTotals
+    // Fee-only responses do not advance the freshness of the last supplied counters.
+    const totals = customsTotals ? { arrival, value: customsTotals } : previous?.totals
+    chargeSnapshots.set(registerId, { arrival, accountId, charges, totals })
+    const patch = customsTotals ? { ...charges, customsTotals } : charges
 
     if (item.value && Number(item.value.id) === registerId) {
-      item.value = { ...item.value, ...charges }
+      item.value = { ...item.value, ...patch }
     }
 
     const idx = items.value.findIndex((register) => Number(register.id) === registerId)
     if (idx !== -1) {
-      items.value[idx] = { ...items.value[idx], ...charges }
+      items.value[idx] = { ...items.value[idx], ...patch }
     }
   }
 

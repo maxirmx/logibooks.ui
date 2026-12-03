@@ -31,6 +31,7 @@ import {
 } from '@/helpers/scanjob.check-status.helpers.js'
 import { wbrnRegisterColumnTitles } from '@/helpers/wbrn.register.mapping.js'
 import RegisterHeadingWithStats from '@/components/RegisterHeadingWithStats.vue'
+import RegisterCustomsSummary from '@/components/RegisterCustomsSummary.vue'
 import PaginationFooter from '@/components/PaginationFooter.vue'
 import RegisterWhHeaderActionBar from '@/components/RegisterWhHeaderActionBar.vue'
 import ParcelWhFilterSelectors from '@/components/ParcelWhFilterSelectors.vue'
@@ -386,7 +387,7 @@ function handleParcelExtIdChanged(change) {
 
 <template>
   <div class="settings table-3 list-with-filters">
-    <div class="header-with-actions">
+    <div class="header-with-actions register-customs-heading">
       <RegisterHeadingWithStats
         :register="registersStore.item"
         :heading="registerHeading"
@@ -404,6 +405,7 @@ function handleParcelExtIdChanged(change) {
         />
       </div>
     </div>
+    <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />
 
     <PageAlertRegion v-if="!showParcelStatusBulkDialog" />

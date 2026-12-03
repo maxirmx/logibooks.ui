@@ -19,6 +19,7 @@ This file is a part of Logibooks ui application
   --form-actions-border: #eee;
   --button-secondary-bg: #6c757d;
   --button-secondary-hover-bg: #5a6268;
+  --action-icon-color: rgb(75, 75, 75);
   --text-color: var(--color-text);
   --primary-color: #1976d2;
   --primary-color-dark: #1565c0;
@@ -72,6 +73,15 @@ This file is a part of Logibooks ui application
 .header-with-actions > .primary-heading {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.register-customs-heading {
+  margin-top: -0.25rem;
+}
+
+.list-with-filters > .register-customs-summary + .hr {
+  top: 0;
+  margin: 0.25rem 0 0.5rem;
 }
 
 .header-actions-bar {
@@ -447,7 +457,7 @@ This file is a part of Logibooks ui application
 }
 
 .button-o-c {
-  color: rgb(75, 75, 75);
+  color: var(--action-icon-color);
   padding-left: 0.5rem;
   padding-right: 0.5rem;
 }

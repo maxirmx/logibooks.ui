@@ -390,6 +390,23 @@ describe('WbrNParcels_WhList.vue', () => {
 
   beforeEach(() => { setActivePinia(createPinia()); resetState(); printerBusy.value = false })
 
+  it('shows the saved warehouse duty for a reimport', async () => {
+    registerItem.customsProcedureCode = 60
+    registerItem.customsDuty = 321
+    mockItems.value[0].customsDuty = 321
+    const wrapper = mount(WbrNParcelsWhList, { props: { registerId: 9 }, global: { stubs: globalStubs } })
+    try {
+      await resolveAll()
+      expect(wrapper.text()).toContain('Пошлина, руб')
+      expect(wrapper.text()).not.toContain('Сбор, руб')
+      expect(wrapper.get('.customs-charge-display').text()).toContain('321')
+    } finally {
+      wrapper.unmount()
+      delete registerItem.customsProcedureCode
+      delete registerItem.customsDuty
+    }
+  })
+
   it('prints a supported sticker from row actions and disables unavailable printing silently', async () => {
     mockItems.value[0].printableTemplates = ['WBRN', 'TJ_EXPORT']
     const wrapper = mount(WbrNParcelsWhList, { props: { registerId: 9 }, global: { stubs: globalStubs } })

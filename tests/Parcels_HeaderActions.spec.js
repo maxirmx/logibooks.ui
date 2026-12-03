@@ -290,29 +290,6 @@ vi.mock('@/helpers/parcels.list.helpers.js', () => ({
       .join(' ')
   ),
   formatCustomsCharge: vi.fn(() => ''),
-  getCustomsChargeHeaders: vi.fn((register) => {
-    const registerValue = register?.value ?? register
-    const headers = []
-    if (registerValue?.customsFee != null) {
-      headers.push({
-        title: 'Сбор, руб',
-        key: 'customsFee',
-        sortable: false,
-        align: 'end',
-        width: '120px'
-      })
-    }
-    if (registerValue?.customsDuty != null) {
-      headers.push({
-        title: 'Пошлина, руб',
-        key: 'customsDuty',
-        sortable: false,
-        align: 'end',
-        width: '120px'
-      })
-    }
-    return headers
-  }),
   loadParcels: vi.fn((...args) => {
     loadParcelsMock(...args)
     return Promise.resolve()

@@ -4,6 +4,7 @@
 // This file is a part of Logibooks UI application
 
 import { useParcelBoxScope } from '@/composables/useParcelBoxScope.js'
+import { useParcelCustomsChargeSort } from '@/composables/useParcelCustomsChargeSort.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { watch, ref, computed, onMounted, onUnmounted, unref, provide } from 'vue'
@@ -33,6 +34,8 @@ import RegisterWhHeaderActionBar from '@/components/RegisterWhHeaderActionBar.vu
 import ParcelWhFilterSelectors from '@/components/ParcelWhFilterSelectors.vue'
 import ParcelStatusBulkChangeDialog from '@/l2/ParcelStatusBulkChangeDialog.vue'
 import ClickableCell from '@/components/ClickableCell.vue'
+import CustomsChargeDisplay from '@/components/CustomsChargeDisplay.vue'
+import { isCustomsChargeSort } from '@/helpers/customs.charges.helpers.js'
 import CorrectedWeightDisplay from '@/components/CorrectedWeightDisplay.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import ParcelScanAction from '@/components/ParcelScanAction.vue'
@@ -81,6 +84,14 @@ const {
   parcels_wh_sticker,
   parcels_wh_product_name
 } = storeToRefs(authStore)
+
+const { chargeHeaders, sortBy } = useParcelCustomsChargeSort({
+  registerId: () => props.registerId,
+  register: () => registersStore.item,
+  preference: parcels_wh_sort_by,
+  pageAvailability: () => parcelsStore.customsChargeSortAvailability,
+  warehouse: true
+})
 const { ops } = storeToRefs(warehousesStore)
 
 const localParcelNumberSearch = ref(parcels_wh_number.value || '')
@@ -135,7 +146,9 @@ const maxPage = computed(() =>
 
 const pageOptions = computed(() => buildPageOptions(maxPage.value, parcels_wh_page.value))
 
-const parcelsLoaded = useListPageBounds(parcels_wh_page, maxPage, () => !loading.value && !isInitializing.value && !unref(parcelsStore.error))
+const parcelsLoaded = useListPageBounds(parcels_wh_page, maxPage,
+  () => !loading.value && !isInitializing.value && !unref(parcelsStore.error),
+  () => parcelsStore.visibleListPageAccepted)
 
 const headers = computed(() => [
   { title: '', key: 'actions', align: 'center', sortable: false, width: '108px' },
@@ -160,13 +173,14 @@ const headers = computed(() => [
     sortable: false
   },
   { title: ozonRegisterColumnTitles.weightKg, key: 'weightKg', align: 'start', sortable: false },
-  { title: ozonRegisterColumnTitles.quantity, key: 'quantity', align: 'start', sortable: false }
+  { title: ozonRegisterColumnTitles.quantity, key: 'quantity', align: 'start', sortable: false },
+  ...chargeHeaders.value
 ])
 
 const genericClickableHeaders = computed(() =>
   headers.value.filter(
     (header) =>
-      ![
+      !isCustomsChargeSort(header.key) && ![
         'actions',
         'checkStatusProjection',
         'zone',
@@ -398,7 +412,7 @@ async function clearParcelDefect(item) {
         :items-per-page-options="itemsPerPageOptions"
         page-text="{0}-{1} из {2}"
         v-model:page="parcels_wh_page"
-        v-model:sort-by="parcels_wh_sort_by"
+        v-model:sort-by="sortBy"
         :headers="headers"
         :items="items"
         :items-length="totalCount"
@@ -449,6 +463,16 @@ async function clearParcelDefect(item) {
             :disabled="isParcelEditCellDisabled"
             @click="editParcel"
           />
+        </template>
+        <template v-for="header in chargeHeaders" :key="header.key" #[`item.${header.key}`]="{ item }">
+          <ClickableCell
+            :item="item"
+            :cell-class="parcelEditCellClass('truncated-cell numeric-panel')"
+            :disabled="isParcelEditCellDisabled"
+            @click="editParcel"
+          >
+            <CustomsChargeDisplay :item="item" :field="header.key" />
+          </ClickableCell>
         </template>
         <template #[`item.productName`]="{ item }">
           <ClickableCell

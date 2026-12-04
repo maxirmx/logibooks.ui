@@ -167,7 +167,6 @@ export const useParcelsStore = defineStore('parcels', () => {
   const customsChargeSortAvailability = ref(null)
   const hasNextPage = ref(false)
   const hasPreviousPage = ref(false)
-  const extIdRevisionByParcelId = new Map()
   const liveCheckStatusesByParcelId = new Map()
   const responseCheckStatusWatermarks = new WeakMap()
   const responseProjectionMetadata = new WeakMap()
@@ -700,42 +699,6 @@ export const useParcelsStore = defineStore('parcels', () => {
     return true
   }
 
-  function setParcelExtId(id, extId) {
-    const numericId = Number(id)
-    if (item.value?.id === numericId) {
-      item.value = { ...item.value, extId }
-    }
-
-    const itemIndex = items.value.findIndex((parcel) => Number(parcel.id) === numericId)
-    if (itemIndex !== -1) {
-      items.value[itemIndex] = { ...items.value[itemIndex], extId }
-    }
-
-    const itemByNumberIndex = items_bn.value.findIndex((parcel) => Number(parcel.id) === numericId)
-    if (itemByNumberIndex !== -1) {
-      items_bn.value[itemByNumberIndex] = { ...items_bn.value[itemByNumberIndex], extId }
-    }
-  }
-
-  function applyExtIdChange(change) {
-    const parcelId = Number(change?.parcelId)
-    const revision = Number(change?.revision ?? 0)
-    if (!parcelId || !revision) return false
-
-    const lastRevision = extIdRevisionByParcelId.get(parcelId) || 0
-    if (revision <= lastRevision) return false
-
-    extIdRevisionByParcelId.set(parcelId, revision)
-    setParcelExtId(parcelId, change.extId ?? null)
-    return true
-  }
-
-  async function clearExtId(id) {
-    await runParcelMutation(id, () => fetchWrapper.post(`${baseUrl}/${id}/clear-ext-id`))
-    setParcelExtId(id, null)
-    return true
-  }
-
   async function bulkAssignTnved(parcelIds, tnVed) {
     const result = await fetchWrapper.post(`${baseUrl}/assign-tnved`, {
       tnVed,
@@ -828,8 +791,6 @@ export const useParcelsStore = defineStore('parcels', () => {
     clearPassportCheck,
     setDefect,
     clearDefect,
-    clearExtId,
-    applyExtIdChange,
     applyParcelCheckStatusChanges,
     resetLiveParcelCheckStatuses,
     bulkAssignTnved,

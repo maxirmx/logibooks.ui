@@ -17,7 +17,7 @@ defineProps({
   selectedParcelId: { type: [Number, String], default: null }
 })
 
-defineEmits(['edit-parcel', 'set-defect', 'clear-defect', 'clear-ext-id'])
+defineEmits(['edit-parcel', 'set-defect', 'clear-defect'])
 </script>
 
 <template>
@@ -32,6 +32,5 @@ defineEmits(['edit-parcel', 'set-defect', 'clear-defect', 'clear-ext-id'])
     @edit-parcel="$emit('edit-parcel', $event)"
     @set-defect="$emit('set-defect', $event)"
     @clear-defect="$emit('clear-defect', $event)"
-    @clear-ext-id="$emit('clear-ext-id', $event)"
   />
 </template>

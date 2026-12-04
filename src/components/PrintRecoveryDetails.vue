@@ -9,7 +9,7 @@ defineProps({ failed: { type: Object, default: null }, overflow: { type: Object,
 <template>
   <div v-if="failed || overflow" data-testid="print-recovery-details">
     <p v-if="failed" data-testid="failed-print">
-      Не удалось напечатать скан {{ failed.scanCodeId }} ({{ failed.template }}), задание {{ failed.scanJobId }}.
+      Не удалось напечатать этикету для кода {{ failed.scanCodeId }} ({{ failed.template }}), задание {{ failed.scanJobId }}.
       Проверьте, была ли напечатана этикетка, перед повторной отправкой.
     </p>
     <p v-if="overflow" data-testid="print-overflow">
@@ -17,7 +17,7 @@ defineProps({ failed: { type: Object, default: null }, overflow: { type: Object,
       Выключите автомаркировку и проверьте сканы.
     </p>
     <p v-if="retained">
-      Автомаркировка приостановлена. Проверьте указанные сканы и сохраните режим «Отключён» в настройках принтера перед повторным включением.
+      Автомаркировка приостановлена. Проверьте этикетки, отключите автомаркировку и сохраните настройки печати перед повторным включением.
     </p>
   </div>
 </template>

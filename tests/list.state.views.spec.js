@@ -132,13 +132,16 @@ describe('reloads with real Pinia state and list loading', () => {
     if (fail) expect(wrapper.get('[role="alert"]').text()).toContain('Область недоступна')
   })
 
-  it('retains a restored parcel page after a failed initial load and requests it on retry', async () => {
+  it('retains a restored parcel page after a failed initial load and requests it on retry', async ({ onTestFinished }) => {
+    const error = new Error('Список недоступен')
+    const diagnostic = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    onTestFinished(() => { diagnostic.mockRestore() })
     reload().parcels_page = 3
     const auth = reload()
     const get = fetchWrapper.get.getMockImplementation()
     let fail = true
     fetchWrapper.get.mockImplementation(url => {
-      if (fail && new URL(url).pathname.endsWith('/parcels')) return Promise.reject(new Error('Список недоступен'))
+      if (fail && new URL(url).pathname.endsWith('/parcels')) return Promise.reject(error)
       return get(url)
     })
     const wrapper = show(OzonParcelsList, { registerId: 4307 })
@@ -156,6 +159,7 @@ describe('reloads with real Pinia state and list loading', () => {
     expect(requests.map(([url]) => new URL(url).searchParams.get('page'))).toEqual(['3', '3'])
     expect(table.props('page')).toBe(3)
     expect(reload().parcels_page).toBe(3)
+    expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[Parcel list load failed]', error)
   })
 
   it('clears all visible parcel search mirrors on an account switch before another edit', async () => {

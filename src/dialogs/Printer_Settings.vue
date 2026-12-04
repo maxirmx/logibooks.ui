@@ -19,7 +19,7 @@ const printing = useLabelPrintingStore()
 const alerts = useAlertStore()
 const route = useRoute()
 const router = useRouter()
-const draft = reactive({ printer: printing.qzState.printer, mode: printing.preferredMode })
+const draft = reactive({ printer: printing.qzState.printer, autoPrintEnabled: printing.autoPrintEnabled })
 const saving = ref(false)
 const errors = ref({})
 const discoveryPending = ref(true)
@@ -32,11 +32,6 @@ const printers = computed(() => {
   if (draft.printer && !names.includes(draft.printer)) names.push(draft.printer)
   return names.sort((a, b) => Number(/TE200/i.test(b)) - Number(/TE200/i.test(a)) || a.localeCompare(b))
 })
-const modes = computed(() => [
-  { title: 'Отключён', value: 'Off' },
-  { title: 'Таджикистан', value: 'TJ', props: { disabled: !draft.printer } },
-  { title: 'КГТ', value: 'KGT', props: { disabled: !draft.printer } }
-])
 watch(() => printing.qzState.connected, (connected, wasConnected) => {
   if (connected) {
     if (discoveryAlertId != null) alerts.dismiss(discoveryAlertId)
@@ -46,7 +41,13 @@ watch(() => printing.qzState.connected, (connected, wasConnected) => {
     discoveryAlertId = alerts.error(getPrintingErrorMessage({ code: 'QzUnavailable' }))
   }
 })
-function clearPrinter() { draft.printer = ''; draft.mode = 'Off'; errors.value = {} }
+function clearPrinter() { draft.printer = ''; draft.autoPrintEnabled = false; errors.value = {} }
+watch(() => draft.printer, (printer) => {
+  if (!printer) draft.autoPrintEnabled = false
+})
+watch(() => printing.qzState.printer, (printer, previousPrinter) => {
+  if (!printer && draft.printer === previousPrinter) clearPrinter()
+})
 async function leave() {
   try {
     const target = normalizeInternalReturnUrl(route.query.returnUrl)
@@ -58,7 +59,7 @@ async function leave() {
 async function save() {
   if (busy.value) return
   errors.value = {}
-  if ((!draft.printer && draft.mode !== 'Off') || (draft.printer && draft.printer !== printing.qzState.printer && !printing.qzState.printers.includes(draft.printer))) {
+  if ((!draft.printer && draft.autoPrintEnabled) || (draft.printer && draft.printer !== printing.qzState.printer && !printing.qzState.printers.includes(draft.printer))) {
     errors.value = { printer: 'Выберите доступный принтер' }
     return
   }
@@ -135,10 +136,12 @@ onUnmounted(() => {
       </div>
     </div>
     <div class="form-group">
-      <label for="auto-print-mode" class="label">Режим автомаркировки:</label>
-      <v-select id="auto-print-mode" v-model="draft.mode" :items="modes" item-title="title" item-value="value"
-        class="printer-configuration-selector" density="compact" variant="outlined" hide-details
-        :disabled="busy" data-testid="auto-print-mode" />
+      <label for="auto-print-enabled" class="label">Автомаркировка:</label>
+      <div class="checkbox-item">
+        <input id="auto-print-enabled" v-model="draft.autoPrintEnabled" type="checkbox" class="checkbox checkbox-styled"
+          :disabled="busy || !draft.printer" data-testid="auto-print-enabled" />
+        <label for="auto-print-enabled" aria-hidden="true"></label>
+      </div>
     </div>
   </div>
 </template>
@@ -147,4 +150,10 @@ onUnmounted(() => {
 .printer-configuration-field { flex: 1; min-width: 0; }
 .printer-configuration-row { display: flex; align-items: center; gap: 8px; }
 .printer-configuration-selector { flex: 1; min-width: 0; }
+.checkbox-item { display: flex; align-items: center; }
+.checkbox-item .checkbox-styled { visibility: visible; }
+.checkbox-item .checkbox-styled:focus-visible + label::after { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+.checkbox-item .checkbox-styled + label { margin: 0; padding: 0; width: auto; min-width: 0; }
+.checkbox-item .checkbox-styled + label::after { margin-left: 0; margin-right: 0; }
+.checkbox-item .checkbox-styled + label::before { top: 0; right: 2px; }
 </style>

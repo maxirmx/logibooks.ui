@@ -93,7 +93,6 @@ const persistedFollowUserId = vi.hoisted(() => ({
 }))
 const setDefect = vi.hoisted(() => vi.fn().mockResolvedValue(true))
 const clearDefect = vi.hoisted(() => vi.fn().mockResolvedValue(true))
-const clearExtId = vi.hoisted(() => vi.fn().mockResolvedValue(true))
 const monitorBoxesPerPage = vi.hoisted(() => ({
   __v_isRef: true,
   value: 25
@@ -381,8 +380,7 @@ vi.mock('@/stores/alert.store.js', () => ({
 vi.mock('@/stores/parcels.store.js', () => ({
   useParcelsStore: () => ({
     setDefect,
-    clearDefect,
-    clearExtId
+    clearDefect
   })
 }))
 
@@ -941,15 +939,14 @@ describe('Scanjob_Monitor.vue', () => {
     expect(manualConfirm).not.toHaveBeenCalled()
     expect(manualScanParcel).not.toHaveBeenCalled()
     expect(manualScanParcels).not.toHaveBeenCalled()
-    for (const id of ['scanjob-clear-ext-id-action', 'scanjob-set-defect-action', 'scanjob-clear-defect-action']) {
+    for (const id of ['scanjob-set-defect-action', 'scanjob-clear-defect-action']) {
       const action = wrapper.get(`button[data-testid="${id}"]`)
       expect(action.element.disabled).toBe(true)
       await action.trigger('click')
     }
     const panel = wrapper.getComponent({ name: 'Scanjob_Parcels_Monitor' })
-    for (const event of ['clear-ext-id', 'set-defect', 'clear-defect']) panel.vm.$emit(event, parcel)
+    for (const event of ['set-defect', 'clear-defect']) panel.vm.$emit(event, parcel)
     await flushPromises()
-    expect(clearExtId).not.toHaveBeenCalled()
     expect(setDefect).not.toHaveBeenCalled()
     expect(clearDefect).not.toHaveBeenCalled()
     for (const id of ['monitor-print-label', 'monitor-print-invoice']) {
@@ -959,34 +956,6 @@ describe('Scanjob_Monitor.vue', () => {
     }
     expect(print.mock.calls).toEqual([[{ parcelId: 70, template: 'WBRN' }], [{ parcelId: 70, template: 'TJ_EXPORT' }]])
     print.mockRestore()
-    wrapper.unmount()
-  })
-
-  it('clears a KGT number through box details, keeps failures visible once and retries', async () => {
-    isAdmin.value = true
-    const snapshot = { ...boxSnapshot, box: { ...boxSnapshot.box,
-      parcels: [{ ...boxSnapshot.box.parcels[0], id: undefined, parcelId: 70, extId: '77' }]
-    } }
-    loadMonitorSnapshot.mockResolvedValueOnce(snapshot)
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42, monitorScope: box7MonitorScope }, global: { stubs: monitorGlobalStubs }
-    })
-    await flushPromises()
-    clearExtId.mockRejectedValueOnce(new Error('clear failed'))
-    const action = wrapper.get('[data-testid="scanjob-clear-ext-id-action"]')
-    await action.trigger('click'); await flushPromises()
-    expect(clearExtId).toHaveBeenCalledWith(70)
-    expect(alertError).toHaveBeenCalledExactlyOnceWith('clear failed')
-    expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain('clear failed')
-    expect(mockPush).not.toHaveBeenCalled()
-    loadMonitorSnapshot.mockResolvedValueOnce(snapshot)
-    await action.trigger('click'); await flushPromises()
-    expect(clearExtId).toHaveBeenCalledTimes(2)
-    expect(loadMonitorSnapshot).toHaveBeenLastCalledWith(42, { area: 1, boxId: 7 })
-    expect(alertError).toHaveBeenCalledOnce()
-    const panel = wrapper.getComponent({ name: 'Scanjob_Parcels_Monitor' })
-    panel.vm.$emit('clear-ext-id', { parcelId: 70, extId: null }); await flushPromises()
-    expect(clearExtId).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 

@@ -39,7 +39,7 @@ const props = defineProps({
   printQueue: { type: Object, default: null }
 })
 
-const emit = defineEmits(['edit-parcel', 'set-defect', 'clear-defect', 'clear-ext-id'])
+const emit = defineEmits(['edit-parcel', 'set-defect', 'clear-defect'])
 
 const parcels = computed(() => props.box?.parcels ?? [])
 const hasRegisteredParcels = computed(() => parcels.value.some((parcel) => parcel?.isInRegister !== false))
@@ -154,7 +154,6 @@ function clearDefect(item) {
           @edit-parcel="editParcel"
           @set-defect="setDefect"
           @clear-defect="clearDefect"
-          @clear-ext-id="emit('clear-ext-id', $event)"
         />
 
         <ScanjobParcelsMonitorTable
@@ -169,7 +168,6 @@ function clearDefect(item) {
           @edit-parcel="editParcel"
           @set-defect="setDefect"
           @clear-defect="clearDefect"
-          @clear-ext-id="emit('clear-ext-id', $event)"
         />
       </v-card>
     </div>

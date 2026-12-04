@@ -8,6 +8,7 @@ import { createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import PrinterSettings from '@/views/Printer_SettingsView.vue'
+import ScanjobMonitorSummary from '@/components/ScanjobMonitorSummary.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useLabelPrintingStore, PRINT_MODE_STORAGE_KEY } from '@/stores/label.printing.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
@@ -56,27 +57,65 @@ beforeEach(() => {
 })
 afterEach(async () => { wrapper?.unmount(); await store?.shutdown(); vi.restoreAllMocks() })
 const selectPrinter = (name) => wrapper.get('[data-testid="printer-selection-inline"] select').setValue(name)
-const selectMode = (name) => wrapper.get('[data-testid="auto-print-mode"] select').setValue(name)
+const autoPrintInput = () => wrapper.get('[data-testid="auto-print-enabled"]')
 async function save() { await wrapper.get('[data-testid="save-print-settings"]').trigger('click'); await flushPromises() }
 async function cancel() { await wrapper.get('[data-testid="cancel-print-settings"]').trigger('click'); await flushPromises() }
 
 describe('routed print settings', () => {
+  it.each([['TJ', true], ['Off', false], ['invalid', false], [null, false]])(
+    'restores saved auto-print value %s as %s and keeps the selected printer', async (stored, checked) => {
+      if (stored !== null) localStorage.setItem(PRINT_MODE_STORAGE_KEY, stored)
+      await mountSettings()
+      expect(autoPrintInput().element.checked).toBe(checked)
+      const input = autoPrintInput().element
+      expect(wrapper.get('label[for="auto-print-enabled"]:not([aria-hidden])').text()).toBe('Автомаркировка:')
+      expect(input.nextElementSibling.htmlFor).toBe(input.id)
+      expect(input.nextElementSibling.getAttribute('aria-hidden')).toBe('true')
+      expect(store.qzState.printer).toBe('TSC TE200')
+    }
+  )
+  it('opens unchecked when the saved printer disappeared before settings opens', async () => {
+    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
+    await mountSettings(undefined, async () => { env.qz.clearSelection() })
+    expect(autoPrintInput().element.disabled).toBe(true)
+    expect(autoPrintInput().element.checked).toBe(false)
+    await selectPrinter('Office')
+    expect(autoPrintInput().element.checked).toBe(false)
+    await save()
+    expect(localStorage.getItem(PRINT_MODE_STORAGE_KEY)).toBe('Off')
+    expect(localStorage.getItem(PRINTER_STORAGE_KEY)).toBe('Office')
+  })
+  it('unchecks auto-print when QZ confirms the saved printer has disappeared', async () => {
+    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
+    await mountSettings()
+    env.qz.connect.mockImplementationOnce(async () => {
+      env.qz.clearSelection()
+      throw { code: 'PrinterMissing' }
+    })
+    await wrapper.get('[data-testid="refresh-printers"]').trigger('click'); await flushPromises()
+    expect(autoPrintInput().element.disabled).toBe(true)
+    await selectPrinter('Office')
+    expect(autoPrintInput().element.checked).toBe(false)
+  })
   it.each([
     'overflow'
   ])('does not resume retained %s recovery when settings are cancelled', async (reason) => {
-    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'KGT')
+    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
     await mountSettings(undefined, async (printing) => {
       const owner = Symbol('departing monitor')
       printing.bindScope(owner, 42, 9, true); await flushPromises()
-      printing.state[reason] = { scanJobId: 42, scanCodeId: 8, template: 'KGT' }
+      printing.state[reason] = { scanJobId: 42, scanCodeId: 8, template: 'TJ_EXPORT' }
       printing.unbindScope(owner); await flushPromises()
     })
-    expect(wrapper.get('[data-testid="print-recovery-details"]').text()).toContain('сохраните режим «Отключён»')
+    expect(wrapper.get('[data-testid="print-recovery-details"]').text()).toContain('Проверьте этикетки, отключите автомаркировку')
     await cancel()
     expect(router.currentRoute.value.path).toBe('/boxes')
     store.bindScope(Symbol('returning monitor'), 42, 9, true); await flushPromises()
-    expect(store.state.mode).toBe('Off')
+    expect(store.state.armed).toBe(false)
     expect(store.queueStatus.paused).toBe(true)
+    const summary = mount(ScanjobMonitorSummary, { props: { cards: [], printQueue: store.queueStatus } })
+    expect(summary.text()).toContain('Автомаркировка: приостановлена')
+    summary.unmount()
     expect(store.recovery[reason].scanCodeId).toBe(8)
     expect(env.channel.start).toHaveBeenCalledOnce()
   })
@@ -86,7 +125,7 @@ describe('routed print settings', () => {
     await mountSettings()
     if (armed) {
       store.bindScope(Symbol('monitor'), 42, 9, true); await flushPromises()
-      await store.saveSettings({ printer: 'TSC TE200', mode: 'TJ' }); await flushPromises()
+      await store.saveSettings({ printer: 'TSC TE200', autoPrintEnabled: true }); await flushPromises()
     }
     env.qz.state.connected = false
     env.qz.state.printers = []
@@ -105,9 +144,9 @@ describe('routed print settings', () => {
   })
   it('discards edits and clearing on Cancel, and only clears the persisted choice on Save', async () => {
     await mountSettings()
-    await selectPrinter('Office'); await selectMode('KGT')
+    await selectPrinter('Office'); await autoPrintInput().setValue(true)
     await wrapper.get('[data-testid="clear-printer"]').trigger('click')
-    expect(wrapper.get('[data-testid="auto-print-mode"] select').element.value).toBe('Off')
+    expect(autoPrintInput().element.checked).toBe(false)
     expect(localStorage.getItem(PRINTER_STORAGE_KEY)).toBe('TSC TE200')
     await cancel()
     expect(router.currentRoute.value.path).toBe('/boxes')
@@ -134,7 +173,7 @@ describe('routed print settings', () => {
   })
   it('retains drafts through refresh failures and retries discovery without saving changes', async () => {
     await mountSettings()
-    await selectPrinter('Office'); await selectMode('TJ')
+    await selectPrinter('Office'); await autoPrintInput().setValue(true)
     env.qz.connect.mockRejectedValueOnce(new Error('discovery failed'))
     await wrapper.get('[data-testid="refresh-printers"]').trigger('click'); await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка локальной печати')
@@ -165,7 +204,7 @@ describe('routed print settings', () => {
   it('preserves localized QZ errors when a save fails and allows saving again', async () => {
     await mountSettings()
     store.bindScope(Symbol('monitor'), 42, 9, true); await flushPromises()
-    await selectMode('TJ')
+    await autoPrintInput().setValue(true)
     env.qz.ready.mockRejectedValueOnce({ code: 'QzUnavailable' })
     await save()
     expect(store.qzState.connected).toBe(false)
@@ -182,7 +221,7 @@ describe('routed print settings', () => {
     await mountSettings()
     store.bindScope(Symbol('monitor'), 42, 9, true)
     await flushPromises()
-    await selectPrinter('Office'); await selectMode('TJ')
+    await selectPrinter('Office'); await autoPrintInput().setValue(true)
     const failure = new Error(`${source} failed`)
     const failNext = () => {
       if (source === 'disarm') env.channel.stop.mockRejectedValueOnce(failure)
@@ -190,7 +229,7 @@ describe('routed print settings', () => {
       else vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw failure })
     }
     failNext()
-    await expect(store.saveSettings({ printer: 'Office', mode: 'TJ' })).rejects.toBe(failure)
+    await expect(store.saveSettings({ printer: 'Office', autoPrintEnabled: true })).rejects.toBe(failure)
     expect(errorSpy).not.toHaveBeenCalled()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(localStorage.getItem(PRINTER_STORAGE_KEY)).toBe('TSC TE200')
@@ -203,10 +242,10 @@ describe('routed print settings', () => {
     expect(wrapper.get('[role="alert"]').text()).not.toContain(failure.message)
     expect(errorSpy).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="printer-selection-inline"] select').element.value).toBe('Office')
-    expect(wrapper.get('[data-testid="auto-print-mode"] select').element.value).toBe('TJ')
+    expect(autoPrintInput().element.checked).toBe(true)
     await save()
     expect(router.currentRoute.value.path).toBe('/boxes')
-    expect(store.state.mode).toBe('TJ')
+    expect(store.state.armed).toBe(true)
     expect(localStorage.getItem(PRINTER_STORAGE_KEY)).toBe('Office')
   })
   it('reports an unexpected discovery rejection technically after leaving', async () => {

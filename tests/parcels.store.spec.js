@@ -186,22 +186,26 @@ describe('parcels store', () => {
     wrapper.unmount()
   })
 
-  it.each([
-    false
-  ])('preserves an existing filter when list or validation fails (validationExists=%s)', async exists => {
+  it('preserves an existing filter when filter validation fails', async ({ onTestFinished }) => {
+    const validationError = new Error('Проверка недоступна')
+    const diagnostic = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    onTestFinished(() => { diagnostic.mockRestore() })
+
     mockAuthStore.parcels_filter_id = 23
     fetchWrapper.get.mockReset().mockRejectedValueOnce(Object.assign(new Error('Реестр недоступен'), { status: 404 }))
-    if (exists) fetchWrapper.get.mockResolvedValueOnce({ id: 23 })
-    else fetchWrapper.get.mockRejectedValueOnce(new Error('Проверка недоступна'))
+      .mockRejectedValueOnce(validationError)
     const wrapper = mount(PageAlertRegion)
+    onTestFinished(() => { wrapper.unmount() })
     const alerts = useAlertStore()
     const error = vi.spyOn(alerts, 'error')
-    await loadParcels(1, useParcelsStore(), ref(true), alerts)
+
+    await expect(loadParcels(1, useParcelsStore(), ref(true), alerts)).resolves.toBe(false)
+
+    expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[Parcel list load failed]', validationError)
     expect(mockAuthStore.parcels_filter_id).toBe(23)
     expect(error).toHaveBeenCalledOnce()
-    expect(wrapper.text()).toContain(exists ? 'Реестр недоступен' : 'Проверка недоступна')
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    wrapper.unmount()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Проверка недоступна')
   })
 
   it('does not retry a deleted filter after closing the list', async () => {
@@ -307,52 +311,6 @@ describe('parcels store', () => {
 
     expect(fetchWrapper.post).toHaveBeenCalledWith(`${apiUrl}/parcels/12/clear-defect`)
     expect(result).toBe(true)
-  })
-
-  it('clears parcel ExtId through API and patches loaded parcel collections', async () => {
-    fetchWrapper.post.mockResolvedValue(undefined)
-    const store = useParcelsStore()
-    store.item = { id: 12, extId: '5', number: 'P-12' }
-    store.items = [
-      { id: 11, extId: '4' },
-      { id: 12, extId: '5', number: 'P-12' }
-    ]
-    store.items_bn = [{ id: 12, extId: '5', number: 'P-12' }]
-
-    const result = await store.clearExtId(12)
-
-    expect(fetchWrapper.post).toHaveBeenCalledWith(`${apiUrl}/parcels/12/clear-ext-id`)
-    expect(result).toBe(true)
-    expect(store.item).toEqual({ id: 12, extId: null, number: 'P-12' })
-    expect(store.items).toEqual([
-      { id: 11, extId: '4' },
-      { id: 12, extId: null, number: 'P-12' }
-    ])
-    expect(store.items_bn).toEqual([{ id: 12, extId: null, number: 'P-12' }])
-  })
-
-  it('applies ExtId subscription changes and ignores stale revisions', () => {
-    const store = useParcelsStore()
-    store.item = { id: 12, extId: null, number: 'P-12' }
-    store.items = [{ id: 12, extId: null, number: 'P-12' }]
-    store.items_bn = [{ id: 12, extId: null, number: 'P-12' }]
-
-    expect(store.applyExtIdChange({ parcelId: 12, extId: '6', revision: 10 })).toBe(true)
-    expect(store.item.extId).toBe('6')
-    expect(store.items[0].extId).toBe('6')
-    expect(store.items_bn[0].extId).toBe('6')
-
-    expect(store.applyExtIdChange({ parcelId: 12, extId: '7', revision: 9 })).toBe(false)
-    expect(store.applyExtIdChange({ parcelId: 12, extId: '7', revision: 10 })).toBe(false)
-    expect(store.item.extId).toBe('6')
-
-    expect(store.applyExtIdChange({ parcelId: 12, extId: null, revision: 11 })).toBe(true)
-    expect(store.item.extId).toBeNull()
-  })
-
-  it('applyExtIdChange returns false for null change', () => {
-    const store = useParcelsStore()
-    expect(store.applyExtIdChange(null)).toBe(false)
   })
 
   it('rejects inherited object property names as parcel check codes', () => {

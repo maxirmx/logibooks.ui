@@ -12,10 +12,9 @@ export const MAX_PRINT_QUEUE = 50
 export const MAX_PRINT_HISTORY = 10000
 
 export function createLabelPrintingCoordinator({ qz, api, channel, ownership, onError, onSent, history = automaticPrintHistory }) {
-  const state = reactive({ mode: 'Off', busy: false, transitioning: false, paused: false, failed: null, overflow: null, queued: 0, last: null })
+  const state = reactive({ armed: false, busy: false, transitioning: false, paused: false, failed: null, overflow: null, queued: 0, last: null })
   let scope = { scanJobId: null, userId: null }
   let epoch = 0
-  let accepting = false
   let queue = []
   let working = null
   let manualRunning = false
@@ -34,15 +33,14 @@ export function createLabelPrintingCoordinator({ qz, api, channel, ownership, on
   }
 
   function pause(error) {
-    if (!accepting || state.paused) return
+    if (!state.armed || state.paused) return
     state.paused = true
     if (!manualRunning) onError(error)
   }
   function invalidate() {
-    accepting = false
     epoch++
     queue = []
-    state.mode = 'Off'
+    state.armed = false
     state.paused = false
     state.failed = null
     state.overflow = null
@@ -62,28 +60,26 @@ export function createLabelPrintingCoordinator({ qz, api, channel, ownership, on
     await disarm()
   }
   async function stopIfPrinterMissing() {
-    if (qz.state.printer || state.mode === 'Off') return
+    if (qz.state.printer || !state.armed) return
     try { await disarm() }
     catch (error) {
       // Preserve the original printing failure; cleanup must not replace its message.
       reportError(error, { context: 'missing printer cleanup' })
     }
   }
-  function arm(mode) {
+  function arm() {
     const version = invalidate()
     const capturedScope = { ...scope }
     return serialize(async () => {
       await stopAndRelease()
-      if (version !== epoch || mode === 'Off') return
-      if (!['KGT', 'TJ'].includes(mode)) throw printingError('InvalidData')
+      if (version !== epoch) return
       if (!capturedScope.scanJobId || !capturedScope.userId) throw printingError('NoOperator')
       try {
         await qz.ready()
         if (version !== epoch) return
         if (!await ownership.acquire()) throw printingError('OtherTab')
         if (version !== epoch) { await ownership.release(); return }
-        state.mode = mode
-        accepting = true
+        state.armed = true
         await channel.start(capturedScope.scanJobId, capturedScope.userId)
       } catch (error) {
         if (version === epoch) {
@@ -141,10 +137,9 @@ export function createLabelPrintingCoordinator({ qz, api, channel, ownership, on
     })()
   }
   function consume(event) {
-    if (!accepting || Number(event.scanJobId) !== Number(scope.scanJobId) || Number(event.userId) !== Number(scope.userId)) return
-    const template = state.mode === 'KGT' ? 'KGT' : 'TJ_EXPORT'
+    if (!state.armed || Number(event.scanJobId) !== Number(scope.scanJobId) || Number(event.userId) !== Number(scope.userId)) return
     for (const candidate of event.printCandidates ?? []) {
-      if (candidate.template !== template || Number(candidate.scanJobId) !== Number(scope.scanJobId)) continue
+      if (candidate.template !== 'TJ_EXPORT' || Number(candidate.scanJobId) !== Number(scope.scanJobId)) continue
       const key = [candidate.scanJobId, candidate.scanCodeId, candidate.template, candidate.revision].join(':')
       if (history.has(key)) continue
       if (state.overflow) continue
@@ -176,7 +171,7 @@ export function createLabelPrintingCoordinator({ qz, api, channel, ownership, on
     try {
       await qz.ready()
       if (version !== epoch) return false
-      if (accepting && !await channel.resume()) return false
+      if (state.armed && !await channel.resume()) return false
       if (version !== epoch) return false
       const target = state.failed
       if (target) queue.unshift(target)

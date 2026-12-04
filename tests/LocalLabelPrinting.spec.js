@@ -79,9 +79,9 @@ beforeEach(() => {
 afterEach(async () => { wrapper?.unmount(); await store.shutdown(); await flushPromises(); vi.restoreAllMocks() })
 const panel = () => wrapper.getComponent(LocalLabelPrinting)
 const target = { parcelId: 7, template: 'WBRN' }
-const scan = (id = 8, template = 'KGT') => ({ scanJobId: 42, userId: 9, printCandidates: [{ scanJobId: 42, scanCodeId: id, parcelId: 7, template, revision: 'r1' }] })
+const scan = (id = 8, template = 'TJ_EXPORT') => ({ scanJobId: 42, userId: 9, printCandidates: [{ scanJobId: 42, scanCodeId: id, parcelId: 7, template, revision: 'r1' }] })
 const printButtons = () => wrapper.findAll('[data-testid="box-print-label"], [data-testid="monitor-print-label"]')
-async function arm(mode = 'KGT') { await flushPromises(); await store.saveSettings({ printer: 'TSC TE200', mode }); await flushPromises() }
+async function arm() { await flushPromises(); await store.saveSettings({ printer: 'TSC TE200', autoPrintEnabled: true }); await flushPromises() }
 
 it.each([{ kind: 'parcel', fails: false }])(
   'keeps $kind manual scanning and shared printing together when scan failure is $fails', async ({ kind, fails }) => {
@@ -142,7 +142,7 @@ it.each([{ kind: 'parcel', fails: false }])(
     }
     expect(wrapper.get('[data-testid="monitor-print-label"]').element.disabled).toBe(false)
     expect(wrapper.get(`[data-testid="manual-${kind}-scan"]`).element.disabled).toBe(false)
-    expect(store.state.mode).toBe('KGT')
+    expect(store.state.armed).toBe(true)
     if (fails) {
       scanRequest.mockResolvedValueOnce({ count: 1, parcelCount: 1, boxCount: 1 })
       await wrapper.get(`[data-testid="manual-${kind}-scan"]`).trigger('click'); await flushPromises()
@@ -153,7 +153,7 @@ it.each([{ kind: 'parcel', fails: false }])(
     expect(env.label).toHaveBeenLastCalledWith({ parcelId: 7, template: 'WBRN', scanJobId: 42 })
     env.event(scan(99)); await flushPromises()
     expect(env.qz.submit).toHaveBeenCalledTimes(3)
-    expect(store.state.mode).toBe('KGT')
+    expect(store.state.armed).toBe(true)
   }
 )
 
@@ -290,7 +290,7 @@ it('applies cross-window settings, ignores unrelated storage, and stops on clear
   await arm()
   localStorage.setItem(PRINTER_STORAGE_KEY, 'Office'); localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
   await store.syncSettings(new window.StorageEvent('storage', { key: PRINT_MODE_STORAGE_KEY, storageArea: localStorage }))
-  expect(store.qzState.printer).toBe('Office'); expect(store.state.mode).toBe('TJ')
+  expect(store.qzState.printer).toBe('Office'); expect(store.state.armed).toBe(true)
   env.event(scan(8, 'TJ_EXPORT')); await flushPromises()
   expect(env.qz.submit).toHaveBeenCalledOnce()
   const stops = env.channel.stop.mock.calls.length
@@ -299,7 +299,7 @@ it('applies cross-window settings, ignores unrelated storage, and stops on clear
   expect(env.channel.stop).toHaveBeenCalledTimes(stops)
   localStorage.clear()
   await store.syncSettings(new window.StorageEvent('storage', { key: null, storageArea: localStorage }))
-  expect(store.preferredMode).toBe('Off'); expect(store.qzState.printer).toBe('')
+  expect(store.autoPrintEnabled).toBe(false); expect(store.qzState.printer).toBe('')
 })
 it('reports synchronization errors once and applies the same settings on retry', async () => {
   env.channel.stop.mockRejectedValueOnce(new Error('cannot sync'))

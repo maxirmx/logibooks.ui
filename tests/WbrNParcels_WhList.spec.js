@@ -27,12 +27,8 @@ vi.mock('@/components/LocalLabelPrinting.vue', () => ({ default: {
 
 const loadParcels = vi.fn().mockResolvedValue()
 const openParcelEdit = vi.fn()
-const startParcelExtIdMonitor = vi.fn().mockResolvedValue()
-const stopParcelExtIdMonitor = vi.fn().mockResolvedValue()
 const setDefect = vi.fn().mockResolvedValue(true)
 const clearDefect = vi.fn().mockResolvedValue(true)
-const clearExtId = vi.fn().mockResolvedValue(true)
-const applyExtIdChange = vi.fn()
 const triggerLoad = vi.fn()
 const stopFilterSync = vi.fn()
 let parcelEditAccessOptions = null
@@ -141,11 +137,6 @@ vi.mock('@/helpers/parcel.defect.helpers.js', () => ({
   getClearParcelDefectErrorMessage: (error) => error?.message || 'clear defect failed'
 }))
 
-vi.mock('@/helpers/parcel.ext-id.helpers.js', () => ({
-  canClearParcelExtId: (item, authStore) =>
-    Boolean((authStore.isAdmin?.value ?? authStore.isAdmin) && item?.extId),
-  getClearParcelExtIdErrorMessage: (error) => error?.message || 'clear ext id failed'
-}))
 
 vi.mock('@/stores/parcels.store.js', () => ({
   useParcelsStore: () => ({
@@ -155,9 +146,7 @@ vi.mock('@/stores/parcels.store.js', () => ({
     error: mockError,
     totalCount: mockTotalCount,
     setDefect,
-    clearDefect,
-    clearExtId,
-    applyExtIdChange
+    clearDefect
   })
 }))
 
@@ -167,9 +156,7 @@ vi.mock('@/stores/scanjobs.store.js', () => ({
     getById: manualScanApi.getById,
     scanParcel: manualScanApi.scanParcel, scanParcels: manualScanApi.scanParcels,
     startScanJobsListMonitor: vi.fn().mockResolvedValue(true),
-    stopScanJobsListMonitor: vi.fn().mockResolvedValue(true),
-    startParcelExtIdMonitor,
-    stopParcelExtIdMonitor
+    stopScanJobsListMonitor: vi.fn().mockResolvedValue(true)
   })
 }))
 
@@ -372,9 +359,6 @@ function resetState() {
   loadParcels.mockResolvedValue(true)
   setDefect.mockResolvedValue(true)
   clearDefect.mockResolvedValue(true)
-  clearExtId.mockResolvedValue(true)
-  startParcelExtIdMonitor.mockResolvedValue()
-  stopParcelExtIdMonitor.mockResolvedValue()
   warehouseOps.value = {
     zones: [
       { value: 1, name: 'Не задана' },
@@ -506,7 +490,19 @@ describe('WbrNParcels_WhList.vue', () => {
     expect(parcelsWhPage.value).toBe(1)
   })
 
-  it('loads dependencies, starts KGT monitor, and applies only matching register updates', async () => {
+  it('hides the KGT number column and clear action for administrators', async () => {
+    isAdmin.value = true
+    const wrapper = mount(WbrNParcelsWhList, {
+      props: { registerId: 9 },
+      global: { stubs: globalStubs }
+    })
+    await resolveAll()
+    expect(wrapper.find('[data-testid="clear-ext-id-action"]').exists()).toBe(false)
+    expect(wrapper.getComponent({ name: 'v-data-table-server' }).props('headers').map(({ key }) => key)).not.toContain('extId')
+    wrapper.unmount()
+  })
+
+  it('loads warehouse list dependencies', async () => {
     mount(WbrNParcelsWhList, {
       props: { registerId: 9 },
       global: { stubs: globalStubs }
@@ -518,19 +514,6 @@ describe('WbrNParcels_WhList.vue', () => {
     expect(ensureStatusesLoaded).toHaveBeenCalled()
     expect(ensureWarehouseOpsLoaded).toHaveBeenCalled()
     expect(getRegisterById).not.toHaveBeenCalled()
-    expect(startParcelExtIdMonitor).toHaveBeenCalledWith(
-      9,
-      expect.objectContaining({ onChanged: expect.any(Function) })
-    )
-
-    const onChanged = startParcelExtIdMonitor.mock.calls[0][1].onChanged
-    onChanged({ registerId: 9, parcelId: 22, extId: 'KGT-78' })
-    onChanged({ registerId: 10, parcelId: 22, extId: 'KGT-79' })
-    onChanged({ parcelId: 22, extId: 'KGT-80' })
-
-    expect(applyExtIdChange).toHaveBeenCalledTimes(2)
-    expect(applyExtIdChange).toHaveBeenCalledWith({ registerId: 9, parcelId: 22, extId: 'KGT-78' })
-    expect(applyExtIdChange).toHaveBeenCalledWith({ parcelId: 22, extId: 'KGT-80' })
   })
 
   it('opens parcel edit from clickable warehouse cells and emits close', async () => {
@@ -590,11 +573,6 @@ describe('WbrNParcels_WhList.vue', () => {
     await resolveAll()
     expect(clearDefect).toHaveBeenCalledWith(22)
     expect(alertError).toHaveBeenCalledWith('Ошибка при обновлении данных')
-
-    loadParcels.mockResolvedValue()
-    await wrapper.get('[data-testid="clear-ext-id-action"]').trigger('click')
-    await resolveAll()
-    expect(clearExtId).toHaveBeenCalledWith(22)
   })
 
   it('wires warehouse filters, pagination, bulk visibility, and edit access query params', async () => {

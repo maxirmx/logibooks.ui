@@ -46,7 +46,7 @@ describe('parcel monitor summary', () => {
     expect(field.props('disabled')).toBe(true)
     expect(wrapper.findAllComponents(BoxStickerField)).toHaveLength(1)
     const table = wrapper.getComponent(ScanjobParcelsMonitorTable)
-    for (const event of ['edit-parcel', 'set-defect', 'clear-defect', 'clear-ext-id']) {
+    for (const event of ['edit-parcel', 'set-defect', 'clear-defect']) {
       table.vm.$emit(event, parcel)
       expect(wrapper.emitted(event)).toEqual([[parcel]])
     }

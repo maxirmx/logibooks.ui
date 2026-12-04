@@ -21,7 +21,6 @@ import { LABEL_PRINTING_KEY } from '@/helpers/label.printing.helpers.js'
 import ActionButton from '@/components/ActionButton.vue'
 import ScanjobMonitorModeToggle from '@/components/ScanjobMonitorModeToggle.vue'
 import RegisterBoxStickerExportButton from '@/components/RegisterBoxStickerExportButton.vue'
-import { canClearParcelExtId, getClearParcelExtIdErrorMessage } from '@/helpers/parcel.ext-id.helpers.js'
 import FieldError from '@/components/FieldError.vue'
 import ScanjobBoxesMonitor from '@/dialogs/Scanjob_Boxes_Monitor.vue'
 import ScanjobParcelsMonitor from '@/dialogs/Scanjob_Parcels_Monitor.vue'
@@ -499,11 +498,6 @@ async function setParcelDefect(item) {
 
 async function clearParcelDefect(item) {
   await runParcelAction(item, parcelsStore.clearDefect, getClearParcelDefectErrorMessage)
-}
-
-async function clearParcelExtId(item) {
-  if (!canClearParcelExtId(item, authStore)) return
-  await runParcelAction(item, parcelsStore.clearExtId, getClearParcelExtIdErrorMessage)
 }
 
 function buildScope(area, boxId = null, bucketIndex = null) {
@@ -1339,7 +1333,6 @@ defineExpose({
           @edit-parcel="editParcel"
           @set-defect="setParcelDefect"
           @clear-defect="clearParcelDefect"
-          @clear-ext-id="clearParcelExtId"
         />
       </template>
     </div>

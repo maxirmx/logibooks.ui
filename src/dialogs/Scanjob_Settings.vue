@@ -922,6 +922,7 @@ defineExpose({ onSubmit, cancel })
                 id="lookupParcelIds"
                 :item="{}"
                 icon="fa-solid fa-list-check"
+                icon-size="2x"
                 tooltip-text="Выбрать"
                 aria-label="Выбрать"
                 :aria-describedby="!lookupSelectionRequired && errors.lookupParcelIds ? 'lookupParcelIds-error' : undefined"

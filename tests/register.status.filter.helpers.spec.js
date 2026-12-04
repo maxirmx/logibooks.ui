@@ -14,11 +14,9 @@ import {
 } from '@/helpers/register.status.filter.helpers.js'
 
 describe('register status filter helpers', () => {
-  it.each([
-    ['', REGISTER_STATUS_FILTER_ALL],
-    [null, REGISTER_STATUS_FILTER_IN_PROGRESS]
-  ])('normalizes persisted filter value %j to %j', (filterValue, expected) => {
-    expect(normalizeRegisterStatusFilterValue(filterValue)).toBe(expected)
+  it('distinguishes an empty persisted filter from an unset filter', () => {
+    expect(normalizeRegisterStatusFilterValue('')).toBe(REGISTER_STATUS_FILTER_ALL)
+    expect(normalizeRegisterStatusFilterValue(null)).toBe(REGISTER_STATUS_FILTER_IN_PROGRESS)
   })
 
   it('returns the synthetic choices when statuses are unavailable', () => {

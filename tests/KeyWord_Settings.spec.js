@@ -119,8 +119,6 @@ describe('KeyWord_Settings.vue', () => {
     vi.resetAllMocks()
   })
 
-  // Form validation tests are skipped as they're currently failing
-
   describe('Word Analysis and Option Disabling', () => {
     it('disables correct options for multi-word input', async () => {
       const wrapper = mountComponent()
@@ -297,45 +295,17 @@ describe('KeyWord_Settings.vue', () => {
 
   describe('Input Validation Integration', () => {
     it('validates word input correctly', async () => {
-      const wrapper = mountComponent()
+      const wrapper = mountComponent({ id: 1 })
       await resolveAll()
 
-      const wordInput = wrapper.find('input[name="word"]')
-
-      // Test empty word
-      await wordInput.setValue('')
-      await wordInput.trigger('blur')
-      await nextTick()
-
-      // Component should handle validation through vee-validate
-      expect(wordInput.exists()).toBe(true)
-    })
-
-    it('validates feacn code format correctly', async () => {
-      const wrapper = mountComponent()
-      await resolveAll()
-
-      // FieldArrayWithButtons should handle feacn code validation
       expect(wrapper.findComponent(FieldArrayWithButtons).exists()).toBe(true)
-    })
+      const word = wrapper.get('input[name="word"]')
+      await word.setValue('')
 
-  })
-
-  describe('Alert Display', () => {
-    it('shows alert when present', async () => {
-      mockAlert.value = {
-        id: 1,
-        severity: 'success',
-        message: 'Test success message'
-      }
-
-      const wrapper = mountComponent()
-      await resolveAll()
-
-      const alert = wrapper.find('.alert')
-      expect(alert.exists()).toBe(true)
-      expect(alert.text()).toContain('Test success message')
-      expect(alert.classes()).toContain('alert-success')
+      await vi.waitFor(() => expect(word.element.nextElementSibling?.textContent)
+        .toBe('Необходимо ввести ключевое слово или фразу'))
+      expect(update).not.toHaveBeenCalled()
+      expect(routerPush).not.toHaveBeenCalled()
     })
 
   })

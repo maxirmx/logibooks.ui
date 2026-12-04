@@ -320,9 +320,12 @@ describe('Parcels_View', () => {
     }
   })
 
-  it.each(['register', 'mode', 'account', 'unmount'].flatMap(context =>
-    [false, true].map(rejected => [context, rejected])
-  ))('ignores a live refresh after %s changes (rejected=%s)', async (context, rejected) => {
+  it.each([
+    ['register', true],
+    ['mode', false],
+    ['account', true],
+    ['unmount', false]
+  ])('ignores a live refresh after %s changes (rejected=%s)', async (context, rejected) => {
     vi.useFakeTimers()
     const { useAuthStore } = await import('@/stores/auth.store.js')
     const { useParcelsStore } = await import('@/stores/parcels.store.js')

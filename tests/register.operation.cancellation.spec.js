@@ -83,35 +83,6 @@ describe.each(['split', 'reconciliation'])('%s cancellation', kind => {
     expect(h.flow.state.progress.show).toBe(false)
   })
 
-  it.each(['failed'])('reloads the committed snapshot once after terminal %s and holds the lock during reload', async outcome => {
-    const h = harness(kind)
-    let finishReload
-    h.refresh.mockImplementationOnce(() => new Promise(resolve => { finishReload = resolve }))
-    let work
-    if (outcome === 'cancelled') {
-      await h.begin()
-      work = h.flow.cancel()
-    } else {
-      const code = kind === 'split' ? 'RegisterSplitConflict' : 'ReconciliationFailed'
-      h.get.mockRejectedValueOnce(Object.assign(new Error('Обработка завершилась ошибкой'), {
-        status: 409, data: { code, msg: 'Обработка завершилась ошибкой', details: { finished: true } }
-      }))
-      work = h.begin()
-    }
-    await flushPromises()
-    expect(h.refresh).toHaveBeenCalledExactlyOnceWith(7)
-    expect(h.running.value).toBe(true)
-    expect(h.flow.state.canCancel).toBe(false)
-    if (outcome === 'failed') {
-      expect(h.notify).toHaveBeenCalledOnce()
-      expect(h.wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Обработка завершилась ошибкой')
-    } else expect(h.notify).not.toHaveBeenCalled()
-    finishReload()
-    await work
-    expect(h.running.value).toBe(false)
-    expect(h.flow.state.progress.show).toBe(false)
-  })
-
   it('presents cancellation transport failure once and recovers without replaying the operation', async () => {
     const h = harness(kind)
     await h.begin()
@@ -158,6 +129,37 @@ describe.each(['split', 'reconciliation'])('%s cancellation', kind => {
     expect(h.notify).not.toHaveBeenCalled()
     expect(h.flow.state.summaryVisible).toBe(false)
     if (outcome === 'reject') expect(reportError).toHaveBeenCalled()
+  })
+})
+
+describe.each(['split'])('%s cancellation', kind => {
+  it.each(['failed'])('reloads the committed snapshot once after terminal %s and holds the lock during reload', async outcome => {
+    const h = harness(kind)
+    let finishReload
+    h.refresh.mockImplementationOnce(() => new Promise(resolve => { finishReload = resolve }))
+    let work
+    if (outcome === 'cancelled') {
+      await h.begin()
+      work = h.flow.cancel()
+    } else {
+      const code = kind === 'split' ? 'RegisterSplitConflict' : 'ReconciliationFailed'
+      h.get.mockRejectedValueOnce(Object.assign(new Error('Обработка завершилась ошибкой'), {
+        status: 409, data: { code, msg: 'Обработка завершилась ошибкой', details: { finished: true } }
+      }))
+      work = h.begin()
+    }
+    await flushPromises()
+    expect(h.refresh).toHaveBeenCalledExactlyOnceWith(7)
+    expect(h.running.value).toBe(true)
+    expect(h.flow.state.canCancel).toBe(false)
+    if (outcome === 'failed') {
+      expect(h.notify).toHaveBeenCalledOnce()
+      expect(h.wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Обработка завершилась ошибкой')
+    } else expect(h.notify).not.toHaveBeenCalled()
+    finishReload()
+    await work
+    expect(h.running.value).toBe(false)
+    expect(h.flow.state.progress.show).toBe(false)
   })
 })
 

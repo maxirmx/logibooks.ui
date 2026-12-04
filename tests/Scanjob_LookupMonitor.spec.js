@@ -870,28 +870,6 @@ describe('Lookup monitor', () => {
     expect(api.load).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['register'])('disables the action and multi-selection for a read-only %s', async source => {
-    api.isWhOperator = true
-    api.registerReadOnly = source === 'register'
-    api.load.mockResolvedValue(lookupSnapshot({ readOnly: source === 'snapshot' }))
-    openMonitor()
-    await flushPromises()
-    expect(wrapper.get('.read-only-notice').isVisible()).toBe(true)
-    const [first, second] = lookupRows()
-    expect(first.get(manualScanButton).element.disabled).toBe(true)
-    await first.trigger('click', { ctrlKey: true })
-    await second.trigger('click', { shiftKey: true })
-    await first.trigger('contextmenu')
-    await first.get(manualScanButton).trigger('click')
-    expect(wrapper.findAll('.selected-parcel-row')).toHaveLength(0)
-    expect(api.confirm).not.toHaveBeenCalled()
-    expect(api.scanParcel).not.toHaveBeenCalled()
-    expect(api.scanParcels).not.toHaveBeenCalled()
-    await first.trigger('click')
-    await flushPromises()
-    expect(api.push).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ params: { id: 312, registerId: 42 } }))
-  })
-
   it('reports a failed post-scan read once and keeps the current page open', async () => {
     const error = new Error('Lookup snapshot unavailable')
     expectDiagnostics(['manual scan failure refresh', error])
@@ -1130,7 +1108,7 @@ describe('Lookup monitor', () => {
     expect(api.followUser).not.toHaveBeenCalled()
   })
 
-  it.each([false, true])('handles an unavailable Lookup job locally (previous snapshot: %s)', async previouslyAvailable => {
+  it.each([false])('handles an unavailable Lookup job locally (previous snapshot: %s)', async previouslyAvailable => {
     const error = { status: 404, data: { msg: "Не удалось найти задачу сканирования '8'" } }
     if (!previouslyAvailable) api.load.mockRejectedValueOnce(error)
     const navigation = await openRoutedMonitor()

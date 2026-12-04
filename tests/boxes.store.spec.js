@@ -35,19 +35,22 @@ describe('boxes store', () => {
     vi.clearAllMocks()
   })
 
-  it.each([
-    ['downloadSelectedStickers', [42, [7, 9]], 'register-42-selected-boxes-stickers.csv', {
-      method: 'POST', body: { boxIds: [7, 9] }
-    }],
-    ['downloadRegisterStickers', [42], 'register-42-stickers.csv']
-  ])('authenticates %s through the download helper and propagates a rejection', async (method, args, filename, options) => {
+  it('authenticates both sticker downloads and propagates their rejections', async () => {
     const store = useBoxesStore()
     const error = new Error('Не удалось выгрузить файл')
-    fetchWrapper.downloadFile.mockRejectedValueOnce(error)
-    await expect(store[method](...args)).rejects.toBe(error)
-    const request = [`${apiUrl}/registers/42/boxes/stickers.csv`, filename]
-    if (options) request.push(options)
-    expect(fetchWrapper.downloadFile).toHaveBeenCalledExactlyOnceWith(...request)
+    const url = `${apiUrl}/registers/42/boxes/stickers.csv`
+    fetchWrapper.downloadFile.mockRejectedValue(error)
+
+    await expect(store.downloadSelectedStickers(42, [7, 9])).rejects.toBe(error)
+    expect(fetchWrapper.downloadFile).toHaveBeenNthCalledWith(1, url, 'register-42-selected-boxes-stickers.csv', {
+      method: 'POST', body: { boxIds: [7, 9] }
+    })
+    expect(store.loading).toBe(false)
+    expect(store.error).toBeNull()
+
+    await expect(store.downloadRegisterStickers(42)).rejects.toBe(error)
+    expect(fetchWrapper.downloadFile).toHaveBeenNthCalledWith(2, url, 'register-42-stickers.csv')
+    expect(fetchWrapper.downloadFile).toHaveBeenCalledTimes(2)
     expect(store.loading).toBe(false)
     expect(store.error).toBeNull()
   })

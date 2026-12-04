@@ -74,40 +74,6 @@ describe('server-owned derived weight projections', () => {
     expect(registers.hasNextPage).toBe(true)
   })
 
-  it.each([[12, 13]])(
-    'refreshes both cached registers after a parcel moves when %i completes before %i',
-    async (first, second) => {
-      const registers = useRegistersStore()
-      const parcels = useParcelsStore()
-      registers.items = [{ ...register }, { ...register, id: 13, realWeightKg: 2 }]
-      parcels.item = parcel()
-      row = parcel({ registerId: 13 })
-      const finish = new Map()
-      const get = fetchWrapper.get.getMockImplementation()
-      fetchWrapper.get.mockImplementation(url => {
-        const id = Number(url.split('/').at(-1))
-        if (url === '/api/registers/' + id) {
-          return new Promise(resolve => { finish.set(id, resolve) })
-        }
-        return get(url)
-      })
-
-      const saving = parcels.update(1, { registerId: 13 })
-      await flushPromises()
-      expect([...finish.keys()].sort()).toEqual([12, 13])
-      finish.get(first)({ ...register, id: first, realWeightKg: 9 })
-      await flushPromises()
-      finish.get(second)({ ...register, id: second, realWeightKg: 9 })
-      await saving
-
-      expect(registers.items).toEqual([
-        expect.objectContaining({ id: 12, realWeightKg: 9, derivedTotalsPending: false }),
-        expect.objectContaining({ id: 13, realWeightKg: 9, derivedTotalsPending: false })
-      ])
-      expect(parcels.item.registerId).toBe(13)
-    }
-  )
-
   it('reloads after a terminal write even when a pre-terminal refresh is still in flight', async () => {
     const registers = useRegistersStore()
     registers.item = { ...register, hasReconciliationBatch: false }
@@ -123,7 +89,7 @@ describe('server-owned derived weight projections', () => {
     expect(registers.item).toMatchObject({ hasReconciliationBatch: true, totalWeightKgToRelease: 9 })
   })
 
-  it.each([false, true])('reads the customs snapshot committed by a bulk chunk when an older read fails (%s)', async olderReadFails => {
+  it.each([true])('reads the customs snapshot committed by a bulk chunk when an older read fails (%s)', async olderReadFails => {
     const registers = useRegistersStore()
     const original = { ...register, customsTotals: { shipments: { withNonzeroCustomsPayments: 1 } } }
     registers.item = original

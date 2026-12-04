@@ -35,20 +35,15 @@ describe('CheckStatusCode', () => {
     })
   })
 
-  describe('withFC method', () => {
-    it('should work with integer input', () => {
-      const modified = CheckStatusCode.withFC(0x02300010, FCCheckStatus.MarkedByPartner)
-      expect(modified.fc).toBe(FCCheckStatus.MarkedByPartner)
-      expect(modified.sw).toBe(0x0010)
-    })
-  })
+  it('replaces one status field without changing the other', () => {
+    const code = 0x02300010
+    const modifiedFC = CheckStatusCode.withFC(code, FCCheckStatus.MarkedByPartner)
+    expect(modifiedFC.fc).toBe(FCCheckStatus.MarkedByPartner)
+    expect(modifiedFC.sw).toBe(0x0010)
 
-  describe('withSW method', () => {
-    it('should work with integer input', () => {
-      const modified = CheckStatusCode.withSW(0x02300010, SWCheckStatus.MarkedByPartner)
-      expect(modified.fc).toBe(0x0230)
-      expect(modified.sw).toBe(SWCheckStatus.MarkedByPartner)
-    })
+    const modifiedSW = CheckStatusCode.withSW(code, SWCheckStatus.MarkedByPartner)
+    expect(modifiedSW.fc).toBe(0x0230)
+    expect(modifiedSW.sw).toBe(SWCheckStatus.MarkedByPartner)
   })
 })
 

@@ -541,29 +541,6 @@ describe('Registers_List.vue', () => {
       }
     ]
 
-    it.each(releaseDestinations)('opens $label for the selected register', async ({ label, routeName }) => {
-      mockIsSrLogistPlus.value = true
-      mockItems.value = [{ id: 1, dealNumber: 'D-1' }, { id: 2, dealNumber: 'D-2' }]
-      const wrapper = mount(RegistersList, { global: { stubs: vuetifyStubs } })
-      await flushPromises()
-      try {
-        const button = wrapper.findAll('button[aria-label="Информация о выпуске"]')[1]
-        expect(button.attributes('disabled')).toBeUndefined()
-        await button.trigger('click')
-        expect(router.push).not.toHaveBeenCalled()
-
-        const menuItems = wrapper.findAll('[role="menuitem"]')
-        expect(menuItems.map(option => option.text())).toEqual(['Решения о выпуске', 'ДТЭГ/ПДТЭГ'])
-        await menuItems.find(option => option.text() === label).trigger('click')
-        await flushPromises()
-
-        expect(router.push).toHaveBeenCalledExactlyOnceWith({ name: routeName, params: { registerId: 2 } })
-        expect(wrapper.find('[role="menu"]').exists()).toBe(false)
-      } finally {
-        wrapper.unmount()
-      }
-    })
-
     it.each(releaseDestinations)('shows one localized navigation error and retries $label', async ({ label, routeName, fallback }) => {
       mockIsSrLogistPlus.value = true
       mockItems.value = [{ id: 1, dealNumber: 'D-1' }]

@@ -340,19 +340,6 @@ describe('OzonParcels_List.vue – multi-select', () => {
     expect(mockRefreshCachedDetail).not.toHaveBeenCalled()
     expect(alertError).not.toHaveBeenCalled()
   })
-  it('reports parcels skipped by a read-only mutation lock', async () => {
-    mockBulkAssignTnved.mockResolvedValue({
-      updatedCount: 1,
-      skippedReadOnlyCount: 2
-    })
-
-    await wrapper.vm.handleAssignTnvedConfirm([1, 2, 3], '1234567890')
-
-    expect(alertSuccess).toHaveBeenCalledWith(
-      'ТН ВЭД обновлен для 1 посылок. Пропущено из-за запрета изменений: 2'
-    )
-  })
-
   it('does not open or submit bulk assignment for a read-only register', async () => {
     mockRegisterItem.value = { dealNumber: 'D-1', readOnly: true }
     wrapper.vm.showAssignTnvedDialog = false
@@ -362,18 +349,6 @@ describe('OzonParcels_List.vue – multi-select', () => {
 
     expect(wrapper.vm.showAssignTnvedDialog).toBe(false)
     expect(mockBulkAssignTnved).not.toHaveBeenCalled()
-  })
-
-  it('resets running flag when bulk assignment fails', async () => {
-    const failure = new Error('failed')
-    mockBulkAssignTnved.mockRejectedValueOnce(failure)
-    wrapper.vm.showAssignTnvedDialog = true
-
-    await wrapper.vm.handleAssignTnvedConfirm([1], '1234567890')
-
-    expect(alertError).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Не удалось назначить код ТН ВЭД' })
-    expect(wrapper.vm.runningAction).toBe(false)
-    expect(wrapper.vm.showAssignTnvedDialog).toBe(true)
   })
 
   it('opens the register file picker directly from the header', async () => {

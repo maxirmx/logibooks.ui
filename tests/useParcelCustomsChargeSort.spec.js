@@ -11,8 +11,10 @@ import { useParcelCustomsChargeSort } from '@/composables/useParcelCustomsCharge
 import { getCustomsChargeHeaders } from '@/helpers/customs.charges.helpers.js'
 
 describe('parcel customs charge sort', () => {
-  it.each([1, 10, 31, null])('hides both charges for procedure %s even with saved totals', (customsProcedureCode) => {
-    expect(getCustomsChargeHeaders({ customsProcedureCode, customsFee: 200, customsDuty: 0 })).toEqual([])
+  it('hides both charges outside import and reimport even with saved totals', () => {
+    for (const customsProcedureCode of [1, 10, 31, null]) {
+      expect(getCustomsChargeHeaders({ customsProcedureCode, customsFee: 200, customsDuty: 0 })).toEqual([])
+    }
   })
 
   it('uses the real table headers to cycle charge sort and keeps the selected preference through refreshes', async () => {

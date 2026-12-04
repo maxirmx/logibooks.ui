@@ -27,13 +27,10 @@ describe('date.formatters', () => {
   })
 
   describe('formatTime', () => {
-    it('returns empty string for empty values', () => {
+    it('handles empty values and invalid date-time text', () => {
       expect(formatTime(null)).toBe('')
       expect(formatTime(undefined)).toBe('')
       expect(formatTime('')).toBe('')
-    })
-
-    it('returns original value for invalid date-time values', () => {
       expect(formatTime('not-a-date')).toBe('not-a-date')
     })
   })

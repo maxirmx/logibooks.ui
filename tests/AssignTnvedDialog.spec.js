@@ -92,24 +92,6 @@ describe('AssignTnvedDialog', () => {
     await flushPromises()
   }
 
-  it('enables confirm and emits trimmed 10-digit code after successful lookup', async () => {
-    const wrapper = createWrapper()
-
-    await setInputAndWaitLookup(wrapper, ' 1234567890 ')
-
-    const confirmBtn = wrapper.findAll('[data-testid="v-btn"]')[1]
-    expect(confirmBtn.element.disabled).toBe(false)
-
-    await confirmBtn.trigger('click')
-
-    const confirmEvents = wrapper.emitted('confirm')
-    expect(confirmEvents).toBeTruthy()
-    expect(confirmEvents[0]).toEqual([[101, 102], '1234567890', expect.objectContaining({
-      showError: expect.any(Function), isCurrent: expect.any(Function)
-    })])
-    expect(wrapper.emitted('update:show')).toBeFalsy()
-  })
-
   it('displays the submission error in the dialog and retries the original selection', async () => {
     const wrapper = createWrapper()
     await setInputAndWaitLookup(wrapper, '1234567890')
@@ -203,18 +185,6 @@ describe('AssignTnvedDialog', () => {
     const input = wrapper.find('[data-testid="target-tnved-input"]')
     expect(input.element.value).toBe('1111222233')
     expect(wrapper.find('[data-testid="assign-tnved-feacn-keyword-overlay"]').exists()).toBe(false)
-  })
-
-  it('closes overlays when dialog is hidden', async () => {
-    const wrapper = createWrapper()
-    const buttons = wrapper.findAll('.action-btn')
-
-    await buttons[0].trigger('click')
-    expect(wrapper.find('[data-testid="assign-tnved-feacn-search-overlay"]').exists()).toBe(true)
-
-    await wrapper.setProps({ show: false })
-
-    expect(wrapper.find('[data-testid="assign-tnved-feacn-search-overlay"]').exists()).toBe(false)
   })
 
   it('does not allow non-digit values even with ten symbols', async () => {

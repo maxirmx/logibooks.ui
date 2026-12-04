@@ -65,12 +65,13 @@ beforeEach(() => {
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()) })
 
 describe('manual parcel scan eligibility', () => {
-  it.each([
-    [{ completed: 1, matched: 1, lookup: true }, 'Посылка соответствует условиям поиска'],
-    [{ completed: 1, matched: 0, lookup: true }, 'Посылка не соответствует условиям поиска'],
-    [{ completed: 3, matched: 2, lookup: true }, 'Отсканировано посылок: 3. Соответствуют условиям поиска: 2. Не соответствуют: 1.']
-  ])('describes the Core result without checking criteria in UI', (result, expected) => {
-    expect(parcelScanSuccessMessage(result)).toBe(expected)
+  it('describes the Core result without checking criteria in UI', () => {
+    expect(parcelScanSuccessMessage({ completed: 1, matched: 1, lookup: true }))
+      .toBe('Посылка соответствует условиям поиска')
+    expect(parcelScanSuccessMessage({ completed: 1, matched: 0, lookup: true }))
+      .toBe('Посылка не соответствует условиям поиска')
+    expect(parcelScanSuccessMessage({ completed: 3, matched: 2, lookup: true }))
+      .toBe('Отсканировано посылок: 3. Соответствуют условиям поиска: 2. Не соответствуют: 1.')
   })
 })
 

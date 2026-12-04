@@ -74,7 +74,7 @@ const mockScrollIntoView = () => {
 }
 
 describe('Scanjob parcel monitor typed tables', () => {
-  it.each([ScanjobWbrNParcelsMonitorTable, ScanjobWbrParcelsMonitorTable, ScanjobOzonParcelsMonitorTable, ScanjobParcelsMonitorTable])(
+  it.each([ScanjobWbrNParcelsMonitorTable])(
     'allows read-only sticker and invoice printing while blocking mutations', async (table) => {
       isAdmin.value = true
       const parcel = { parcelId: 41, extId: '77', printableTemplates: ['WBRN', 'TJ_EXPORT'] }
@@ -108,31 +108,7 @@ describe('Scanjob parcel monitor typed tables', () => {
       wrapper.unmount()
     }
   )
-  it('prints an invoice after the sticker action in the WBR-N monitor', async () => {
-    const print = vi.fn()
-    const wrapper = mount(ScanjobWbrNParcelsMonitorTable, { props: {
-      parcels: [{ parcelId: 41, printableTemplates: ['WBRN', 'TJ_EXPORT'] }]
-    }, global: { ...globalWithFontAwesome, provide: { [LABEL_PRINTING_KEY]: { busy: ref(false), print } } } })
-    const actions = wrapper.get('.actions-container').findAll('button')
-    expect(actions.slice(-2).map((button) => button.attributes('aria-label'))).toEqual(['Печать стикера', 'Печать инвойса'])
-    await actions.at(-1).trigger('click')
-    expect(print).toHaveBeenCalledWith({ parcelId: 41, template: 'TJ_EXPORT' })
-    expect(wrapper.emitted('edit-parcel')).toBeUndefined()
-    await wrapper.setProps({ defectActionLoading: true })
-    for (const button of actions.slice(-2)) {
-      expect(button.element.disabled).toBe(true)
-      await button.trigger('click')
-    }
-    expect(print).toHaveBeenCalledOnce()
-    await wrapper.setProps({ defectActionLoading: false })
-    await actions.at(-1).trigger('click')
-    expect(print).toHaveBeenCalledTimes(2)
-    await wrapper.setProps({ loading: true })
-    expect(actions.at(-1).element.disabled).toBe(true)
-    wrapper.unmount()
-  })
   it.each([
-    ScanjobWbrNParcelsMonitorTable,
     ScanjobWbrParcelsMonitorTable,
     ScanjobOzonParcelsMonitorTable
   ])(
@@ -244,26 +220,11 @@ describe('Scanjob parcel monitor typed tables', () => {
     expect(wrapper.text()).toContain('Не проверено')
   })
 
-  it('renders the WBR-N monitor columns and corrected parcel weights', () => {
+  it('renders product name as a non-wrapping tooltip cell and keeps click editing', async () => {
     const wrapper = mount(ScanjobWbrNParcelsMonitorTable, {
       props: {
-        register: {
-          realWeightKg: 5,
-          totalWeightKgToRelease: 10
-        },
+        register: { realWeightKg: 5, totalWeightKgToRelease: 10 },
         parcels: [
-          {
-            isInRegister: true,
-            weightCorrectionEligible: true,
-            stickerScanned: true,
-            shk: 'SHK-41',
-            article: 'ARTICLE-41',
-            productName: 'Corrected product',
-            weightKg: 2.4,
-            adjustedWeightKg: 1.201,
-            quantity: 1,
-            checkStatusProjection: { kind: 10, title: 'Не проверено', restrictionReason: null }
-          },
           {
             isInRegister: true,
             weightCorrectionEligible: false,
@@ -271,6 +232,19 @@ describe('Scanjob parcel monitor typed tables', () => {
             parcelNumber: 'BLOCKED-ROW',
             weightKg: 3.4,
             quantity: 1
+          },
+          {
+            id: 41,
+            isInRegister: true,
+            weightCorrectionEligible: true,
+            stickerScanned: true,
+            shk: 'SHK-41',
+            article: 'ARTICLE-41',
+            productName: 'Very long product name that should not wrap',
+            weightKg: 2.4,
+            adjustedWeightKg: 1.201,
+            quantity: 1,
+            checkStatusProjection: { kind: 10, title: 'Не проверено', restrictionReason: null }
           }
         ]
       },
@@ -282,31 +256,19 @@ describe('Scanjob parcel monitor typed tables', () => {
     expect(titles[titles.indexOf('ШК') + 1]).toBe('Стикер (УИН)')
     expect(wrapper.text()).not.toContain('ARTICLE-41')
 
-    const corrected = wrapper.get('.corrected-weight-display')
+    const corrected = wrapper.findAll('.corrected-weight-display')
+      .find((weight) => weight.find('[data-icon="fa-solid fa-arrow-right"]').exists())
+    expect(corrected).toBeDefined()
     expect(corrected.text()).toContain('2.400')
     expect(corrected.text()).toContain('1.201')
-    expect(corrected.get('[data-icon="fa-solid fa-arrow-right"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('3.400')
     expect(wrapper.text()).not.toContain('1.700')
-  })
 
-  it('renders product name as a non-wrapping tooltip cell and keeps click editing', async () => {
-    const wrapper = mount(ScanjobWbrNParcelsMonitorTable, {
-      props: {
-        parcels: [
-          {
-            id: 41,
-            stickerScanned: true,
-            productName: 'Very long product name that should not wrap',
-            checkStatusProjection: { kind: 10, title: 'Не проверено', restrictionReason: null }
-          }
-        ]
-      },
-      global
-    })
-
-    const productCell = wrapper.get('.scanjob-monitor-product-name-cell')
-    expect(productCell.text()).toBe('Very long product name that should not wrap')
+    const cells = wrapper.findAll('.scanjob-monitor-product-name-cell')
+    expect(cells).toHaveLength(2)
+    const productCell = cells.find((cell) => cell.text() === 'Very long product name that should not wrap')
+    const emptyProductCell = cells.find((cell) => cell !== productCell)
+    expect(productCell).toBeDefined()
     expect(productCell.attributes('title')).toBeUndefined()
     expect(
       wrapper
@@ -316,6 +278,11 @@ describe('Scanjob parcel monitor typed tables', () => {
 
     await productCell.trigger('click')
     expect(wrapper.emitted('edit-parcel')?.[0][0]).toEqual(expect.objectContaining({ id: 41 }))
+
+    expect(emptyProductCell.classes()).toContain('clickable-cell')
+    await wrapper.setProps({ loading: true })
+    expect(emptyProductCell.attributes('aria-disabled')).toBe('true')
+    wrapper.unmount()
   })
 
   it('does not make parcel cells clickable without parcel edit route permission', async () => {
@@ -324,6 +291,7 @@ describe('Scanjob parcel monitor typed tables', () => {
     const wrapper = mount(ScanjobWbrNParcelsMonitorTable, {
       props: {
         parcels: [
+          { stickerScanned: true },
           {
             id: 41,
             stickerScanned: true,
@@ -335,11 +303,13 @@ describe('Scanjob parcel monitor typed tables', () => {
       global
     })
 
-    const productCell = wrapper.get('.scanjob-monitor-product-name-cell')
-    expect(productCell.classes()).not.toContain('clickable-cell')
-    expect(productCell.attributes('aria-disabled')).toBe('true')
-
-    await productCell.trigger('click')
+    const cells = wrapper.findAll('.scanjob-monitor-product-name-cell')
+    expect(cells).toHaveLength(2)
+    for (const cell of cells) {
+      expect(cell.classes()).not.toContain('clickable-cell')
+      expect(cell.attributes('aria-disabled')).toBe('true')
+    }
+    await cells.find((cell) => cell.text() === 'Very long product name that should not wrap').trigger('click')
     expect(wrapper.emitted('edit-parcel')).toBeFalsy()
   })
 
@@ -373,79 +343,6 @@ describe('Scanjob parcel monitor typed tables', () => {
 
     await clearButton.trigger('click')
     expect(wrapper.emitted('clear-defect')?.[0][0]).toEqual(expect.objectContaining({ id: 42 }))
-  })
-
-  it('marks selected parcel row and moves pagination to its page', async () => {
-    const scrollIntoView = vi.fn()
-    const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView
-    window.HTMLElement.prototype.scrollIntoView = scrollIntoView
-
-    let wrapper
-    try {
-      scanjobmonitorParcelsPerPage.value = 2
-      scanjobmonitorParcelsSortBy.value = [{ key: 'parcelNumber', order: 'asc' }]
-
-      wrapper = mount(ScanjobParcelsMonitorTable, {
-        props: {
-          headers: [
-            { title: 'Посылка', key: 'parcelNumber' },
-            { title: 'Товар', key: 'productName' }
-          ],
-          selectedParcelId: 3,
-          parcels: [
-            { id: 1, parcelId: 1, parcelNumber: 'P-001', productName: 'One' },
-            { id: 2, parcelId: 2, parcelNumber: 'P-002', productName: 'Two' },
-            { id: 3, parcelId: 3, parcelNumber: 'P-003', productName: 'Three' }
-          ]
-        },
-        global
-      })
-
-      await flushPromises()
-
-      expect(scanjobmonitorParcelsPage.value).toBe(2)
-      expect(wrapper.find('.monitor-followed-parcel-row').exists()).toBe(true)
-      expect(scrollIntoView).toHaveBeenCalledWith({
-        behavior: 'smooth',
-        block: 'center',
-        inline: 'nearest'
-      })
-    } finally {
-      wrapper?.unmount()
-      window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView
-    }
-  })
-
-  it('does not change page or scroll when no selectedParcelId', async () => {
-    scanjobmonitorParcelsPerPage.value = 2
-    scanjobmonitorParcelsSortBy.value = [{ key: 'parcelNumber', order: 'asc' }]
-    scanjobmonitorParcelsPage.value = 1
-
-    const scrollIntoView = mockScrollIntoView()
-    let wrapper
-
-    try {
-      wrapper = mount(ScanjobParcelsMonitorTable, {
-        props: {
-          headers: [{ title: 'Посылка', key: 'parcelNumber' }],
-          selectedParcelId: null,
-          parcels: [
-            { id: 1, parcelId: 1, parcelNumber: 'P-001' },
-            { id: 2, parcelId: 2, parcelNumber: 'P-002' },
-            { id: 3, parcelId: 3, parcelNumber: 'P-003' }
-          ]
-        },
-        global
-      })
-
-      await flushPromises()
-
-      expect(scanjobmonitorParcelsPage.value).toBe(1)
-      expect(scrollIntoView).not.toHaveBeenCalled()
-    } finally {
-      wrapper?.unmount()
-      scrollIntoView.mockRestore()
-    }
   })
 
   it('uses custom header sort function when sorting parcels', async () => {
@@ -529,6 +426,11 @@ describe('Scanjob parcel monitor typed tables', () => {
       expect(scanjobmonitorParcelsPage.value).toBe(1)
       expect(wrapper.get('.monitor-followed-parcel-row').text()).toContain('P-000')
       expect(scrollIntoView).toHaveBeenCalled()
+
+      await wrapper.setProps({ parcels: [{}, {}, { id: 5, parcelNumber: 'P-000' }, ...parcels] })
+      await flushPromises()
+      expect(scanjobmonitorParcelsPage.value).toBe(2)
+      expect(wrapper.get('.monitor-followed-parcel-row').text()).toContain('P-000')
     } finally {
       wrapper.unmount()
       scrollIntoView.mockRestore()

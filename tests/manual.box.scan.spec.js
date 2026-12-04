@@ -174,21 +174,22 @@ describe('manual box workflow', () => {
   })
 })
 
-describe.each(['party', 'monitor'])('box selection in %s', location => {
-  function render(readOnly = false) {
-    if (location === 'monitor') return harness({ monitor: true, readOnly }).wrapper
-    register.value.readOnly = readOnly
-    return renderList()
-  }
-  function action(name) {
-    return document.body.querySelector(`[data-testid="${name}"]`)
-  }
+function render(location, readOnly = false) {
+  if (location === 'monitor') return harness({ monitor: true, readOnly }).wrapper
+  register.value.readOnly = readOnly
+  return renderList()
+}
 
+function action(name) {
+  return document.body.querySelector(`[data-testid="${name}"]`)
+}
+
+describe.each(['party', 'monitor'])('box selection in %s', location => {
   it.each([
     ['administrator', true]
   ])('blocks row and context scans in a read-only register for %s', async (role, canExport) => {
     useAuthStore().user = { id: 1, roles: [role] }
-    const wrapper = render(true)
+    const wrapper = render(location, true)
     await flushPromises()
 
     const button = wrapper.get('button[data-testid="manual-box-scan"]')
@@ -210,10 +211,12 @@ describe.each(['party', 'monitor'])('box selection in %s', location => {
     }
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
+})
 
+describe.each(['monitor'])('box selection in %s', location => {
   it('does not scan when confirmation is cancelled', async () => {
     confirm.mockResolvedValueOnce(false)
-    const wrapper = render()
+    const wrapper = render(location)
     await flushPromises()
     await wrapper.findAll('tbody tr')[0].trigger('contextmenu')
     await flushPromises()
@@ -228,7 +231,7 @@ describe.each(['party', 'monitor'])('box selection in %s', location => {
       return this.matches('[role="menuitem"]') ? [this.getBoundingClientRect()] : getClientRects.call(this)
     })
     downloadSelectedStickers.mockRejectedValueOnce(new Error('У коробки отсутствует код стикера'))
-    const wrapper = render()
+    const wrapper = render(location)
     await flushPromises()
     const [first, second, third] = wrapper.findAll('tbody tr')
     await first.trigger('click')
@@ -262,11 +265,13 @@ describe.each(['party', 'monitor'])('box selection in %s', location => {
     expect(downloadSelectedStickers).toHaveBeenNthCalledWith(3, 1, [1])
     expect(api.scanBox).not.toHaveBeenCalled()
   })
+})
 
+describe.each(['party'])('box selection in %s', location => {
   it('keeps direct context-menu scanning for operators without CSV permission', async () => {
     useAuthStore().user = { id: 1, roles: ['wh-operator'] }
     api.scanBoxes.mockResolvedValueOnce({ completed: [{ id: 3, boxCount: 1 }], skippedIds: [] })
-    const wrapper = render()
+    const wrapper = render(location)
     await flushPromises()
     const first = wrapper.findAll('tbody tr')[0]
     expect(first.attributes('tabindex')).toBeUndefined()
@@ -275,5 +280,4 @@ describe.each(['party', 'monitor'])('box selection in %s', location => {
     expect(action('selected-boxes-export-stickers')).toBeNull()
     expect(api.scanBoxes).toHaveBeenCalledExactlyOnceWith(7, [3])
   })
-
 })

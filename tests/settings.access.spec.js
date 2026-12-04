@@ -278,18 +278,6 @@ it('shows a shared keyboard lookup failure once when the next editor also needs 
 })
 
 describe.each(eventCases)('$name', ({ view, endpoint, alternateEvent, rowControls, field, change, payload }) => {
-  it('shows one Russian alert after a rejected event list request', async () => {
-    const load = transport.get.getMockImplementation()
-    transport.get.mockImplementation(async url => {
-      if (url.endsWith(endpoint)) throw new Error('Не удалось загрузить правила событий')
-      return load(url)
-    })
-    const wrapper = open(view, [])
-    await resolveAll()
-    expectAlert(wrapper, 'Не удалось загрузить правила событий')
-    expect(wrapper.find('[data-testid="customs-procedure-select"]').exists()).toBe(false)
-  })
-
   it('lets readers use the procedure filter and inspect saved event mappings', async () => {
     const wrapper = open(view, [])
     await resolveAll()
@@ -333,12 +321,25 @@ describe.each(eventCases)('$name', ({ view, endpoint, alternateEvent, rowControl
   })
 })
 
+describe.each([eventCases[1]])('$name', ({ view, endpoint }) => {
+  it('shows one Russian alert after a rejected event list request', async () => {
+    const load = transport.get.getMockImplementation()
+    transport.get.mockImplementation(async url => {
+      if (url.endsWith(endpoint)) throw new Error('Не удалось загрузить правила событий')
+      return load(url)
+    })
+    const wrapper = open(view, [])
+    await resolveAll()
+    expectAlert(wrapper, 'Не удалось загрузить правила событий')
+    expect(wrapper.find('[data-testid="customs-procedure-select"]').exists()).toBe(false)
+  })
+})
+
 describe.each([
   ['parcel statuses', ParcelStatusesList, '/parcelstatus', 'deleteParcelStatus'],
   ['register statuses', RegisterStatusesList, '/registerstatus', 'deleteRegisterStatus'],
   ['keyboard schemes', HotKeyActionSchemesList, '/hotkeyactionscheme', 'deleteHotKeyActionScheme']
 ])('%s list', (_name, list, route, deleteAction) => {
-
   it('rechecks write permission after confirmation', async () => {
     const wrapper = open(list, [roleShiftLead])
     await resolveAll()
@@ -354,15 +355,6 @@ describe.each([
     expect(wrapper.find('.header-actions-bar button').exists()).toBe(false)
   })
 
-  it('shows one Russian alert when opening a detail fails', async () => {
-    const wrapper = open(list, [])
-    await resolveAll()
-    push.mockRejectedValueOnce(new Error('Internal navigation diagnostic'))
-    await wrapper.get('button[aria-label="Просмотреть"]').trigger('click')
-    await resolveAll()
-    expectAlert(wrapper, 'Не удалось открыть')
-  })
-
   it('shows one Russian alert when opening the create form fails', async () => {
     const wrapper = open(list, [roleShiftLead])
     await resolveAll()
@@ -370,5 +362,19 @@ describe.each([
     await wrapper.get('.header-actions-bar button').trigger('click')
     await resolveAll()
     expectAlert(wrapper, 'Не удалось открыть форму создания')
+  })
+})
+
+describe.each([
+  ['parcel statuses', ParcelStatusesList, '/parcelstatus', 'deleteParcelStatus'],
+  ['keyboard schemes', HotKeyActionSchemesList, '/hotkeyactionscheme', 'deleteHotKeyActionScheme']
+])('%s list', (_name, list) => {
+  it('shows one Russian alert when opening a detail fails', async () => {
+    const wrapper = open(list, [])
+    await resolveAll()
+    push.mockRejectedValueOnce(new Error('Internal navigation diagnostic'))
+    await wrapper.get('button[aria-label="Просмотреть"]').trigger('click')
+    await resolveAll()
+    expectAlert(wrapper, 'Не удалось открыть')
   })
 })

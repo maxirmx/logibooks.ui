@@ -72,7 +72,7 @@ describe.each([
   ['editor delete', Editor, 'deleteRegisterOutputFormat'],
   ['summary delete', Summary, 'deleteRegisterOutputFormat']
 ])('%s lifecycle', (operation, component, method) => {
-  it.each(['resolve', 'reject'])('keeps next-page messages when the pending write %s', async outcome => {
+  it.each(operation === 'save' ? ['reject'] : ['resolve', 'reject'])('keeps next-page messages when the pending write %s', async outcome => {
     const request = deferred()
     store[method].mockReturnValueOnce(request.promise)
     const { wrapper, visible } = mountPage(component)

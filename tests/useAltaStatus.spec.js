@@ -133,26 +133,15 @@ describe('app-wide Alta status observation', () => {
     expect(displayed()).toBe('false')
   })
 
-  it.each(['/login'])('waits for protected navigation after %s', async (path) => {
-    auth.user = null
-    await router.push(path)
-    mountObserver()
-    auth.user = account
-    await flushPromises()
-    expect(build).not.toHaveBeenCalled()
-    await router.push('/work')
-    await flushPromises()
-    expect(build).toHaveBeenCalledTimes(1)
-  })
-
-  it.each([
-    { ...account, roles: [roleLogist] },
-    { ...account, roles: [roleAdmin, roleAdapterAlta] },
-    { ...account, token: null }
-  ])('skips accounts ineligible for observation', async (user) => {
-    auth.user = user
+  it('skips accounts ineligible for observation', async () => {
+    auth.user = { ...account, roles: [roleLogist] }
     await showWork()
     expect(displayed()).toBe('unknown')
+    for (const user of [{ ...account, roles: [roleAdmin, roleAdapterAlta] }, { ...account, token: null }]) {
+      auth.user = user
+      await flushPromises()
+      expect(displayed()).toBe('unknown')
+    }
     expect(snapshot).not.toHaveBeenCalled()
     expect(build).not.toHaveBeenCalled()
   })

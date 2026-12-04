@@ -39,11 +39,8 @@ describe('notification helpers', () => {
   })
 
   describe('formatNotificationDate', () => {
-    it('returns original string for invalid date strings', () => {
+    it('handles invalid and missing notification dates', () => {
       expect(formatNotificationDate('not-a-date')).toBe('not-a-date')
-    })
-
-    it('returns empty string for falsy values', () => {
       expect(formatNotificationDate(null)).toBe('')
       expect(formatNotificationDate(undefined)).toBe('')
     })

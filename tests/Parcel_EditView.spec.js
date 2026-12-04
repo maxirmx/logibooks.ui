@@ -58,63 +58,30 @@ describe('Parcel_EditView.vue', () => {
     subscriptionOptions.length = 0
   })
 
-  it.each([
-    {
-      name: 'maps OZON_COMPANY_ID to OzonParcelEditDialog',
-      registerType: OZON_COMPANY_ID,
-      expectedComponent: OzonParcelEditDialog,
-      registerId: 1,
-      parcelId: 100
-    },
-    {
-      name: 'maps WBR_COMPANY_ID to WbrParcelEditDialog',
-      registerType: WBR_COMPANY_ID,
-      expectedComponent: WbrParcelEditDialog,
-      registerId: 2,
-      parcelId: 200
-    },
-    {
-      name: 'maps GTC_COMPANY_ID to GtcParcelEditDialog',
-      registerType: GTC_COMPANY_ID,
-      expectedComponent: GtcParcelEditDialog,
-      registerId: 40,
-      parcelId: 4000
-    },
-    {
-      name: 'maps WBRN_REGISTER_ID to WbrNParcelEditDialog',
-      registerType: WBRN_REGISTER_ID,
-      expectedComponent: WbrNParcelEditDialog,
-      registerId: 33,
-      parcelId: 330
-    },
-    {
-      name: 'returns null for unknown register type',
-      registerType: 999,
-      expectedComponent: null,
-      registerId: 4,
-      parcelId: 400
-    }
-  ])('$name', async ({ registerType, expectedComponent, registerId, parcelId }) => {
-    mockGet.mockResolvedValue({
-      id: registerId,
-      registerType
-    })
-
+  it('switches to the editor for each loaded register type', async () => {
+    mockGet.mockResolvedValue({ id: 1, registerType: OZON_COMPANY_ID })
     const wrapper = mount(ParcelEditView, {
-      props: {
-        registerId,
-        id: parcelId
-      },
-      global: {
-        stubs: commonStubs
-      }
+      props: { registerId: 1, id: 100 },
+      global: { stubs: commonStubs }
     })
-
     await flushPromises()
     await nextTick()
+    expect(mockGet).toHaveBeenCalledWith('http://test-api/registers/1')
+    expect(wrapper.vm.editComponent).toBe(OzonParcelEditDialog)
 
-    expect(mockGet).toHaveBeenCalledWith(`http://test-api/registers/${registerId}`)
-    expect(wrapper.vm.editComponent).toBe(expectedComponent)
+    for (const [registerId, parcelId, registerType, expectedComponent] of [
+      [2, 200, WBR_COMPANY_ID, WbrParcelEditDialog],
+      [40, 4000, GTC_COMPANY_ID, GtcParcelEditDialog],
+      [33, 330, WBRN_REGISTER_ID, WbrNParcelEditDialog],
+      [4, 400, 999, null]
+    ]) {
+      mockGet.mockResolvedValue({ id: registerId, registerType })
+      await wrapper.setProps({ registerId, id: parcelId })
+      await flushPromises()
+      expect(mockGet).toHaveBeenLastCalledWith(`http://test-api/registers/${registerId}`)
+      expect(wrapper.vm.editComponent).toBe(expectedComponent)
+    }
+    wrapper.unmount()
   })
 
   it.each(['resolve', 'reject'])('ignores stale register responses on a register change (%s)', async (outcome) => {

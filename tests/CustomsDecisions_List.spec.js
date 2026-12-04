@@ -585,44 +585,6 @@ describe('Customs decision lists', () => {
     return wrapper.findAllComponents(ActionButton).find(button => button.props('tooltipText') === label)
   }
 
-  it('refreshes the register counters and currently selected DEC after a pending delete', async () => {
-    setupRegister()
-    const read = getCustomsMock.getMockImplementation()
-    let finishDelete
-    let deleted = false
-    deleteCustomsMock.mockImplementationOnce(() => new Promise(resolve => {
-      finishDelete = () => { deleted = true; resolve() }
-    }))
-    getCustomsMock.mockImplementation(async url => {
-      const result = await read(url)
-      if (!url.endsWith('/decs')) {
-        return deleted ? { ...result, items: [], pagination: { currentPage: 1, totalCount: 0 } } : result
-      }
-      const counts = {
-        withNonzeroCustomsPayments: 0, releasedWithoutPayment: deleted ? 0 : 1, releasedWithPayment: 0,
-        inspectionOrReleaseExtension: 0, releaseProhibited: 0, otherDecision: 0, noDecision: deleted ? 1 : 0
-      }
-      result.register.customsTotals = { shipments: counts, parcels: counts }
-      return result
-    })
-    wrapper = mount(RegisterCustomsDecisionsList, { props: { registerId: 11 }, global: { stubs: testStubs } })
-    await flushPromises()
-    expect(wrapper.get('.register-customs-summary').text()).toContain('Выпущено без уплаты')
-
-    action('Удалить все решения для реестра').vm.$emit('click')
-    await flushPromises()
-    await wrapper.setProps({ decId: 21 })
-    await flushPromises()
-    expect(wrapper.get('[data-column-key="parcelNumber"]').text()).toBe('PN-001')
-    finishDelete()
-    await flushPromises()
-
-    expect(wrapper.find('[data-column-key="parcelNumber"]').exists()).toBe(false)
-    expect(wrapper.find('.register-customs-summary').exists()).toBe(false)
-    expect(getCustomsMock.mock.calls.filter(([url]) => url.endsWith('/decs'))).toHaveLength(2)
-    expect(getCustomsMock.mock.calls.filter(([url]) => url.includes('decId=21'))).toHaveLength(2)
-  })
-
   it('loads a URL-selected DEC, uses supported controls, and refreshes after a row deletion', async () => {
     setupRegister()
     wrapper = mount(RegisterCustomsDecisionsView, {

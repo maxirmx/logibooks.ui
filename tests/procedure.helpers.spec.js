@@ -9,21 +9,10 @@ import { matchesProhibitionScope, getRestrictionRouteScopeKeys, getApplicableSco
 describe('procedure.helpers', () => {
 
   describe('normalizeCustomsProcedureCode', () => {
-    it('returns null for whitespace-only string', () => {
-      expect(normalizeCustomsProcedureCode(' ')).toBe(null)
-      expect(normalizeCustomsProcedureCode('   ')).toBe(null)
-      expect(normalizeCustomsProcedureCode('\t')).toBe(null)
-    })
-
-    it('returns null for non-numeric string', () => {
-      expect(normalizeCustomsProcedureCode('abc')).toBe(null)
-      expect(normalizeCustomsProcedureCode('ИМ40')).toBe(null)
-    })
-
-    it('returns null for non-finite numbers', () => {
-      expect(normalizeCustomsProcedureCode(NaN)).toBe(null)
-      expect(normalizeCustomsProcedureCode(Infinity)).toBe(null)
-      expect(normalizeCustomsProcedureCode(-Infinity)).toBe(null)
+    it('returns null for invalid procedure codes', () => {
+      for (const value of [' ', '   ', '\t', 'abc', 'ИМ40', NaN, Infinity, -Infinity]) {
+        expect(normalizeCustomsProcedureCode(value)).toBeNull()
+      }
     })
   })
 

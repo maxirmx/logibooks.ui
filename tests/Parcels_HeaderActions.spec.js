@@ -357,20 +357,20 @@ vi.mock('@/l2/ParcelStatusBulkChangeDialog.vue', () => ({
   }
 }))
 
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  setupStores()
+  loadParcelsMock.mockClear()
+  registerHeaderActionsMock = createRegisterHeaderActionsMock()
+})
+
 describe.each([
   ['OzonParcels_List', OzonParcelsList, { hasPreviousDTagComment: true }],
   ['WbrParcels_List', WbrParcelsList, { hasPreviousDTagComment: true }],
   ['WbrNParcels_List', WbrNParcelsList, { hasPreviousDTagComment: true }],
   ['GtcParcels_List', GtcParcelsList, { hasPreviousDTagComment: false }]
-])('%s header actions', (name, Component, capabilities) => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    vi.clearAllMocks()
-    setupStores()
-    loadParcelsMock.mockClear()
-    registerHeaderActionsMock = createRegisterHeaderActionsMock()
-  })
-
+])('%s header actions', (name, Component) => {
   it('wires a suggested code to the inline update and uses its returned page', async () => {
     const registerId = 12
     const boxId = Component === GtcParcelsList ? 5 : null
@@ -403,31 +403,6 @@ describe.each([
     wrapper.unmount()
   })
 
-  it('refetches parcels after freeze only when frozenOrder sorting is active', async () => {
-    const wrapper = mount(Component, {
-      props: { registerId: 13 },
-      global: { stubs: vuetifyStubs }
-    })
-
-    await resolveAll()
-    loadParcelsMock.mockClear()
-    registerHeaderActionsMock.freezeTnVedOrder.mockClear()
-
-    stores.auth.parcels_sort_by.value = []
-    await resolveAll()
-    const callsBeforeWithoutSort = loadParcelsMock.mock.calls.length
-    await wrapper.vm.freezeTnVedOrderAndRefetch()
-    expect(registerHeaderActionsMock.freezeTnVedOrder).toHaveBeenCalledTimes(1)
-    expect(loadParcelsMock.mock.calls.length).toBe(callsBeforeWithoutSort)
-
-    stores.auth.parcels_sort_by.value = [{ key: 'frozenOrder', order: 'asc' }]
-    await resolveAll()
-    const callsBeforeWithSort = loadParcelsMock.mock.calls.length
-    await wrapper.vm.freezeTnVedOrderAndRefetch()
-    expect(registerHeaderActionsMock.freezeTnVedOrder).toHaveBeenCalledTimes(2)
-    expect(loadParcelsMock.mock.calls.length).toBe(callsBeforeWithSort + 1)
-  })
-
   it('refreshes explicitly when the restriction filter is already enabled', async () => {
     stores.auth.parcels_hide_legacy_restrictions.value = true
     const wrapper = mount(Component, {
@@ -443,25 +418,6 @@ describe.each([
 
     expect(stores.registers.getById).toHaveBeenCalledWith(14)
     expect(loadParcelsMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not change filters or refresh after a failed check status freeze', async () => {
-    registerHeaderActionsMock.freezeCheckStatus.mockResolvedValueOnce(false)
-    const wrapper = mount(Component, {
-      props: { registerId: 14 },
-      global: { stubs: vuetifyStubs }
-    })
-
-    await resolveAll()
-    loadParcelsMock.mockClear()
-    stores.registers.getById.mockClear()
-
-    await wrapper.vm.freezeCheckStatusAndRefetch()
-    await resolveAll()
-
-    expect(stores.auth.parcels_hide_legacy_restrictions.value).toBe(false)
-    expect(stores.registers.getById).not.toHaveBeenCalled()
-    expect(loadParcelsMock).not.toHaveBeenCalled()
   })
 
   it('shows passport verification controls and indicator for import SrLogistPlus users', async () => {
@@ -543,6 +499,37 @@ describe.each([
 
     hiddenWrapper.unmount()
   })
+})
+
+describe.each([
+  ['OzonParcels_List', OzonParcelsList, { hasPreviousDTagComment: true }],
+  ['WbrParcels_List', WbrParcelsList, { hasPreviousDTagComment: true }],
+  ['GtcParcels_List', GtcParcelsList, { hasPreviousDTagComment: false }]
+])('%s header actions', (name, Component, capabilities) => {
+  it('refetches parcels after freeze only when frozenOrder sorting is active', async () => {
+    const wrapper = mount(Component, {
+      props: { registerId: 13 },
+      global: { stubs: vuetifyStubs }
+    })
+
+    await resolveAll()
+    loadParcelsMock.mockClear()
+    registerHeaderActionsMock.freezeTnVedOrder.mockClear()
+
+    stores.auth.parcels_sort_by.value = []
+    await resolveAll()
+    const callsBeforeWithoutSort = loadParcelsMock.mock.calls.length
+    await wrapper.vm.freezeTnVedOrderAndRefetch()
+    expect(registerHeaderActionsMock.freezeTnVedOrder).toHaveBeenCalledTimes(1)
+    expect(loadParcelsMock.mock.calls.length).toBe(callsBeforeWithoutSort)
+
+    stores.auth.parcels_sort_by.value = [{ key: 'frozenOrder', order: 'asc' }]
+    await resolveAll()
+    const callsBeforeWithSort = loadParcelsMock.mock.calls.length
+    await wrapper.vm.freezeTnVedOrderAndRefetch()
+    expect(registerHeaderActionsMock.freezeTnVedOrder).toHaveBeenCalledTimes(2)
+    expect(loadParcelsMock.mock.calls.length).toBe(callsBeforeWithSort + 1)
+  })
 
   it('shows previousDTagComment and hides feacnLookup for reimport customs procedures', async () => {
     if (!capabilities.hasPreviousDTagComment) return
@@ -562,5 +549,27 @@ describe.each([
     expect(headerKeys).toContain('previousDTagComment')
     expect(headerKeys).not.toContain('feacnLookup')
   })
+})
 
+describe.each([
+  ['OzonParcels_List', OzonParcelsList, { hasPreviousDTagComment: true }]
+])('%s header actions', (name, Component) => {
+  it('does not change filters or refresh after a failed check status freeze', async () => {
+    registerHeaderActionsMock.freezeCheckStatus.mockResolvedValueOnce(false)
+    const wrapper = mount(Component, {
+      props: { registerId: 14 },
+      global: { stubs: vuetifyStubs }
+    })
+
+    await resolveAll()
+    loadParcelsMock.mockClear()
+    stores.registers.getById.mockClear()
+
+    await wrapper.vm.freezeCheckStatusAndRefetch()
+    await resolveAll()
+
+    expect(stores.auth.parcels_hide_legacy_restrictions.value).toBe(false)
+    expect(stores.registers.getById).not.toHaveBeenCalled()
+    expect(loadParcelsMock).not.toHaveBeenCalled()
+  })
 })

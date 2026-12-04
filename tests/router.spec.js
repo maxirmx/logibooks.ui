@@ -603,11 +603,13 @@ describe('router guards', () => {
       ['/hotkeyactionscheme/create', '/hotkeyactionschemes']
     ]
 
-    it.each(readPaths)('lets a roleless human open %s', async (path) => {
+    it('lets a roleless human open the settings pages', async () => {
       authStore.user = { id: 1, roles: [] }
       authStore.canReadSettings = true
-      await router.push(path)
-      expect(router.currentRoute.value.path).toBe(path)
+      for (const path of readPaths) {
+        await router.push(path)
+        expect(router.currentRoute.value.path).toBe(path)
+      }
     })
 
     it.each([createPaths[0]])('redirects a reader from %s to %s', async (create, list) => {
@@ -618,12 +620,14 @@ describe('router guards', () => {
       expect(authStore.returnUrl).toBeNull()
     })
 
-    it.each(createPaths)('allows a writer to open %s', async (create) => {
+    it('allows a writer to open the create forms', async () => {
       authStore.user = { id: 1 }
       authStore.canReadSettings = true
       authStore.canWriteSettings = true
-      await router.push(create)
-      expect(router.currentRoute.value.path).toBe(create)
+      for (const [create] of createPaths) {
+        await router.push(create)
+        expect(router.currentRoute.value.path).toBe(create)
+      }
     })
 
     it.each([

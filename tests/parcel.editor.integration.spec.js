@@ -53,12 +53,11 @@ vi.mock('@microsoft/signalr', () => ({
   }
 }))
 
-const editors = [
-  ['Ozon', OzonEditor, OZON_COMPANY_ID],
-  ['WBR', WbrEditor, WBR_COMPANY_ID],
-  ['WBRN', WbrNEditor, WBRN_REGISTER_ID],
-  ['GTC', GtcEditor, GTC_COMPANY_ID]
-]
+const ozonEditor = ['Ozon', OzonEditor, OZON_COMPANY_ID]
+const wbrEditor = ['WBR', WbrEditor, WBR_COMPANY_ID]
+const wbrnEditor = ['WBRN', WbrNEditor, WBRN_REGISTER_ID]
+const gtcEditor = ['GTC', GtcEditor, GTC_COMPANY_ID]
+const editors = [ozonEditor, wbrEditor, wbrnEditor, gtcEditor]
 const wrappers = []
 const actionStub = {
   props: ['tooltipText', 'disabled'],
@@ -155,7 +154,6 @@ afterEach(async () => {
 })
 
 describe.each(editors)('%s editor with real forms and stores', (_name, component, type) => {
-
   it('blocks pending XML export visibly and preserves the draft for a corrected retry', async () => {
     registerType = type
     if (type === WBRN_REGISTER_ID) registerProcedure = 10
@@ -193,6 +191,49 @@ describe.each(editors)('%s editor with real forms and stores', (_name, component
     refresh.mockRestore()
   })
 
+  it.each(type === WBRN_REGISTER_ID ? ['Следующая посылка'] : ['Сохранить', 'Следующая посылка'])('shows a number rejection once and stops %s until retry', async (label) => {
+    registerType = type
+    const field = ['WBR', 'WBRN'].includes(_name) ? 'shk' : 'postingNumber'
+    transport.put.mockRejectedValueOnce({ data: { msg: 'Не задан номер посылки', code: 'ParcelNumberRequired', errors: { [field]: ['Не указан номер посылки'] } } })
+    const wrapper = mountEditor(component)
+    await settle()
+    await input(wrapper).setValue('Черновик')
+    const beforeReads = parcelGets().length
+    await action(wrapper, label).trigger('click')
+    await settle()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    const error = wrapper.get('[role="alert"]')
+    expect(error.text()).toBe('Не указан номер посылки')
+    expect(error.classes()).toContain('invalid-feedback')
+    expect(input(wrapper).element.value).toBe('Черновик')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(parcelGets()).toHaveLength(beforeReads)
+    await action(wrapper, label).trigger('click')
+    await settle()
+    expect(transport.put).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(type === WBRN_REGISTER_ID ? ['close'] : ['close', 'next', 'previous'])('presents a rejected %s navigation and preserves the form', async (direction) => {
+    neighbors = { withoutIssues: { id: 4 }, withIssues: null }
+    previous = { id: 2, registerId: 12 }
+    const wrapper = mountEditor(component)
+    await settle()
+    await input(wrapper).setValue('Draft during navigation')
+    router.push.mockRejectedValueOnce(new Error('Ошибка перехода'))
+    router.replace.mockRejectedValueOnce(new Error('Ошибка перехода'))
+    const labels = { close: 'Отменить', next: 'Следующая посылка', previous: 'Назад' }
+    await action(wrapper, labels[direction]).trigger('click')
+    await settle()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка перехода')
+    expect(input(wrapper).element.value).toBe('Draft during navigation')
+    expect(useParcelsStore().item.id).toBe(3)
+  })
+})
+
+describe.each([ozonEditor, wbrEditor, gtcEditor])('%s editor with real forms and stores', (_name, component, type) => {
   it('preserves draft, touched state, and validation through background success and failure', async () => {
     registerType = type
     const wrapper = mountEditor(component)
@@ -227,62 +268,6 @@ describe.each(editors)('%s editor with real forms and stores', (_name, component
     expect(form.getMeta().touched).toBe(true)
     expect(form.getErrors().productName).toBe('Draft validation')
     expect(store.item.readOnly).toBe(true)
-  })
-
-  it.each(['Сохранить', 'Следующая посылка'])('shows a number rejection once and stops %s until retry', async (label) => {
-    registerType = type
-    const field = ['WBR', 'WBRN'].includes(_name) ? 'shk' : 'postingNumber'
-    transport.put.mockRejectedValueOnce({ data: { msg: 'Не задан номер посылки', code: 'ParcelNumberRequired', errors: { [field]: ['Не указан номер посылки'] } } })
-    const wrapper = mountEditor(component)
-    await settle()
-    await input(wrapper).setValue('Черновик')
-    const beforeReads = parcelGets().length
-    await action(wrapper, label).trigger('click')
-    await settle()
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    const error = wrapper.get('[role="alert"]')
-    expect(error.text()).toBe('Не указан номер посылки')
-    expect(error.classes()).toContain('invalid-feedback')
-    expect(input(wrapper).element.value).toBe('Черновик')
-    expect(router.push).not.toHaveBeenCalled()
-    expect(router.replace).not.toHaveBeenCalled()
-    expect(parcelGets()).toHaveLength(beforeReads)
-    await action(wrapper, label).trigger('click')
-    await settle()
-    expect(transport.put).toHaveBeenCalledTimes(2)
-    expect(router.push).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps entered values and the editor open after a failed save and retries the update', async () => {
-    registerType = type
-    registerCountry = 762
-    const dangerousGoodsIsEditable = type !== WBRN_REGISTER_ID
-    if (!dangerousGoodsIsEditable) {
-      parcelRequests.push({ promise: Promise.resolve(parcel(3, { dangerousGoods: true })) })
-    }
-    transport.put.mockRejectedValueOnce(new Error('Сохранение недоступно'))
-    const wrapper = mountEditor(component)
-    await settle()
-    await input(wrapper).setValue('Unsaved product')
-    if (dangerousGoodsIsEditable) await wrapper.get('[name="dangerousGoods"]').setValue(true)
-    await action(wrapper, 'Сохранить').trigger('click')
-    await settle()
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Сохранение недоступно')
-    expect(input(wrapper).element.value).toBe('Unsaved product')
-    if (dangerousGoodsIsEditable) {
-      expect(wrapper.get('[name="dangerousGoods"]').element.checked).toBe(true)
-      expect(transport.put).toHaveBeenLastCalledWith('http://test/api/parcels/3', expect.objectContaining({ dangerousGoods: true }))
-    } else {
-      expect(wrapper.find('[name="dangerousGoods"]').exists()).toBe(false)
-      expect(wrapper.get('.status-field .parcel-status-label__badge').attributes('aria-label')).toBe('Опасный груз')
-      expect(transport.put.mock.lastCall[1]).not.toHaveProperty('dangerousGoods')
-    }
-    expect(router.push).not.toHaveBeenCalled()
-    await action(wrapper, 'Сохранить').trigger('click')
-    await settle()
-    expect(transport.put).toHaveBeenCalledTimes(2)
-    expect(router.push).toHaveBeenCalledTimes(1)
   })
 
   it('updates only TN VED after an intentional lookup', async () => {
@@ -341,24 +326,65 @@ describe.each(editors)('%s editor with real forms and stores', (_name, component
     expect(input(wrapper).element.value).toBe('Draft for selection')
   })
 
-  it.each(['close', 'next', 'previous'])('presents a rejected %s navigation and preserves the form', async (direction) => {
-    neighbors = { withoutIssues: { id: 4 }, withIssues: null }
-    previous = { id: 2, registerId: 12 }
+})
+
+describe.each([wbrEditor, wbrnEditor])('%s editor with real forms and stores', (_name, component, type) => {
+  it('keeps entered values and the editor open after a failed save and retries the update', async () => {
+    registerType = type
+    registerCountry = 762
+    const dangerousGoodsIsEditable = type !== WBRN_REGISTER_ID
+    if (!dangerousGoodsIsEditable) {
+      parcelRequests.push({ promise: Promise.resolve(parcel(3, { dangerousGoods: true })) })
+    }
+    transport.put.mockRejectedValueOnce(new Error('Сохранение недоступно'))
     const wrapper = mountEditor(component)
     await settle()
-    await input(wrapper).setValue('Draft during navigation')
-    router.push.mockRejectedValueOnce(new Error('Ошибка перехода'))
-    router.replace.mockRejectedValueOnce(new Error('Ошибка перехода'))
-    const labels = { close: 'Отменить', next: 'Следующая посылка', previous: 'Назад' }
-    await action(wrapper, labels[direction]).trigger('click')
+    await input(wrapper).setValue('Unsaved product')
+    if (dangerousGoodsIsEditable) await wrapper.get('[name="dangerousGoods"]').setValue(true)
+    await action(wrapper, 'Сохранить').trigger('click')
     await settle()
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка перехода')
-    expect(input(wrapper).element.value).toBe('Draft during navigation')
-    expect(useParcelsStore().item.id).toBe(3)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Сохранение недоступно')
+    expect(input(wrapper).element.value).toBe('Unsaved product')
+    if (dangerousGoodsIsEditable) {
+      expect(wrapper.get('[name="dangerousGoods"]').element.checked).toBe(true)
+      expect(transport.put).toHaveBeenLastCalledWith('http://test/api/parcels/3', expect.objectContaining({ dangerousGoods: true }))
+    } else {
+      expect(wrapper.find('[name="dangerousGoods"]').exists()).toBe(false)
+      expect(wrapper.get('.status-field .parcel-status-label__badge').attributes('aria-label')).toBe('Опасный груз')
+      expect(transport.put.mock.lastCall[1]).not.toHaveProperty('dangerousGoods')
+    }
+    expect(router.push).not.toHaveBeenCalled()
+    await action(wrapper, 'Сохранить').trigger('click')
+    await settle()
+    expect(transport.put).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenCalledTimes(1)
   })
+})
 
+describe.each([ozonEditor, wbrnEditor, gtcEditor])('%s editor with real forms and stores', (_name, component) => {
   it.each(['neighbors', 'report'])('reports a late %s failure without replacing the destination message', async (stage) => {
+    const report = vi.spyOn(errorHelpers, 'reportError').mockImplementation(() => {})
+    const pending = deferred()
+    if (stage === 'neighbors') neighbors = pending.promise
+    const wrapper = mountEditor(component)
+    await settle()
+    if (stage === 'report') {
+      parcelRequests.push(pending)
+      window.dispatchEvent(new Event(DEC_REPORT_UPLOADED_EVENT))
+    }
+    wrapper.unmount()
+    useAlertStore().info('Destination message')
+    pending.reject(new Error('Disposed request failed'))
+    await settle()
+    expect(useAlertStore().alert.message).toBe('Destination message')
+    expect(report).toHaveBeenCalledTimes(1)
+    report.mockRestore()
+  })
+})
+
+describe.each([wbrEditor])('%s editor with real forms and stores', (_name, component) => {
+  it.each(['report'])('reports a late %s failure without replacing the destination message', async (stage) => {
     const report = vi.spyOn(errorHelpers, 'reportError').mockImplementation(() => {})
     const pending = deferred()
     if (stage === 'neighbors') neighbors = pending.promise

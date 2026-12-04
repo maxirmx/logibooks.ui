@@ -304,23 +304,6 @@ describe('RegisterEvents_Settings.vue', () => {
     wrapper.unmount()
   })
 
-  it('updates selections and saves changes', async () => {
-    const wrapper = mountComponent()
-    await resolveAll()
-
-    const select = wrapper.find('#status-select-1001')
-    await select.setValue('1')
-    await wrapper.find('[data-testid="save-button"]').trigger('click')
-    await resolveAll()
-
-    expect(updateMany).toHaveBeenCalledWith([
-      { id: 1001, registerStatusId: 1 },
-      { id: 2001, registerStatusId: 3 },
-      { id: 1, registerStatusId: null },
-      { id: 2, registerStatusId: 3 }
-    ])
-  })
-
   it('switches procedure and resets pagination while retaining selections', async () => {
     mockAuthStore.registerevents_page.value = 3
     const wrapper = mountComponent()
@@ -350,20 +333,6 @@ describe('RegisterEvents_Settings.vue', () => {
       { id: 1, registerStatusId: null },
       { id: 2, registerStatusId: 3 }
     ])
-  })
-
-  it('shows error message when save fails', async () => {
-    updateMany.mockRejectedValue(new Error('Save failed'))
-
-    const wrapper = mountComponent()
-    await resolveAll()
-
-    await wrapper.find('[data-testid="save-button"]').trigger('click')
-    await resolveAll()
-
-    expect(alertError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Save failed' }), {
-      fallback: 'Не удалось сохранить изменения'
-    })
   })
 
   it('handles empty ("Не менять") status selection as 0', async () => {

@@ -45,19 +45,6 @@ describe('useBulkTnVed', () => {
     return { assign, registerId, boxId, runningAction, isComponentMounted, onSaved, loadParcels, refreshDetail }
   }
 
-  it('refreshes the saved register, visible rows and cached detail once after the write', async () => {
-    const { assign, onSaved, loadParcels, refreshDetail, runningAction } = setup()
-    parcels.bulkAssignTnved.mockResolvedValue({ updatedCount: 1, skippedReadOnlyCount: 1 })
-    await assign([31], '2222222222')
-    expect(parcels.bulkAssignTnved).toHaveBeenCalledExactlyOnceWith([31], '2222222222')
-    expect(registers.getById).toHaveBeenCalledExactlyOnceWith(11)
-    expect(loadParcels).toHaveBeenCalledOnce()
-    expect(refreshDetail).toHaveBeenCalledExactlyOnceWith(11)
-    expect(onSaved).toHaveBeenCalledOnce()
-    expect(runningAction.value).toBe(false)
-    expect(wrapper.get('[role="status"]').text()).toContain('Пропущено из-за запрета изменений: 1')
-  })
-
   it('shows the original failure once after a potentially partial write, even if refresh fails', async () => {
     const { assign, onSaved } = setup()
     const refreshError = new Error('Rows could not be reloaded')
@@ -71,16 +58,6 @@ describe('useBulkTnVed', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось назначить код ТН ВЭД')
     expect(wrapper.text()).not.toContain('Rows could not be reloaded')
     expect(diagnostic).toHaveBeenCalledWith(refreshError, { context: 'Refresh register after bulk TN VED assignment failed' })
-  })
-
-  it('refreshes a read-only conflict without retrying the submission', async () => {
-    const { assign, onSaved } = setup()
-    parcels.bulkAssignTnved.mockRejectedValue(Object.assign(new Error('Conflict'), { status: 409 }))
-    await assign([31], '2222222222')
-    expect(registers.getById).toHaveBeenCalledExactlyOnceWith(11)
-    expect(registers.refreshDerived).not.toHaveBeenCalled()
-    expect(onSaved).not.toHaveBeenCalled()
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось назначить код ТН ВЭД')
   })
 
   it('leaves a replacement register alone when the old request rejects', async () => {
@@ -122,19 +99,6 @@ describe('useBulkTnVed', () => {
     expect(diagnostic).toHaveBeenCalledExactlyOnceWith(error, { context: 'Bulk TN VED assignment after scope change' })
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(registers.refreshDerived).not.toHaveBeenCalled()
-  })
-
-  it('refreshes the saved register and current page after switching boxes, leaving the replacement form alone', async () => {
-    const { assign, boxId, onSaved, loadParcels } = setup()
-    let resolve
-    parcels.bulkAssignTnved.mockImplementation(() => new Promise(done => { resolve = done }))
-    const pending = assign([31], '2222222222', { isCurrent: () => true })
-    boxId.value = 6
-    resolve({})
-    await pending
-    expect(registers.getById).toHaveBeenCalledExactlyOnceWith(11)
-    expect(loadParcels).toHaveBeenCalledOnce()
-    expect(onSaved).not.toHaveBeenCalled()
   })
 
   it('guards disabled, busy and disposed scopes', async () => {

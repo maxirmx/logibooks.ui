@@ -87,15 +87,18 @@ describe('RegisterCustomsSummary', () => {
     ])
   })
 
-  it.each([
-    register({ noDecision: 5 }, { noDecision: 8 }),
-    register({}),
-    { id: 11 },
-    { id: 11, customsTotals: { shipments: empty, parcels: {} } },
-    { id: 11, customsTotals: { shipments: empty } }
-  ])('hides an inactive or unavailable panel', value => {
-    show(value)
+  it('hides an inactive or unavailable panel', async () => {
+    show(register({ noDecision: 5 }, { noDecision: 8 }))
     expect(wrapper.find('dl').exists()).toBe(false)
+    for (const value of [
+      register({}),
+      { id: 11 },
+      { id: 11, customsTotals: { shipments: empty, parcels: {} } },
+      { id: 11, customsTotals: { shipments: empty } }
+    ]) {
+      await wrapper.setProps({ register: value })
+      expect(wrapper.find('dl').exists()).toBe(false)
+    }
   })
 
   it('keeps the previous saved snapshot during a same-register read and waits for a new account snapshot', async () => {

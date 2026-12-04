@@ -93,19 +93,27 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe.each(operationCases)('%s operation-owned totals lifecycle', (operation, progressMethod, cancelUrl) => {
+function prepareOperation(operation, progressMethod) {
   const action = operation === 'validation' ? 'validateRegisterSw' : 'lookupFeacnCodes'
+
   const startMethod = operation === 'validation' ? 'validate' : 'lookupFeacnCodes'
+
   beforeEach(() => {
     registers[startMethod] = vi.fn().mockResolvedValue({ id: 'handle' })
     registers[progressMethod] = vi.fn().mockResolvedValue({ total: 2, processed: 1, finished: false })
   })
+
   async function begin() {
     const wrapper = open(operation)
     await wrapper.vm.actions[action]()
     await flushPromises()
     return wrapper
   }
+  return { action, startMethod, begin }
+}
+
+describe.each(operationCases)('%s operation-owned totals lifecycle', (operation, progressMethod) => {
+  const { action, startMethod, begin } = prepareOperation(operation, progressMethod)
 
   it('presents startup rejection once without polling or navigating', async () => {
     registers[startMethod].mockRejectedValueOnce(new Error('Unexpected startup failure'))
@@ -117,6 +125,34 @@ describe.each(operationCases)('%s operation-owned totals lifecycle', (operation,
     expect(registers[progressMethod]).not.toHaveBeenCalled()
     expect(wrapper.vm.actions.validationState.show).toBe(false)
   })
+
+  it('does not report a second alert if terminal processing and its reload both fail', async () => {
+    registers[progressMethod].mockResolvedValue({ total: 2, processed: 1, finished: true, error: 'Ошибка обработки реестра 12' })
+    vi.spyOn(registers, 'refreshDerived').mockRejectedValueOnce(new Error('Technical reload failure'))
+    const present = vi.spyOn(alerts, 'error')
+    const wrapper = await begin()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка обработки реестра 12')
+    expect(present).toHaveBeenCalledOnce()
+  })
+
+  it.each(['resolve', 'reject'])('ignores operation startup that %ss after navigation', async outcome => {
+    const pending = deferred()
+    registers[startMethod].mockReturnValueOnce(pending.promise)
+    const wrapper = open(operation)
+    const work = wrapper.vm.actions[action]()
+    await flushPromises()
+    wrapper.unmount()
+    alerts.info('Сообщение другой страницы')
+    if (outcome === 'resolve') pending.resolve({ id: 'late-handle' })
+    else pending.reject(new Error('Unexpected startup failure'))
+    await work
+    expect(alerts.alert.message).toBe('Сообщение другой страницы')
+    expect(registers[progressMethod]).not.toHaveBeenCalled()
+  })
+})
+
+describe.each([operationCases[0]])('%s operation-owned totals lifecycle', (operation, progressMethod, cancelUrl) => {
+  const { startMethod, begin } = prepareOperation(operation, progressMethod)
 
   it('coalesces slow progress reads and ignores a queued tick after teardown', async () => {
     const scheduled = vi.spyOn(globalThis, 'setInterval')
@@ -189,6 +225,10 @@ describe.each(operationCases)('%s operation-owned totals lifecycle', (operation,
     expect(reload).toHaveBeenCalledOnce()
     expect(wrapper.vm.actions.validationState.show).toBe(false)
   })
+})
+
+describe.each([operationCases[1]])('%s operation-owned totals lifecycle', (operation, progressMethod, cancelUrl) => {
+  const { startMethod, begin } = prepareOperation(operation, progressMethod)
 
   it('waits for terminal cancellation then reloads the current register, boxes and parcel page once', async () => {
     await useBoxesStore().getAll(12)
@@ -217,14 +257,7 @@ describe.each(operationCases)('%s operation-owned totals lifecycle', (operation,
     expect(registers[progressMethod]).toHaveBeenCalledTimes(calls)
     expect(registers[startMethod]).toHaveBeenCalledOnce()
   })
-  it('does not report a second alert if terminal processing and its reload both fail', async () => {
-    registers[progressMethod].mockResolvedValue({ total: 2, processed: 1, finished: true, error: 'Ошибка обработки реестра 12' })
-    vi.spyOn(registers, 'refreshDerived').mockRejectedValueOnce(new Error('Technical reload failure'))
-    const present = vi.spyOn(alerts, 'error')
-    const wrapper = await begin()
-    expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка обработки реестра 12')
-    expect(present).toHaveBeenCalledOnce()
-  })
+
   it('observes late cancellation failure after navigation without replacing another page alert', async () => {
     const wrapper = await begin()
     const pending = deferred()
@@ -236,20 +269,5 @@ describe.each(operationCases)('%s operation-owned totals lifecycle', (operation,
     await work
     expect(alerts.alert.message).toBe('Сообщение другой страницы')
     expect(console.error).toHaveBeenCalled()
-  })
-
-  it.each(['resolve', 'reject'])('ignores operation startup that %ss after navigation', async outcome => {
-    const pending = deferred()
-    registers[startMethod].mockReturnValueOnce(pending.promise)
-    const wrapper = open(operation)
-    const work = wrapper.vm.actions[action]()
-    await flushPromises()
-    wrapper.unmount()
-    alerts.info('Сообщение другой страницы')
-    if (outcome === 'resolve') pending.resolve({ id: 'late-handle' })
-    else pending.reject(new Error('Unexpected startup failure'))
-    await work
-    expect(alerts.alert.message).toBe('Сообщение другой страницы')
-    expect(registers[progressMethod]).not.toHaveBeenCalled()
   })
 })

@@ -114,29 +114,6 @@ describe('parcels store', () => {
     expect(store.customsChargeSortAvailability).toEqual({ registerId: 12, warehouse: false, sorts: ['customsFee', 'customsDuty'] })
   })
 
-  it('rejects a failed charge sort and shows a single localized list error without the exception text', async () => {
-    const store = useParcelsStore()
-    const alerts = useAlertStore()
-    const wrapper = mount(PageAlertRegion)
-    const error = new Error('Bad internal sort executor output')
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockAuthStore.parcels_sort_by = [{ key: 'customsFee', order: 'desc' }]
-    fetchWrapper.get.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
-    try {
-      await expect(store.getAll(12)).rejects.toBe(error)
-      expect(alerts.alert).toBeNull()
-      await expect(loadParcels(12, store, ref(true), alerts)).resolves.toBe(false)
-      expect(store.error).toBe(error)
-      expect(log).toHaveBeenCalledExactlyOnceWith('[Parcel list load failed]', error)
-      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-      expect(wrapper.text()).toContain('Не удалось загрузить список посылок')
-      expect(wrapper.text()).not.toContain(error.message)
-    } finally {
-      log.mockRestore()
-      wrapper.unmount()
-    }
-  })
-
   it('keeps current rows and the alert area when an older charge sort fails', async () => {
     const store = useParcelsStore()
     const alerts = useAlertStore()

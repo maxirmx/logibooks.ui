@@ -30,19 +30,11 @@ const {
   navigateToEditParcel,
   setDefect,
   clearDefect,
-  clearExtId,
-  applyExtIdChange,
-  startParcelExtIdMonitor,
-  stopParcelExtIdMonitor
 } = vi.hoisted(() => ({
   loadParcels: vi.fn().mockResolvedValue(),
   navigateToEditParcel: vi.fn(),
   setDefect: vi.fn().mockResolvedValue(true),
   clearDefect: vi.fn().mockResolvedValue(true),
-  clearExtId: vi.fn().mockResolvedValue(true),
-  applyExtIdChange: vi.fn(),
-  startParcelExtIdMonitor: vi.fn().mockResolvedValue(),
-  stopParcelExtIdMonitor: vi.fn().mockResolvedValue()
 }))
 
 const mockItems = ref([
@@ -144,9 +136,7 @@ vi.mock('@/stores/parcels.store.js', () => ({
     error: mockError,
     totalCount: mockTotalCount,
     setDefect,
-    clearDefect,
-    clearExtId,
-    applyExtIdChange
+    clearDefect
   })
 }))
 
@@ -156,9 +146,7 @@ vi.mock('@/stores/scanjobs.store.js', () => ({
     getById: manualScanApi.getById,
     scanParcel: manualScanApi.scanParcel, scanParcels: manualScanApi.scanParcels,
     startScanJobsListMonitor: vi.fn().mockResolvedValue(true),
-    stopScanJobsListMonitor: vi.fn().mockResolvedValue(true),
-    startParcelExtIdMonitor,
-    stopParcelExtIdMonitor
+    stopScanJobsListMonitor: vi.fn().mockResolvedValue(true)
   })
 }))
 
@@ -415,56 +403,16 @@ describe('WbrParcels_WhList.vue', () => {
 
   })
 
-  it('shows and clears KGT number only for admins', async () => {
+  it('hides the KGT number column and clear action for administrators', async () => {
     isAdmin.value = true
     const wrapper = mount(WbrParcelsWhList, {
       props: { registerId: 1 },
       global: { stubs: globalStubs }
     })
-
     await resolveAll()
-    loadParcels.mockClear()
-
-    const clearExtIdAction = wrapper.get('[data-testid="clear-ext-id-action"]')
-    expect(clearExtIdAction.attributes('aria-label')).toBe('Очистить номер КГТ')
-    expect(clearExtIdAction.attributes('title')).toBe('Очистить номер КГТ')
-    expect(clearExtIdAction.attributes('disabled')).toBeUndefined()
-
-    await clearExtIdAction.trigger('click')
-    await resolveAll()
-
-    expect(clearExtId).toHaveBeenCalledWith(1)
-    expect(loadParcels).toHaveBeenCalledWith(
-      1,
-      expect.any(Object),
-      expect.objectContaining({ value: true }),
-      expect.any(Object),
-      { showMarkedByPartner: true }
-    )
-  })
-
-  it('subscribes to KGT number changes and patches matching register events', async () => {
-    mount(WbrParcelsWhList, {
-      props: { registerId: 1 },
-      global: { stubs: globalStubs }
-    })
-
-    await resolveAll()
-
-    expect(startParcelExtIdMonitor).toHaveBeenCalledWith(
-      1,
-      expect.objectContaining({ onChanged: expect.any(Function) })
-    )
-
-    const onChanged = startParcelExtIdMonitor.mock.calls[0][1].onChanged
-    const matchingChange = { registerId: 1, parcelId: 1, extId: '78', revision: 2 }
-    const otherRegisterChange = { registerId: 2, parcelId: 1, extId: '79', revision: 3 }
-
-    onChanged(matchingChange)
-    onChanged(otherRegisterChange)
-
-    expect(applyExtIdChange).toHaveBeenCalledTimes(1)
-    expect(applyExtIdChange).toHaveBeenCalledWith(matchingChange)
+    expect(wrapper.find('[data-testid="clear-ext-id-action"]').exists()).toBe(false)
+    expect(wrapper.getComponent({ name: 'v-data-table-server' }).props('headers').map(({ key }) => key)).not.toContain('extId')
+    wrapper.unmount()
   })
 
   it('clears defect from row action and reloads parcels for shift lead', async () => {

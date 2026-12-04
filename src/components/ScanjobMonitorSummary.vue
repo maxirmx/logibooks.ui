@@ -39,7 +39,7 @@ const props = defineProps({
         <div class="monitor-summary-label">Очередь печати</div>
         <div class="monitor-summary-value">{{ props.printQueue.queued }}{{ props.printQueue.paused ? ' — приостановлена' : '' }}</div>
         <div data-testid="auto-print-status">
-          Автомаркировка: {{ props.printQueue.mode === 'KGT' ? 'КГТ' : props.printQueue.mode === 'TJ' ? 'Таджикистан' : 'отключена' }}{{ props.printQueue.paused ? ' — приостановлена' : '' }}
+          Автомаркировка: {{ props.printQueue.paused ? 'приостановлена' : props.printQueue.armed ? 'включена' : 'отключена' }}
         </div>
         <PrintRecoveryDetails :failed="props.printQueue.failed" :overflow="props.printQueue.overflow" :retained="props.printQueue.recoveryRequired" />
       </div>

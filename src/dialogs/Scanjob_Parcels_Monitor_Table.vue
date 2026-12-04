@@ -12,7 +12,6 @@ import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/auth.store.js'
 import MonitorLabelActions from '@/components/MonitorLabelActions.vue'
 import ActionButton from '@/components/ActionButton.vue'
-import { canClearParcelExtId } from '@/helpers/parcel.ext-id.helpers.js'
 import ClickableCell from '@/components/ClickableCell.vue'
 import CorrectedWeightDisplay from '@/components/CorrectedWeightDisplay.vue'
 import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
@@ -44,7 +43,7 @@ const props = defineProps({
   selectedParcelId: { type: [Number, String], default: null }
 })
 
-const emit = defineEmits(['edit-parcel', 'set-defect', 'clear-defect', 'clear-ext-id'])
+const emit = defineEmits(['edit-parcel', 'set-defect', 'clear-defect'])
 
 const authStore = useAuthStore()
 const {
@@ -59,13 +58,6 @@ const manualScan = inject(MANUAL_PARCEL_SCAN_KEY, null)
 const isParcelCellDisabled = computed(() => props.loading || manualScan?.locked.value || !canFollowParcelEditRoute.value)
 const areActionsBusy = computed(() => props.loading || props.defectActionLoading || manualScan?.locked.value)
 const areDefectActionsBusy = computed(() => areActionsBusy.value || props.readOnly)
-const isAdminUser = computed(() => Boolean(authStore.isAdmin?.value ?? authStore.isAdmin))
-function isClearExtIdDisabled(item) {
-  return areDefectActionsBusy.value || !canClearParcelExtId(item, authStore)
-}
-function clearExtId(item) {
-  if (!isClearExtIdDisabled(item)) emit('clear-ext-id', item)
-}
 const selectedParcelIdNumber = computed(() => toNumberOrNull(props.selectedParcelId))
 const dataTableRef = ref(null)
 const currentPageItems = ref(null)
@@ -292,9 +284,6 @@ watch(
     <template #[`item.actions`]="{ item }">
       <div class="actions-container" @click.stop>
         <ParcelScanAction v-if="parcelScanId(item) != null" :parcels="[item]" :selection="selection" />
-        <ActionButton v-if="isAdminUser" :item="item" icon="fa-solid fa-broom"
-          tooltip-text="Очистить номер КГТ" aria-label="Очистить номер КГТ"
-          data-testid="scanjob-clear-ext-id-action" :disabled="isClearExtIdDisabled(item)" @click="clearExtId" />
         <ActionButton
           :item="item"
           icon="fa-solid fa-person-circle-xmark"
@@ -347,10 +336,6 @@ watch(
 
     <template #[`item.shk`]="{ item }">
       <ClickableCell :item="item" :display-value="valueOrDash(item.shk)" :cell-class="parcelCellClass()" :disabled="isParcelCellDisabled" @click="editParcel(item)" />
-    </template>
-
-    <template #[`item.extId`]="{ item }">
-      <ClickableCell :item="item" :display-value="valueOrDash(item.extId)" :cell-class="parcelCellClass()" :disabled="isParcelCellDisabled" @click="editParcel(item)" />
     </template>
 
     <template #[`item.sticker`]="{ item }">

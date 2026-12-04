@@ -20,7 +20,8 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
   const controlBusy = ref(false)
   const checkingAvailability = ref(false)
   let availabilityCheck = null
-  const preferredMode = ref('Off')
+  const savedAutoPrintEnabled = ref(false)
+  const autoPrintEnabled = computed(() => Boolean(qz.state.printer) && savedAutoPrintEnabled.value)
   const recovery = ref(null)
   const scope = reactive({ scanJobId: null, userId: null, active: false })
   let scopeOwner = null
@@ -45,7 +46,7 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
   const queueStatus = computed(() => ({
     queued: state.queued,
     paused: state.paused || Boolean(recovery.value),
-    mode: recovery.value ? preferredMode.value : state.mode,
+    armed: state.armed,
     failed: state.failed || recovery.value?.failed,
     overflow: state.overflow || recovery.value?.overflow,
     recoveryRequired: Boolean(recovery.value)
@@ -58,7 +59,7 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
   function readPreferences() {
     qz.restoreSelection()
     const saved = localStorage.getItem(PRINT_MODE_STORAGE_KEY)
-    preferredMode.value = ['KGT', 'TJ'].includes(saved) ? saved : 'Off'
+    savedAutoPrintEnabled.value = saved === 'TJ'
   }
   try { readPreferences() } catch (error) { showError(error) }
 
@@ -96,14 +97,14 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
     const captured = { ...target, scanJobId: scope.scanJobId }
     return printTarget(captured)
   }
-  async function saveSettings({ printer, mode: nextMode }) {
+  async function saveSettings({ printer, autoPrintEnabled: enabled }) {
     if (controlBusy.value || state.busy) return false
     controlBusy.value = true
     let previous = null
     let changed = false
     try {
-      if (!['Off', 'KGT', 'TJ'].includes(nextMode)) throw printingError('InvalidData')
-      if (!printer && nextMode !== 'Off') throw printingError('NoSelection')
+      if (typeof enabled !== 'boolean') throw printingError('InvalidData')
+      if (!printer && enabled) throw printingError('NoSelection')
       if (printer && printer !== qz.state.printer && !qz.state.printers.includes(printer)) throw printingError('PrinterMissing')
       previous = { printer: localStorage.getItem(PRINTER_STORAGE_KEY), mode: localStorage.getItem(PRINT_MODE_STORAGE_KEY) }
       retainRecovery()
@@ -112,10 +113,10 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
       if (!printer) qz.clearSelection()
       else if (qz.state.connected || printer !== qz.state.printer) qz.select(printer)
       else localStorage.setItem(PRINTER_STORAGE_KEY, printer)
-      localStorage.setItem(PRINT_MODE_STORAGE_KEY, nextMode)
-      preferredMode.value = nextMode
-      await restoreMode(scopeVersion)
-      if (nextMode === 'Off') recovery.value = null
+      localStorage.setItem(PRINT_MODE_STORAGE_KEY, enabled ? 'TJ' : 'Off')
+      savedAutoPrintEnabled.value = enabled
+      await restoreAutoPrint(scopeVersion)
+      if (!enabled) recovery.value = null
       return true
     } catch (error) {
       if (changed) {
@@ -143,11 +144,11 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
     } finally { controlBusy.value = false }
   }
   async function reprint() { if (!busy.value && state.last) return printTarget({ ...state.last }) }
-  async function restoreMode(version) {
+  async function restoreAutoPrint(version) {
     // Navigation and settings synchronization must not bypass an unresolved failed scan or overflow.
-    if (recovery.value || version !== scopeVersion || !scope.active || !scope.userId || !qz.state.connected || !qz.state.printer || preferredMode.value === 'Off') return
+    if (recovery.value || version !== scopeVersion || !scope.active || !scope.userId || !qz.state.connected || !qz.state.printer || !autoPrintEnabled.value) return
     controlBusy.value = true
-    try { await coordinator.arm(preferredMode.value) }
+    try { await coordinator.arm() }
     finally { controlBusy.value = false }
   }
   function bindScope(owner, scanJobId, userId, active) {
@@ -169,7 +170,7 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
           }
         }
         // Scope restoration is background work with no initiating UI operation.
-        try { await restoreMode(version) }
+        try { await restoreAutoPrint(version) }
         catch (error) { showError(error) }
       })
       .catch((error) => reportError(error, { context: 'local printing scope cleanup' }))
@@ -190,7 +191,7 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
       retainRecovery()
       await coordinator.disarm()
       readPreferences()
-      await restoreMode(version)
+      await restoreAutoPrint(version)
     } catch (error) { showError(error) }
   }
   async function shutdown() {
@@ -200,7 +201,7 @@ export const useLabelPrintingStore = defineStore('labelPrinting', () => {
     try { await qz.disconnect() }
     catch (error) { reportError(error, { context: 'local printing disconnect' }) }
   }
-  return { qzState: qz.state, state, scope, preferredMode, recovery, settingsActive, controlBusy,
+  return { qzState: qz.state, state, scope, autoPrintEnabled, recovery, settingsActive, controlBusy,
     busy, operationInProgress, queueStatus, refreshPrinters, setSettingsActive, printParcel,
     saveSettings, retry, reprint, bindScope, unbindScope, syncSettings, shutdown }
 })

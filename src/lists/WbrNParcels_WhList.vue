@@ -12,7 +12,6 @@ import LocalLabelPrinting from '@/components/LocalLabelPrinting.vue'
 import MonitorLabelActions from '@/components/MonitorLabelActions.vue'
 import { LABEL_PRINTING_KEY } from '@/helpers/label.printing.helpers.js'
 import { useParcelsStore } from '@/stores/parcels.store.js'
-import { useScanjobsStore } from '@/stores/scanjobs.store.js'
 import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
 import { useWarehousesStore } from '@/stores/warehouses.store.js'
@@ -22,7 +21,6 @@ import router from '@/router'
 import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
 import { buildPageOptions } from '@/helpers/pagination.helpers.js'
 import { buildParcelListHeading } from '@/helpers/register.heading.helpers.js'
-import { reportError } from '@/helpers/error.helpers.js'
 import { loadParcels } from '@/helpers/parcels.list.helpers.js'
 import {
   scanjobCheckStatusProjectionKind,
@@ -50,10 +48,6 @@ import {
   getClearParcelDefectErrorMessage,
   getSetParcelDefectErrorMessage
 } from '@/helpers/parcel.defect.helpers.js'
-import {
-  canClearParcelExtId,
-  getClearParcelExtIdErrorMessage
-} from '@/helpers/parcel.ext-id.helpers.js'
 import { storeToRefs } from 'pinia'
 import { useDebouncedFilterSync } from '@/composables/useDebouncedFilterSync.js'
 import { useParcelEditAccess } from '@/composables/useParcelEditAccess.js'
@@ -68,7 +62,6 @@ const props = defineProps({
 const emit = defineEmits(['close', 'clear-box-scope'])
 
 const parcelsStore = useParcelsStore()
-const scanJobsStore = useScanjobsStore()
 const parcelStatusStore = useParcelStatusesStore()
 const registersStore = useRegistersStore()
 const warehousesStore = useWarehousesStore()
@@ -118,7 +111,6 @@ const registerLoading = computed(() => Boolean(registersStore.item?.loading))
 const isInitializing = ref(true)
 const isComponentMounted = ref(true)
 const runningAction = ref(false)
-const isAdminUser = computed(() => Boolean(authStore.isAdmin?.value ?? authStore.isAdmin))
 const readOnly = computed(() => registersStore.item?.readOnly === true)
 const scanScopeKey = computed(() => JSON.stringify([
   props.registerId, props.boxId, authStore.parcels_filter_id,
@@ -171,7 +163,6 @@ const headers = computed(() => [
   },
   { title: 'Зона', key: 'zone', align: 'start' },
   { title: wbrnRegisterColumnTitles.statusId, key: 'statusId', align: 'start' },
-  { title: wbrnRegisterColumnTitles.extId, key: 'extId', align: 'start' },
   { title: wbrnRegisterColumnTitles.shk, key: 'shk', align: 'start' },
   { title: wbrnRegisterColumnTitles.sticker, key: 'sticker', align: 'start', sortable: false },
   {
@@ -302,11 +293,6 @@ async function initializeList() {
     if (!isComponentMounted.value) return
 
     await warehousesStore.ensureOpsLoaded()
-    if (!isComponentMounted.value) return
-
-    await scanJobsStore.startParcelExtIdMonitor(props.registerId, {
-      onChanged: handleParcelExtIdChanged
-    })
   } catch (error) {
     if (isComponentMounted.value) {
       alertStore.error(error, {
@@ -329,9 +315,6 @@ onUnmounted(() => {
   if (watcherStop) {
     watcherStop()
   }
-  scanJobsStore.stopParcelExtIdMonitor().catch((error) => {
-    reportError(error, { context: 'warehouse parcel monitor cleanup' })
-  })
 })
 
 function closeList() {
@@ -373,16 +356,6 @@ async function clearParcelDefect(item) {
   await runParcelAction(item, parcelsStore.clearDefect, getClearParcelDefectErrorMessage)
 }
 
-async function clearParcelExtId(item) {
-  if (!canClearParcelExtId(item, authStore)) return
-  await runParcelAction(item, parcelsStore.clearExtId, getClearParcelExtIdErrorMessage)
-}
-
-function handleParcelExtIdChanged(change) {
-  const changeRegisterId = change?.registerId
-  if (changeRegisterId != null && Number(changeRegisterId) !== Number(props.registerId)) return
-  parcelsStore.applyExtIdChange(change)
-}
 </script>
 
 <template>
@@ -458,19 +431,6 @@ function handleParcelExtIdChanged(change) {
         <template #[`item.actions`]="{ item }">
           <div class="actions-container" @click.stop>
             <ParcelScanAction :parcels="[item]" :selection="selection" />
-            <ActionButton
-              :item="item"
-              icon="fa-solid fa-broom"
-              tooltip-text="Очистить номер КГТ"
-              aria-label="Очистить номер КГТ"
-              title="Очистить номер КГТ"
-              data-testid="clear-ext-id-action"
-              @click="clearParcelExtId"
-              :disabled="
-                readOnly || runningAction || manualScan.locked.value || loading || !canClearParcelExtId(item, authStore)
-              "
-              v-if="isAdminUser"
-            />
             <ActionButton
               :item="item"
               icon="fa-solid fa-person-circle-xmark"

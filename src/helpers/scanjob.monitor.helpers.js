@@ -67,7 +67,6 @@ export const scanjobOzonParcelHeaders = [
 
 export const scanjobWbrParcelHeaders = [
   ...scanjobParcelScanHeaders,
-  { title: wbrRegisterColumnTitles.extId, key: 'extId', align: 'start' },
   { title: wbrRegisterColumnTitles.shk, key: 'shk', align: 'start' },
   { title: wbrRegisterColumnTitles.sticker, key: 'sticker', align: 'start' },
   { title: wbrRegisterColumnTitles.stickerCode, key: 'stickerCode', align: 'start' },
@@ -79,7 +78,6 @@ export const scanjobWbrParcelHeaders = [
 
 export const scanjobWbrNParcelHeaders = [
   ...scanjobParcelScanHeaders,
-  { title: wbrnRegisterColumnTitles.extId, key: 'extId', align: 'start' },
   { title: wbrnRegisterColumnTitles.shk, key: 'shk', align: 'start' },
   { title: wbrnRegisterColumnTitles.sticker, key: 'sticker', align: 'start' },
   { title: wbrnRegisterColumnTitles.stickerCode, key: 'stickerCode', align: 'start' },

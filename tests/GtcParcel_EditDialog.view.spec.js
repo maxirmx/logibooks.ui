@@ -62,9 +62,9 @@ const registersMock = {
   item: ref({ id: 1, customsProcedureCode: 40 }),
   ops: {
     passportCheckStatuses: [
-      { value: 0, code: 'NotChecked', name: 'Не проверен' },
-      { value: 10, code: 'InProgress', name: 'В процессе' },
-      { value: 30, code: 'Checked', name: 'Проверен' }
+      { value: 0, name: 'Не проверен' },
+      { value: 10, name: 'В процессе' },
+      { value: 20, name: 'Проверен' }
     ]
   },
   getById: vi.fn().mockResolvedValue({ id: 1, customsProcedureCode: 40 }),
@@ -138,7 +138,7 @@ describe('GtcParcel_EditDialog passport verification', () => {
       productLink: 'http://example.com',
       passportSeries: 'AA',
       passportNumber: '123456',
-      passportCheckStatus: 30
+      passportCheckStatus: 20
     }
     parcelsMock.update.mockResolvedValue()
     parcelsMock.generate.mockResolvedValue()
@@ -199,9 +199,9 @@ describe('GtcParcel_EditDialog passport verification', () => {
 
     const passportField = wrapper.findComponent({ name: 'PassportNumberWithActions' })
     expect(passportField.exists()).toBe(true)
-    passportField.vm.$emit('check')
+    passportField.vm.$emit('check', true)
     await resolveAll()
-    expect(parcelsMock.checkPassport).toHaveBeenCalledWith(5)
+    expect(parcelsMock.checkPassport).toHaveBeenCalledWith(5, true)
 
     passportField.vm.$emit('clear')
     await resolveAll()
@@ -211,7 +211,7 @@ describe('GtcParcel_EditDialog passport verification', () => {
     parcelsMock.checkPassport.mockClear()
     alertErrorMock.mockClear()
     registersMock.getById.mockRejectedValueOnce(new Error('register refresh failed'))
-    passportField.vm.$emit('check')
+    passportField.vm.$emit('check', true)
     await resolveAll()
     expect(alertErrorMock).toHaveBeenCalledOnce()
     expect(parcelsMock.update).not.toHaveBeenCalled()

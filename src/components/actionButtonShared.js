@@ -20,6 +20,7 @@ export function buildActionButtonClasses(props, attrs = {}) {
       'anti-btn-green': props.variant === 'green',
       'anti-btn-red': props.variant === 'red',
       'anti-btn-blue': props.variant === 'blue',
+      'anti-btn-yellow': props.variant === 'yellow',
       'anti-btn-magenta': props.variant === 'magenta'
     },
     attrs.class

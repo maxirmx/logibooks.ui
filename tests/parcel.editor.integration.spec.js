@@ -60,9 +60,9 @@ const gtcEditor = ['GTC', GtcEditor, GTC_COMPANY_ID]
 const editors = [ozonEditor, wbrEditor, wbrnEditor, gtcEditor]
 const wrappers = []
 const actionStub = {
-  props: ['tooltipText', 'disabled'],
+  props: ['tooltipText', 'disabled', 'variant'],
   emits: ['click'],
-  template: '<button type="button" :disabled="disabled" :aria-label="tooltipText" @click="$emit(\'click\')"><slot /></button>'
+  template: '<button type="button" :disabled="disabled" :aria-label="tooltipText" :data-variant="variant" @click="$emit(\'click\')"><slot /></button>'
 }
 const stubs = {
   ActionButton: actionStub,
@@ -134,7 +134,7 @@ beforeEach(() => {
     }
     if (url.endsWith('/registers/ops')) return {
       customsProcedures: [{ code: 40, isExport: false }], transportationTypes: [], incoterms: ['CIP'],
-      passportCheckStatuses: [{ value: 0, code: 'NotChecked', name: 'Не проверен' }, { value: 30, code: 'Checked', name: 'Проверен' }]
+      passportCheckStatuses: [{ value: 0, name: 'Не проверен' }, { value: 20, name: 'Проверен' }]
     }
     if (/\/registers\/nextparcels\//.test(url)) return neighbors
     if (/\/registers\/\d+$/.test(url)) return { id: Number(url.split('/').at(-1)), registerType, customsProcedureCode: registerProcedure, theOtherCountryCode: registerCountry, ...registerWeights }
@@ -154,6 +154,57 @@ afterEach(async () => {
 })
 
 describe.each(editors)('%s editor with real forms and stores', (_name, component, type) => {
+  it('saves before checking passport presence and keeps the editor open for retry and full validation', async () => {
+    registerType = type
+    useAuthStore().user = { roles: ['sr-logist'] }
+    const wrapper = mountEditor(component)
+    await settle()
+    await input(wrapper).setValue('Черновик для проверки')
+
+    const presenceUrl = 'http://test/api/parcels/3/check-passport?validateWithAgredator=false'
+    const fullUrl = 'http://test/api/parcels/3/check-passport'
+    const post = transport.post.getMockImplementation()
+    let rejectPresence = true
+    transport.post.mockImplementation(async (url, ...args) => {
+      if (url === presenceUrl && rejectPresence) {
+        rejectPresence = false
+        throw new Error('Не удалось проверить наличие паспортных данных')
+      }
+      return post(url, ...args)
+    })
+    const presence = action(wrapper, 'Сохранить и проверить наличие паспортных данных')
+    expect(presence.attributes('data-variant')).toBe('yellow')
+
+    await presence.trigger('click')
+    await settle()
+
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось проверить наличие паспортных данных')
+    expect(input(wrapper).element.value).toBe('Черновик для проверки')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
+
+    await action(wrapper, 'Сохранить и проверить наличие паспортных данных').trigger('click')
+    await settle()
+    await action(wrapper, 'Сохранить и проверить паспорт').trigger('click')
+    await settle()
+
+    const checks = transport.post.mock.calls
+      .map(([url], index) => [url, transport.post.mock.invocationCallOrder[index]])
+      .filter(([url]) => url.startsWith(fullUrl))
+    expect(checks.map(([url]) => url)).toEqual([presenceUrl, presenceUrl, fullUrl])
+    const saves = transport.put.mock.calls
+      .map(([url, values], index) => ({ url, values, order: transport.put.mock.invocationCallOrder[index] }))
+      .filter(({ url }) => url === 'http://test/api/parcels/3')
+    expect(saves).toHaveLength(3)
+    saves.forEach(({ values, order }, index) => {
+      expect(values.productName).toBe('Черновик для проверки')
+      expect(order).toBeLessThan(checks[index][1])
+    })
+    expect(router.push).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
   it('blocks pending XML export visibly and preserves the draft for a corrected retry', async () => {
     registerType = type
     if (type === WBRN_REGISTER_ID) registerProcedure = 10

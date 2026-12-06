@@ -24,7 +24,7 @@ vi.mock('@/helpers/error.helpers.js', async importOriginal => ({ ...await import
 
 const registerOps = {
   customsProcedures: [], transportationTypes: [], incoterms: [{ value: 1, name: 'EXW' }],
-  passportCheckStatuses: [{ value: 30, code: 'NotExists', name: 'Несуществующий' }]
+  passportCheckStatuses: [{ value: 30, name: 'Несуществующий' }]
 }
 const filter = {
   id: 1, name: 'Мой фильтр', excludedParcelStatusIds: [2],

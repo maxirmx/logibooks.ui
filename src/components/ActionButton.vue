@@ -160,6 +160,11 @@ const forwardedAttrs = computed(() => {
   color: #2196f3 !important;
 }
 
+.anti-btn-yellow,
+.anti-btn-yellow .button-o-c {
+  color: var(--passport-presence-check-color) !important;
+}
+
 .anti-btn-magenta {
   color: #a918c2 !important;
 }

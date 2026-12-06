@@ -74,9 +74,9 @@ const registerOps = {
   ],
   transportationTypes: [],
   passportCheckStatuses: [
-    { value: 0, code: 'NotChecked', name: 'Не проверен' },
-    { value: 10, code: 'CheckError', name: 'Ошибка проверки' },
-    { value: 30, code: 'Checked', name: 'Проверен' }
+    { value: 0, name: 'Не проверен' },
+    { value: 5, name: 'Ошибка проверки' },
+    { value: 20, name: 'Проверен' }
   ]
 }
 const startReconciliation = vi.fn().mockResolvedValue({ id: 'op' })
@@ -160,15 +160,6 @@ vi.mock('@/helpers/parcels.list.helpers.js', async () => {
     ...actual,
     loadParcels,
     navigateToEditParcel,
-    getRowPropsForParcel: (data, passportStatuses = []) => ({
-      class: passportStatuses.some(
-        (status) =>
-          Number(status?.value) === Number(data?.item?.passportCheckStatus) &&
-          ['CheckError', 'Invalid', 'NotExists'].includes(status?.code)
-      )
-        ? 'parcel-has-issues'
-        : ''
-    }),
     filterGenericTemplateHeadersForParcel: (headers) =>
       headers.filter(
         (header) =>
@@ -354,7 +345,7 @@ const sampleParcel = {
   recipientCity: 'Ташкент',
   recipientAddress: 'ул. Навои, 1',
   passportNumber: 'AA1234567',
-  passportCheckStatus: 30,
+  passportCheckStatus: 20,
   statusId: 5,
   dTag: 'DT-1',
   customsFee: 689,
@@ -473,7 +464,7 @@ const globalStubs = {
         <button data-testid="update-parcels-status" @click="$emit('update:parcelsStatus', 5)"></button>
         <button data-testid="update-parcels-check-status-sw" @click="$emit('update:parcelsCheckStatusSw', 16)"></button>
         <button data-testid="update-parcels-check-status-fc" @click="$emit('update:parcelsCheckStatusFc', 16)"></button>
-        <button data-testid="update-passport-check-status" @click="$emit('update:parcelsPassportCheckStatus', 30)"></button>
+        <button data-testid="update-passport-check-status" @click="$emit('update:parcelsPassportCheckStatus', 20)"></button>
         <button data-testid="update-hide-legacy" @click="$emit('update:parcelsHideLegacyRestrictions', true)"></button>
         <button data-testid="update-tnved-search" @click="$emit('update:localTnvedSearch', '6403')"></button>
         <button data-testid="update-number-search" @click="$emit('update:localParcelNumberSearch', 'SHK')"></button>
@@ -807,7 +798,7 @@ describe('WbrNParcels_List.vue', () => {
     ).toBe('5')
     expect(
       parcelMultiSelectOptions.getBaseRowClass({
-        item: { ...sampleParcel, passportCheckStatus: 10 }
+        item: { ...sampleParcel, passportCheckStatus: 5 }
       })
     ).toBe('parcel-has-issues')
     const icon = wrapper.get('[data-testid="passport-check-status-icon"]')
@@ -822,7 +813,7 @@ describe('WbrNParcels_List.vue', () => {
     expect(headerActions.finishPassportCheck).toHaveBeenCalled()
 
     await wrapper.get('[data-testid="update-passport-check-status"]').trigger('click')
-    expect(parcelsPassportCheckStatus.value).toBe(30)
+    expect(parcelsPassportCheckStatus.value).toBe(20)
     wrapper.unmount()
 
     registerItem.customsProcedureCode = CUSTOMS_PROCEDURE_EXPORT
@@ -843,7 +834,7 @@ describe('WbrNParcels_List.vue', () => {
     expect(wrapper.find('[data-testid="passport-check-status-icon"]').exists()).toBe(false)
     expect(
       parcelMultiSelectOptions.getBaseRowClass({
-        item: { ...sampleParcel, passportCheckStatus: 10 }
+        item: { ...sampleParcel, passportCheckStatus: 5 }
       })
     ).toBe('')
     wrapper.unmount()

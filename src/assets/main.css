@@ -30,6 +30,7 @@ This file is a part of Logibooks ui application
   --parcel-has-issues-color: #d3223f;
   --check-status-has-issues-color: #d32f2f;
   --check-status-not-checked-color: #1976d2;
+  --passport-presence-check-color: #ad7b00;
   --check-status-no-issues-color: #388e3c;
   --check-status-approved-with-excise-color: #d84315;
   --check-status-approved-with-notification-color: #ce15d8;
@@ -1551,6 +1552,10 @@ a,
 
 .passport-check-status__icon--color-no-issues {
   color: var(--check-status-no-issues-color);
+}
+
+.passport-check-status__icon--color-presence-only {
+  color: var(--passport-presence-check-color);
 }
 
 .passport-check-status__icon--color-not-checked {

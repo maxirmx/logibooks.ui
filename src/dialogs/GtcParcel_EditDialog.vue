@@ -168,7 +168,7 @@ const showPassportVerification = computed(
 const passportCheckStatuses = computed(() => registersStore.ops?.passportCheckStatuses || [])
 const passportIdentityFields = ['lastName', 'firstName', 'passportSeries', 'passportNumber']
 const passportCheckInProgress = computed(() =>
-  isPassportCheckInProgress(passportCheckStatuses.value, item.value?.passportCheckStatus)
+  isPassportCheckInProgress(item.value?.passportCheckStatus)
 )
 
 function effectivePassportCheckStatus(values) {
@@ -797,7 +797,7 @@ async function onLookup(values, setFieldValue) {
               "
               :input-disabled="readOnly || passportCheckInProgress"
               :check-disabled="readOnly || passportCheckInProgress"
-              @check="runCheckStatusAction(values, parcelsStore.checkPassport, 'check')"
+              @check="(validateWithAgredator) => runCheckStatusAction(values, (id) => parcelsStore.checkPassport(id, validateWithAgredator), 'check')"
               @clear="runCheckStatusAction(values, parcelsStore.clearPassportCheck, 'clear')"
             />
             <GtcFormField name="passportIssueDate" type="date" :errors="errors" :fullWidth="false" />

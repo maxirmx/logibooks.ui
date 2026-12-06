@@ -679,8 +679,9 @@ export const useParcelsStore = defineStore('parcels', () => {
     return true
   }
 
-  async function checkPassport(id) {
-    await runParcelMutation(id, () => fetchWrapper.post(`${baseUrl}/${id}/check-passport`))
+  async function checkPassport(id, validateWithAgredator = true) {
+    const query = validateWithAgredator ? '' : '?validateWithAgredator=false'
+    await runParcelMutation(id, () => fetchWrapper.post(`${baseUrl}/${id}/check-passport${query}`))
     return true
   }
 

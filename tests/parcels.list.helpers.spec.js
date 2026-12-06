@@ -92,13 +92,6 @@ describe('Parcels List Helpers', () => {
   })
 
   describe('getRowPropsForParcel', () => {
-    const passportCheckStatuses = [
-      { value: 10, code: 'CheckError' },
-      { value: 30, code: 'Checked' },
-      { value: 40, code: 'NotExists' },
-      { value: 50, code: 'Invalid' }
-    ]
-
     it('should not return issue class for Duplicate2 status without issue bit', async () => {
       const { CheckStatusCode } = await vi.importMock('../src/helpers/check.status.code.js')
       CheckStatusCode.hasIssues.mockReturnValue(false)
@@ -114,20 +107,20 @@ describe('Parcels List Helpers', () => {
       expect(CheckStatusCode.hasIssues).toHaveBeenCalledWith(duplicate2Value)
     })
 
-    it.each([
-      10
-    ])(
-      'should return class for passport check issue status %s',
+    it.each([5, 6, 30, 40])(
+      'should return class for passport check issue status %s when verification is shown',
       async (passportCheckStatus) => {
         const { CheckStatusCode } = await vi.importMock('../src/helpers/check.status.code.js')
         CheckStatusCode.hasIssues.mockReturnValue(false)
 
         const result = getRowPropsForParcel(
           { item: { checkStatus: 0x00010001, passportCheckStatus } },
-          passportCheckStatuses
+          true
         )
 
         expect(result).toEqual({ class: 'parcel-has-issues' })
+        expect(getRowPropsForParcel({ item: { checkStatus: 0x00010001, passportCheckStatus } }, false))
+          .toEqual({ class: '' })
       }
     )
 

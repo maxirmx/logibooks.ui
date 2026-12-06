@@ -751,9 +751,10 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  async function checkPassports(registerId) {
+  async function checkPassports(registerId, validateWithAgredator = true) {
     try {
-      await fetchWrapper.post(`${baseUrl}/${registerId}/check-passports`)
+      const query = validateWithAgredator ? '' : '?validateWithAgredator=false'
+      await fetchWrapper.post(`${baseUrl}/${registerId}/check-passports${query}`)
       return true
     } catch (err) {
       error.value = err

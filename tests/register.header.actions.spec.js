@@ -675,7 +675,7 @@ describe('useRegisterHeaderActions', () => {
     const promise = actions.checkPassports()
 
     await vi.waitFor(() => {
-      expect(registersStore.checkPassports).toHaveBeenCalledWith(1)
+      expect(registersStore.checkPassports).toHaveBeenCalledWith(1, true)
     })
     expect(actions.actionDialog.show).toBe(true)
     expect(actions.actionDialog.title).toBe('Проверка паспортов')
@@ -687,6 +687,34 @@ describe('useRegisterHeaderActions', () => {
     expect(loadParcels).toHaveBeenCalledTimes(1)
     expect(actions.actionDialog.show).toBe(false)
     expect(actions.actionDialog.title).toBe('')
+  })
+
+  it('shows a rejected register presence check once and uses the same mode on retry', async () => {
+    const pinia = createPinia()
+    const alerts = useAlertStore(pinia)
+    const page = mount(PageAlertRegion, { global: { plugins: [pinia] } })
+    const presentError = vi.spyOn(alerts, 'error')
+    registersStore.checkPassports.mockRejectedValueOnce(new Error('Не удалось проверить наличие паспортных данных'))
+    const actions = useRegisterHeaderActions({
+      registersStore, alertStore: alerts, runningAction, tableLoading, registerLoading,
+      loadParcels, isComponentMounted
+    })
+
+    await actions.checkPassports(false)
+    await nextTick()
+
+    expect(page.get('.page-alert-region__content').text()).toBe('Не удалось проверить наличие паспортных данных')
+    expect(presentError).toHaveBeenCalledOnce()
+    expect(loadParcels).not.toHaveBeenCalled()
+    expect(actions.actionDialog.show).toBe(false)
+
+    await actions.checkPassports(false)
+
+    expect(registersStore.checkPassports.mock.calls).toEqual([[1, false], [1, false]])
+    expect(loadParcels).toHaveBeenCalledOnce()
+    expect(presentError).toHaveBeenCalledOnce()
+    alerts.clear()
+    page.unmount()
   })
 
   it('confirms and finishes passport checks, then refreshes register and parcels', async () => {

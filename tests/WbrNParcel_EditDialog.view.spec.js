@@ -79,9 +79,9 @@ const authStore = {
 }
 const registerOps = {
   passportCheckStatuses: [
-    { value: 0, code: 'NotChecked', name: 'Не проверен' },
-    { value: 10, code: 'InProgress', name: 'В процессе' },
-    { value: 30, code: 'Checked', name: 'Проверен' }
+    { value: 0, name: 'Не проверен' },
+    { value: 10, name: 'В процессе' },
+    { value: 20, name: 'Проверен' }
   ]
 }
 
@@ -243,7 +243,7 @@ const baseParcel = {
   recipientCity: 'Ташкент',
   recipientAddress: 'ул. Навои, 1',
   passportNumber: 'AA1234567',
-  passportCheckStatus: 30,
+  passportCheckStatus: 20,
   hasImage: true
 }
 
@@ -466,7 +466,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     await resolveAll()
     expect(runCheckStatusAction).toHaveBeenCalledWith(
       expect.objectContaining({ id: 3 }),
-      parcelCheckPassport,
+      expect.any(Function),
       expect.any(Object),
       expect.any(Object),
       expect.any(Object),
@@ -477,6 +477,8 @@ describe('WbrNParcel_EditDialog.vue', () => {
         beforeAction: expect.any(Function)
       })
     )
+    await runCheckStatusAction.mock.calls.at(-1)[1](3)
+    expect(parcelCheckPassport).toHaveBeenCalledWith(3, true)
     await wrapper.get('[data-tooltip="Очистить"]').trigger('click')
     await resolveAll()
     expect(runCheckStatusAction).toHaveBeenCalledWith(

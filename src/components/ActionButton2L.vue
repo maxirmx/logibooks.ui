@@ -15,6 +15,7 @@ const optionColorClasses = {
   'parcel-has-issues': 'action-button-2l__menu-icon--parcel-has-issues',
   'has-issues': 'action-button-2l__menu-icon--has-issues',
   'not-checked': 'action-button-2l__menu-icon--not-checked',
+  yellow: 'action-button-2l__menu-icon--yellow',
   'no-issues': 'action-button-2l__menu-icon--no-issues',
   'approved-with-excise': 'action-button-2l__menu-icon--approved-with-excise',
   'approved-with-notification': 'action-button-2l__menu-icon--approved-with-notification'
@@ -36,6 +37,7 @@ const props = defineProps({
         'parcel-has-issues',
         'has-issues',
         'not-checked',
+        'yellow',
         'no-issues',
         'approved-with-excise',
         'approved-with-notification'
@@ -399,6 +401,10 @@ defineExpose({
 
 .action-button-2l__menu-icon--not-checked {
   color: var(--check-status-not-checked-color);
+}
+
+.action-button-2l__menu-icon--yellow {
+  color: var(--passport-presence-check-color);
 }
 
 .action-button-2l__menu-icon--no-issues {

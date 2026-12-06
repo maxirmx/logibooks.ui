@@ -19,7 +19,7 @@ const slots = useSlots()
 
 const statusItem = computed(() => props.status ?? resolvePassportCheckStatus(props.statuses, props.value))
 const statusName = computed(() => statusItem.value?.name || '')
-const presentation = computed(() => getPassportCheckStatusPresentation(statusItem.value))
+const presentation = computed(() => getPassportCheckStatusPresentation(statusItem.value?.value ?? props.value))
 const hasDefaultSlot = computed(() => Boolean(slots.default))
 const iconClasses = computed(() => [
   'passport-check-status__icon',

@@ -71,9 +71,9 @@ const registersMock = {
   item: ref({ id: 1, customsProcedureCode: 40 }),
   ops: {
     passportCheckStatuses: [
-      { value: 0, code: 'NotChecked', name: 'Не проверен' },
-      { value: 10, code: 'InProgress', name: 'В процессе' },
-      { value: 30, code: 'Checked', name: 'Проверен' }
+      { value: 0, name: 'Не проверен' },
+      { value: 10, name: 'В процессе' },
+      { value: 20, name: 'Проверен' }
     ]
   },
   getById: vi.fn().mockResolvedValue({ id: 1, customsProcedureCode: 40 }),
@@ -143,7 +143,7 @@ describe('WbrParcel_EditDialog image overlay', () => {
       checkStatus: 0,
       productLink: 'http://example.com',
       passportNumber: 'AA1234567',
-      passportCheckStatus: 30,
+      passportCheckStatus: 20,
       hasImage: true
     }
     parcelsMock.update.mockResolvedValue()
@@ -200,9 +200,9 @@ describe('WbrParcel_EditDialog image overlay', () => {
 
     const passportField = wrapper.findComponent({ name: 'PassportNumberWithActions' })
     expect(passportField.exists()).toBe(true)
-    passportField.vm.$emit('check')
+    passportField.vm.$emit('check', true)
     await resolveAll()
-    expect(parcelsMock.checkPassport).toHaveBeenCalledWith(3)
+    expect(parcelsMock.checkPassport).toHaveBeenCalledWith(3, true)
 
     passportField.vm.$emit('clear')
     await resolveAll()

@@ -213,7 +213,7 @@ const documentOptions = computed(() => {
   return options.map(option => ({ ...option, disabled: option.disabled || (option.requiresDerivedTotals !== false && derivedTotalsPending.value) }))
 })
 
-function run(evt, format) {
+function run(evt, ...args) {
   const isRestrictionValidation = ['validate-sw', 'validate-sw-ex', 'validate-fc'].includes(evt)
   if (
     (['reconcile-register', 'split-register'].includes(evt) && (!reconciliationEligible.value || props.item?.readOnly === true)) ||
@@ -225,8 +225,7 @@ function run(evt, format) {
     (isRestrictionValidation && restrictionCountryMissing.value) ||
     (evt === 'update-weights-from-file' && !weightChangesAllowed.value)
   ) return
-  if (evt === 'download') emit(evt, format)
-  else emit(evt)
+  emit(evt, ...args)
 }
 
 function openInvoiceSettings(selection = InvoiceParcelSelection.All) {
@@ -305,9 +304,15 @@ function openCmrSettings() {
         :disabled="disabled || mutationDisabled"
         :options="[
           {
+            label: 'Проверить наличие паспортных данных',
+            icon: 'fa-solid fa-passport',
+            color: 'yellow',
+            action: () => run('check-passports', false)
+          },
+          {
             label: 'Проверить паспорта',
             icon: 'fa-solid fa-passport',
-            color: 'not-checked',
+            color: 'no-issues',
             action: () => run('check-passports')
           },
           {

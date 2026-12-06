@@ -22,9 +22,9 @@ const props = defineProps({
 
 const emit = defineEmits(['check', 'clear'])
 
-function emitCheck() {
+function emitCheck(validateWithAgredator) {
   if (props.disabled || props.checkDisabled) return
-  emit('check')
+  emit('check', validateWithAgredator)
 }
 
 function emitClear() {
@@ -63,10 +63,23 @@ function emitClear() {
           :item="{}"
           icon="fa-solid fa-passport"
           iconSize="1x"
+          tooltip-text="Сохранить и проверить наличие паспортных данных"
+          aria-label="Сохранить и проверить наличие паспортных данных"
+          variant="yellow"
+          :disabled="disabled || checkDisabled"
+          data-testid="passport-check-presence"
+          @click="emitCheck(false)"
+        />
+        <ActionButton
+          :item="{}"
+          icon="fa-solid fa-passport"
+          iconSize="1x"
           tooltip-text="Сохранить и проверить паспорт"
+          aria-label="Сохранить и проверить паспорт"
+          variant="green"
           :disabled="disabled || checkDisabled"
           data-testid="passport-check-run"
-          @click="emitCheck"
+          @click="emitCheck(true)"
         />
         <ActionButton
           :item="{}"

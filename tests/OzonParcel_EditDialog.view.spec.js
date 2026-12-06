@@ -67,9 +67,9 @@ const registersMock = {
   item: ref({ id: 1, customsProcedureCode: 40 }),
   ops: {
     passportCheckStatuses: [
-      { value: 0, code: 'NotChecked', name: 'Не проверен' },
-      { value: 10, code: 'InProgress', name: 'В процессе' },
-      { value: 30, code: 'Checked', name: 'Проверен' }
+      { value: 0, name: 'Не проверен' },
+      { value: 10, name: 'В процессе' },
+      { value: 20, name: 'Проверен' }
     ]
   },
   getById: vi.fn().mockResolvedValue({ id: 1, customsProcedureCode: 40 }),
@@ -216,7 +216,7 @@ describe('OzonParcel_EditDialog image overlay', () => {
       postalCode: '101000',
       city: 'Москва',
       address: 'Москва, ул. Тестовая, 1',
-      passportCheckStatus: 30
+      passportCheckStatus: 20
     }
 
     const TestWrapper = {
@@ -265,9 +265,9 @@ describe('OzonParcel_EditDialog image overlay', () => {
 
     const passportField = wrapper.findComponent({ name: 'PassportNumberWithActions' })
     expect(passportField.exists()).toBe(true)
-    passportField.vm.$emit('check')
+    passportField.vm.$emit('check', true)
     await resolveAll()
-    expect(parcelsMock.checkPassport).toHaveBeenCalledWith(2)
+    expect(parcelsMock.checkPassport).toHaveBeenCalledWith(2, true)
 
     passportField.vm.$emit('clear')
     await resolveAll()

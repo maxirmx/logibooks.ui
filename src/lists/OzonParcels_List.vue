@@ -159,7 +159,7 @@ const {
   page: parcels_page,
   dataTableRef,
   getBaseRowClass: (data) =>
-    getRowPropsForParcel(data, showPassportVerification.value ? passportCheckStatuses.value : [])
+    getRowPropsForParcel(data, showPassportVerification.value)
       .class,
   onContextMenu: () => {
     if (registersStore.item?.readOnly !== true) showAssignTnvedDialog.value = true

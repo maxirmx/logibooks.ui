@@ -495,13 +495,24 @@ describe('registers store', () => {
       expect(result).toBe(true)
     })
 
-    it('sets error when register passport check fails', async () => {
+    it('posts the presence-only register passport check with the explicit query flag', async () => {
+      fetchWrapper.post.mockResolvedValue(undefined)
+
+      const store = useRegistersStore()
+
+      await expect(store.checkPassports(42, false)).resolves.toBe(true)
+      expect(fetchWrapper.post).toHaveBeenCalledExactlyOnceWith(
+        `${apiUrl}/registers/42/check-passports?validateWithAgredator=false`
+      )
+    })
+
+    it.each([true, false])('sets error when register passport check fails (Agredator: %s)', async (mode) => {
       const error = new Error('Passport check failed')
       fetchWrapper.post.mockRejectedValue(error)
 
       const store = useRegistersStore()
 
-      await expect(store.checkPassports(42)).rejects.toThrow('Passport check failed')
+      await expect(store.checkPassports(42, mode)).rejects.toBe(error)
       expect(store.error).toBe(error)
     })
 

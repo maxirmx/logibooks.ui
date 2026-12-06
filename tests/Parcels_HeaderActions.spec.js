@@ -102,8 +102,10 @@ function setupStores() {
       ],
       transportationTypes: [],
       passportCheckStatuses: [
-        { value: 0, code: 'NotChecked', name: 'Не проверен' },
-        { value: 30, code: 'Checked', name: 'Проверен' }
+        { value: 0, name: 'Не проверен' },
+        { value: 6, name: 'Нет паспортных данных' },
+        { value: 20, name: 'Проверен' },
+        { value: 21, name: 'Есть паспортные данные' }
       ]
     },
     getById: vi.fn().mockResolvedValue(),
@@ -430,7 +432,7 @@ describe.each([
         passportNumber: '123456',
         passportIssuedBy: 'ОВД',
         passportIssueDate: '2020-01-01',
-        passportCheckStatus: 30,
+        passportCheckStatus: 21,
         checkStatus: 0
       }
     ]
@@ -448,12 +450,20 @@ describe.each([
     expect(passportAction).toBeTruthy()
 
     await passportAction.trigger('click')
+    const presenceCheck = wrapper.findAll('.action-button-2l__menu-item')[0]
+    expect(presenceCheck.text()).toBe('Проверить наличие паспортных данных')
+    expect(presenceCheck.get('.action-button-2l__menu-icon--yellow').exists()).toBe(true)
+    await presenceCheck.trigger('click')
+    await resolveAll()
+    expect(registerHeaderActionsMock.checkPassports).toHaveBeenNthCalledWith(1, false)
+
+    await passportAction.trigger('click')
     const startPassportCheck = wrapper
       .findAll('.action-button-2l__menu-item')
       .find((button) => button.text() === 'Проверить паспорта')
     expect(startPassportCheck).toBeTruthy()
     await startPassportCheck.trigger('click')
-    expect(registerHeaderActionsMock.checkPassports).toHaveBeenCalledTimes(1)
+    expect(registerHeaderActionsMock.checkPassports).toHaveBeenNthCalledWith(2)
 
     const filterSelectors = wrapper.findComponent({ name: 'ParcelFilterSelectors' })
     expect(filterSelectors.props('showPassportCheckStatus')).toBe(true)
@@ -461,25 +471,25 @@ describe.each([
       { value: null, title: 'Все' },
       { value: 'problems', title: 'С проблемами' },
       { value: 0, title: 'Не проверен' },
-      { value: 30, title: 'Проверен' }
+      { value: 6, title: 'Нет паспортных данных' },
+      { value: 20, title: 'Проверен' },
+      { value: 21, title: 'Есть паспортные данные' }
     ])
     const icon = wrapper.get('[data-testid="passport-check-status-icon"]')
     expect(icon.attributes('data-icon')).toBe('fa-solid fa-circle-check')
-    expect(icon.classes()).toContain('passport-check-status__icon--color-no-issues')
+    expect(icon.classes()).toContain('passport-check-status__icon--color-presence-only')
+    expect(icon.attributes('aria-label')).toBe('Есть паспортные данные')
     expect(wrapper.text()).toContain('123456')
 
     const issueItem = {
       ...stores.parcels.items.value[0],
-      passportCheckStatus: 10
+      passportCheckStatus: 6
     }
     const visibleMultiSelectOptions = useParcelMultiSelectMock.mock.calls.at(-1)[0]
     getRowPropsForParcel.mockClear()
 
     expect(visibleMultiSelectOptions.getBaseRowClass({ item: issueItem })).toBe('')
-    expect(getRowPropsForParcel).toHaveBeenCalledWith(
-      { item: issueItem },
-      stores.registers.ops.passportCheckStatuses
-    )
+    expect(getRowPropsForParcel).toHaveBeenCalledWith({ item: issueItem }, true)
 
     wrapper.unmount()
     stores.registers.item.customsProcedureCode = null
@@ -495,7 +505,7 @@ describe.each([
     getRowPropsForParcel.mockClear()
 
     expect(hiddenMultiSelectOptions.getBaseRowClass({ item: issueItem })).toBe('')
-    expect(getRowPropsForParcel).toHaveBeenCalledWith({ item: issueItem }, [])
+    expect(getRowPropsForParcel).toHaveBeenCalledWith({ item: issueItem }, false)
 
     hiddenWrapper.unmount()
   })

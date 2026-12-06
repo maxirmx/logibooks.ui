@@ -356,8 +356,8 @@ export function createRegisterActionHandlers(registersStore, alertStore, { mode 
     await registersStore.freezeCheckStatus(item.id)
   }
 
-  async function checkPassports(item) {
-    await registersStore.checkPassports(item.id)
+  async function checkPassports(item, validateWithAgredator) {
+    await registersStore.checkPassports(item.id, validateWithAgredator)
   }
 
   async function finishPassportCheck(item) {
@@ -731,8 +731,8 @@ export function useRegisterHeaderActions({
     }
   }
 
-  async function checkPassportsForCurrentRegister(register) {
-    await checkPassports(register)
+  async function checkPassportsForCurrentRegister(register, validateWithAgredator) {
+    await checkPassports(register, validateWithAgredator)
     await refreshPassportCheckData(register)
   }
 
@@ -757,7 +757,7 @@ export function useRegisterHeaderActions({
     }
   }
 
-  const runCheckPassports = async () => {
+  const runCheckPassports = async (validateWithAgredator = true) => {
     if (generalActionsDisabled.value) return
     if (!(await refreshRegisterForPassportDecision())) return
 
@@ -777,7 +777,10 @@ export function useRegisterHeaderActions({
       if (!confirmed) return
     }
 
-    await runActionWithDialog(checkPassportsForCurrentRegister, 'check-passports')
+    await runActionWithDialog(
+      (register) => checkPassportsForCurrentRegister(register, validateWithAgredator),
+      'check-passports'
+    )
   }
 
   const runFinishPassportCheck = async () => {

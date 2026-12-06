@@ -459,7 +459,7 @@ describe('RegisterHeaderActionsBar', () => {
     expect(wrapper.emitted('lookup-ex')).toHaveLength(1)
   })
 
-  it('shows passport workflow menu for SrLogistPlus and emits both actions', async () => {
+  it('shows passport workflow menu for SrLogistPlus and emits each action', async () => {
     const wrapper = mount(RegisterHeaderActionsBar, {
       props: { ...baseProps, showPassportCheck: true },
       global: { stubs: vuetifyStubs }
@@ -469,11 +469,15 @@ describe('RegisterHeaderActionsBar', () => {
 
     expect(passportMenu).toBeTruthy()
     expect(passportMenu.props('icon')).toBe('fa-solid fa-passport')
-    expect(optionPresentation(passportMenu.props('options'))).toEqual([
+    expect(optionPresentation(passportMenu.props('options'))).toMatchObject([
+      {
+        label: 'Проверить наличие паспортных данных',
+        icon: 'fa-solid fa-passport',
+        color: 'yellow'
+      },
       {
         label: 'Проверить паспорта',
-        icon: 'fa-solid fa-passport',
-        color: 'not-checked'
+        icon: 'fa-solid fa-passport'
       },
       {
         label: 'Закончить проверку паспортов',
@@ -482,10 +486,11 @@ describe('RegisterHeaderActionsBar', () => {
       }
     ])
 
-    const [startOption, finishOption] = passportMenu.props('options')
+    const [presenceOption, startOption, finishOption] = passportMenu.props('options')
+    await presenceOption.action()
     await startOption.action()
     await finishOption.action()
-    expect(wrapper.emitted('check-passports')).toHaveLength(1)
+    expect(wrapper.emitted('check-passports')).toEqual([[false], []])
     expect(wrapper.emitted('finish-passport-check')).toHaveLength(1)
   })
 

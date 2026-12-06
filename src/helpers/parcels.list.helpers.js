@@ -108,13 +108,13 @@ export async function validateParcelData(item, parcelsStore, loadOrdersFn, sw) {
 /**
  * Returns CSS class props for table rows based on check and passport check statuses
  * @param {Object} data - Table row data containing item
- * @param {Array} passportCheckStatuses - Passport check status metadata
+ * @param {boolean} showPassportVerification - Whether passport verification is visible
  * @returns {Object} Props object with CSS class
  */
-export function getRowPropsForParcel(data, passportCheckStatuses = []) {
+export function getRowPropsForParcel(data, showPassportVerification = false) {
   const hasIssues =
     CheckStatusCode.hasIssues(data.item.checkStatus) ||
-    hasPassportCheckIssues(passportCheckStatuses, data.item.passportCheckStatus)
+    (showPassportVerification && hasPassportCheckIssues(data.item.passportCheckStatus))
 
   return { class: hasIssues ? 'parcel-has-issues' : '' }
 }

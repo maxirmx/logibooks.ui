@@ -217,7 +217,7 @@ function getColumnAlignmentClass(column) {
                     </template>
                   </v-tooltip>
                 </template>
-                <span>{{ item.processingResult }}</span>
+                <TruncateTooltipCell :text="item.processingResult" />
               </span>
 
               <template v-else-if="col.key === 'dateTime'">
@@ -290,6 +290,14 @@ function getColumnAlignmentClass(column) {
   display: flex;
   align-items: baseline;
   gap: 0.375em;
+  min-width: 0;
+  contain: inline-size;
+}
+.processing-result :deep(.truncate-cell) {
+  flex: 1;
+  display: block;
+  min-width: 0;
+  max-width: none;
 }
 .processing-result-icon {
   flex-shrink: 0;

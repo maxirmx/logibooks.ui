@@ -52,7 +52,7 @@ const { accountVersion, scope, isMounted, loadDecisionOps } = useCustomsDecision
 )
 const loading = computed(() => reportChangePending.value || decisionsLoading.value)
 const DEFAULT_SORT = { key: 'rowNumber', order: 'asc' }
-const HIDDEN_COLUMN_KEYS = new Set(['processingResult', 'source'])
+const HIDDEN_COLUMN_KEYS = new Set(['source'])
 const availableHeaders = useCustomsDecisionHeaders(decisionsColumns, sortBy, DEFAULT_SORT)
 const headers = computed(() => availableHeaders.value.filter(header => !HIDDEN_COLUMN_KEYS.has(header.key)))
 let stopBackNavigation = null

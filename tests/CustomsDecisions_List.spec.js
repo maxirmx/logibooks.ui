@@ -564,14 +564,14 @@ describe('Customs decision lists', () => {
     expect(alertErrorMock).toHaveBeenCalledOnce()
   })
 
-  function setupRegister({ locked = false, canDelete = true, decisions = [createFullDecision()], appliedCount = 1 } = {}) {
+  function setupRegister({ locked = false, canDelete = true, decisions = [createFullDecision()], appliedCount = 1, customsTotals } = {}) {
     authStoreMock.isShiftLeadPlus = canDelete
     registerOpsMock.mockResolvedValue(undefined)
     deleteCustomsMock.mockReset().mockResolvedValue(undefined)
     confirmCustomsMock.mockReset().mockResolvedValue(true)
     getCustomsMock.mockReset().mockImplementation(async url => url.endsWith('/decs')
       ? {
-          register: { id: 11, dealNumber: 'A-11', invoiceNumber: '123', transportationTypeCode: 1, readOnly: locked },
+          register: { id: 11, dealNumber: 'A-11', invoiceNumber: '123', transportationTypeCode: 1, readOnly: locked, customsTotals },
           items: [{ id: 21, number: '100/010826/200', decisionCount: 1, appliedCount, notAppliedCount: 0 }]
         }
       : {
@@ -827,6 +827,50 @@ describe('Customs decision lists', () => {
     action('Закрыть').vm.$emit('click')
     await flushPromises()
     expect(routerPushMock).toHaveBeenLastCalledWith({ path: '/registers', query: { mode: OP_MODE_PAPERWORK } })
+  })
+
+  it('shows saved customs totals above the DEC list and updates them after deleting decisions', async () => {
+    const counts = {
+      withNonzeroCustomsPayments: 2,
+      releasedWithoutPayment: 0,
+      releasedWithPayment: 2,
+      inspectionOrReleaseExtension: 0,
+      releaseProhibited: 0,
+      otherDecision: 0,
+      noDecision: 1
+    }
+    setupRegister({
+      customsTotals: {
+        shipments: counts,
+        parcels: { ...counts, withNonzeroCustomsPayments: 5, releasedWithPayment: 5, noDecision: 2 }
+      }
+    })
+    wrapper = mount(RegisterDecsList, {
+      props: { registerId: 11 }, global: { stubs: testStubs }
+    })
+    expect(wrapper.find('[aria-label="Таможенные показатели"]').exists()).toBe(false)
+    await flushPromises()
+
+    const panel = wrapper.get('[aria-label="Таможенные показатели"]')
+    expect(panel.findAll('dt').map(label => label.text())).toEqual([
+      'Всего посылок (товаров)', 'Платных посылок', 'Выпущено с уплатой', 'Нет решения'
+    ])
+    expect(panel.findAll('dd').map(value => value.text())).toEqual(['3 (7)', '2 (5)', '2 (5)', '1 (2)'])
+    expect(panel.element.nextElementSibling).toBe(wrapper.get('hr.hr').element)
+    expect(getCustomsMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/registers/11/decs'))
+
+    const updatedCounts = { ...counts, withNonzeroCustomsPayments: 0, releasedWithPayment: 0, noDecision: 3 }
+    getCustomsMock.mockResolvedValueOnce({
+      register: { id: 11, readOnly: false, customsTotals: { shipments: updatedCounts, parcels: updatedCounts } },
+      items: []
+    })
+    action('Удалить все решения по ДТЭГ/ПТДЭГ').vm.$emit('click', { id: 21, number: '100/010826/200' })
+    await flushPromises()
+
+    expect(deleteCustomsMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/decs/21/customs-decisions'))
+    expect(wrapper.find('[aria-label="Таможенные показатели"]').exists()).toBe(false)
+    expect(getCustomsMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('keeps the selected DEC page size', async () => {

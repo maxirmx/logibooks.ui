@@ -7,6 +7,7 @@ import { computed, getCurrentScope, ref, toRef } from 'vue'
 import DataTablePaginationFooter from '@/components/DataTablePaginationFooter.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import RegisterCustomsSummary from '@/components/RegisterCustomsSummary.vue'
 import { useRegisterCustoms } from '@/composables/useRegisterCustoms.js'
 import { runWithAlert } from '@/helpers/notification.helpers.js'
 import { buildParcelListHeading } from '@/helpers/register.heading.helpers.js'
@@ -65,6 +66,7 @@ function close() {
         </div>
       </div>
     </div>
+    <RegisterCustomsSummary :register-id="registerId" :register="summary?.register" />
     <hr class="hr" />
     <PageAlertRegion />
     <v-card class="table-card">

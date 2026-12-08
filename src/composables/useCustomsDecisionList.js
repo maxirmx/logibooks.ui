@@ -13,7 +13,7 @@ const DESCRIPTION_WIDTH = '360px'
 const allHeaders = [
   { title: 'Номер записи', key: 'id', align: 'start', width: '72px' },
   { title: 'Номер отправления', key: 'parcelNumber', align: 'start', width: '140px' },
-  { title: 'Результат обработки', key: 'processingResult', align: 'start', width: '180px' },
+  { title: 'Результат обработки', key: 'processingResult', align: 'start', minWidth: '180px' },
 //  { title: 'УИН', key: 'uin', align: 'start', width: '160px' },
   { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '216px' },
 //  { title: 'Мастер накладная', key: 'masterInvoice', align: 'start', width: '150px' },

@@ -234,12 +234,15 @@ export class CheckStatusCode {
   }
 
   /**
-   * Check if the combined status is EUR1000
+   * Check if the combined status has no parcel number
    */
   static isMissingParcelNumber(value) {
     return value === CheckStatusCode.MissingParcelNumber.value
   }
 
+  /**
+   * Check if the combined status is EUR1000
+   */
   static isEUR1000(value) {
     return CheckStatusCode.getFC(value) === FCCheckStatus.EUR1000 &&
            CheckStatusCode.getSW(value) === SWCheckStatus.EUR1000

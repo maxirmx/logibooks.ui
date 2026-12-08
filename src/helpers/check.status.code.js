@@ -11,6 +11,7 @@ export const WStatusValues = Object.freeze({
   ApprovedWithExcise: 0x0230,
   ApprovedWithNotification: 0x0231,
   Duplicate2: 0x0232,
+  MissingParcelNumber: 0x017B,
   EUR1000: 0x017C,
   Defect: 0x017D,
 
@@ -37,6 +38,7 @@ export const SWCheckStatus = Object.freeze({
   
   IssueStopWord: 0x0100,
   IssueStopWordInherited: 0x0100 | SwInheritanceFlag,
+  MissingParcelNumber: WStatusValues.MissingParcelNumber,
   EUR1000: WStatusValues.EUR1000,
   Duplicate: WStatusValues.Duplicate,
   Defect: WStatusValues.Defect,
@@ -57,7 +59,8 @@ export const FCCheckStatus = Object.freeze({
   
   IssueFeacnCode: 0x0100,
   IssueNonexistingFeacn: 0x0101,
-  IssueInvalidFeacnFormat: 0x0102,  
+  IssueInvalidFeacnFormat: 0x0102,
+  MissingParcelNumber: WStatusValues.MissingParcelNumber,
   EUR1000: WStatusValues.EUR1000,
   Duplicate: WStatusValues.Duplicate,
   Defect: WStatusValues.Defect,
@@ -73,6 +76,7 @@ const ApprovedString = 'Согласовано'
 const ApprovedWithExciseString = 'Согл. с акцизом'
 const ApprovedWithNotificationString = 'Согл. с нотификацией'
 const IssueStopWordString = 'Стоп слово'
+const MissingParcelNumberString = 'Не указан номер посылки'
 const EUR1000String = '>1000€'
 const DuplicateString = 'Дубликат'
 const DefectString = 'Брак'
@@ -91,6 +95,7 @@ export const SWCheckStatusNames = Object.freeze({
   [SWCheckStatus.Duplicate2]: DuplicateString,
   [SWCheckStatus.IssueStopWord]: IssueStopWordString,
   [SWCheckStatus.IssueStopWordInherited]: FlagString + IssueStopWordString,
+  [SWCheckStatus.MissingParcelNumber]: MissingParcelNumberString,
   [SWCheckStatus.EUR1000]: EUR1000String
 })
 
@@ -106,6 +111,7 @@ export const FCCheckStatusNames = Object.freeze({
   [FCCheckStatus.IssueFeacnCode]: 'Стоп ТН ВЭД',
   [FCCheckStatus.IssueNonexistingFeacn]: 'Нет ТН ВЭД',
   [FCCheckStatus.IssueInvalidFeacnFormat]: 'Формат ТН ВЭД',
+  [FCCheckStatus.MissingParcelNumber]: MissingParcelNumberString,
   [FCCheckStatus.EUR1000]: EUR1000String
 })
 
@@ -230,6 +236,10 @@ export class CheckStatusCode {
   /**
    * Check if the combined status is EUR1000
    */
+  static isMissingParcelNumber(value) {
+    return value === CheckStatusCode.MissingParcelNumber.value
+  }
+
   static isEUR1000(value) {
     return CheckStatusCode.getFC(value) === FCCheckStatus.EUR1000 &&
            CheckStatusCode.getSW(value) === SWCheckStatus.EUR1000
@@ -289,6 +299,10 @@ export class CheckStatusCode {
 
     if (this.fc === FCCheckStatus.ApprovedWithNotification && this.sw === SWCheckStatus.ApprovedWithNotification) {
       return ApprovedWithNotificationString
+    }
+
+    if (CheckStatusCode.isMissingParcelNumber(this._value)) {
+      return MissingParcelNumberString
     }
 
     if (CheckStatusCode.isEUR1000(this._value)) {
@@ -378,6 +392,10 @@ export class CheckStatusCode {
   // Predefined constants
   static get NotChecked() {
     return CheckStatusCode.fromParts(FCCheckStatus.NotChecked, SWCheckStatus.NotChecked)
+  }
+
+  static get MissingParcelNumber() {
+    return CheckStatusCode.fromParts(FCCheckStatus.MissingParcelNumber, SWCheckStatus.MissingParcelNumber)
   }
 
   static get NoIssues() {

@@ -8,6 +8,7 @@ import { createPinia } from 'pinia'
 import { navigateToEditParcel } from '@/helpers/parcels.list.helpers.js'
 import OzonParcels_List from '@/lists/OzonParcels_List.vue'
 import CustomsChargeDisplay from '@/components/CustomsChargeDisplay.vue'
+import { CheckStatusCode } from '@/helpers/check.status.code.js'
 import {
   CUSTOMS_PROCEDURE_IMPORT,
   CUSTOMS_PROCEDURE_REEXPORT
@@ -301,6 +302,19 @@ describe('OzonParcels_List.vue – multi-select', () => {
     })
 
     await resolveAll()
+  })
+
+  it('shows the missing-number error on a row with an empty number', async () => {
+    wrapper.unmount()
+    mockItems.value = [{ id: 8, postingNumber: null, productName: 'Без номера', checkStatus: CheckStatusCode.MissingParcelNumber.value }]
+    wrapper = mount(OzonParcels_List, {
+      props: { registerId: 1 },
+      global: { plugins: [createPinia()], stubs: { ...globalStubs, ClickableCell: false,
+        'v-data-table-server': { props: ['items'], template: '<div><template v-for="item in items" :key="item.id"><slot name="item.checkStatus" :item="item" /></template></div>' }
+      } }
+    })
+    await resolveAll()
+    expect(wrapper.text()).toContain('Не указан номер посылки')
   })
 
   it('shows saved group amounts with the shared action icon style in both clickable charge cells', async () => {

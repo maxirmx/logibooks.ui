@@ -582,3 +582,23 @@ it.each(['next', 'previous'])('loads the %s destination through normal keyed ini
   expect(input(wrapper).element.value).toBe('Product 4')
   expect(parcelGets().at(-1)[0]).toBe('http://test/api/parcels/a/4')
 })
+
+
+describe.each(editors)('%s missing-number detail', (_name, component, type) => {
+  it.each(['Следующая посылка', 'Назад'])('navigates through %s without attempting to save the quarantined row', async (label) => {
+    registerType = type
+    neighbors = { withoutIssues: { id: 4 }, withIssues: { id: 4 } }
+    previous = { id: 2, registerId: 12 }
+    const pending = deferred()
+    pending.resolve(parcel(3, { postingNumber: null, shk: null, checkStatus: CheckStatusCode.MissingParcelNumber.value, readOnly: true }))
+    parcelRequests.push(pending)
+    const wrapper = mountEditor(component)
+    await settle()
+    expect(wrapper.text()).toContain('Не указан номер посылки')
+    await action(wrapper, label).trigger('click')
+    await settle()
+    expect(transport.put.mock.calls.filter(([url]) => url === 'http://test/api/parcels/3')).toHaveLength(0)
+    expect(router.push.mock.calls.length + router.replace.mock.calls.length).toBe(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+})

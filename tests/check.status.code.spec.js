@@ -3,7 +3,7 @@
 // This file is a part of Logibooks ui application
 
 import { describe, it, expect } from 'vitest'
-import CheckStatusCode, { CheckStatusHelper, FCCheckStatus, SWCheckStatus } from '@/helpers/check.status.code.js'
+import CheckStatusCode, { CheckStatusHelper, FCCheckStatus, SWCheckStatus, SWCheckStatusNames, FCCheckStatusNames, createCheckStatusFilterOptions } from '@/helpers/check.status.code.js'
 
 describe('CheckStatusCode', () => {
   describe('EUR1000 status', () => {
@@ -153,5 +153,22 @@ describe('Integration tests', () => {
     expect(defect.toString()).toBe('Брак')
     expect(markedByPartner.toString()).toBe('Исключено партнёром')
     expect(issueStatus.toString()).not.toBe('Дубликат')
+  })
+})
+
+
+describe('Missing parcel number', () => {
+  it('uses the exact composed code and Russian label in display and both filters', () => {
+    const missing = CheckStatusCode.MissingParcelNumber
+    expect(missing.value).toBe(0x017B017B)
+    expect(CheckStatusCode.isMissingParcelNumber(missing.value)).toBe(true)
+    expect(CheckStatusCode.isMissingParcelNumber(CheckStatusCode.NoIssues.value)).toBe(false)
+    expect(CheckStatusCode.hasIssues(missing.value)).toBe(true)
+    expect(missing.toString()).toBe('Не указан номер посылки')
+    for (const names of [SWCheckStatusNames, FCCheckStatusNames]) {
+      const options = createCheckStatusFilterOptions(names)
+      expect(options).toContainEqual({ value: 0x017B, title: 'Не указан номер посылки' })
+      expect(options.at(-1).value).toBe(FCCheckStatus.EUR1000)
+    }
   })
 })

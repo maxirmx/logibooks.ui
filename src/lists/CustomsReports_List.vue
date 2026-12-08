@@ -187,9 +187,9 @@ const errorLabels = {
   errorInvalidTnVedRecords: 'Несуществующих ТН ВЭД',
   errorDecisionRecords: 'Нераспознанных решений таможенного органа',
   errorProcedureMismatchRecords: 'Несовпадений таможенной процедуры с реестром',
-  errorParcelNotFoundRecords: 'Ненайденных посылок',
+  errorParcelResolutionRecords: 'Ненайденных или неоднозначно определённых посылок',
   errorRegisterReadOnlyRecords: 'Посылок из реестров с запретом изменений',
-  errorDecRegisterConflictRecords: 'Решений с ДТЭГ/ПТДЭГ другого реестра',
+  errorDecResolutionRecords: 'Решений с несовместимым или неоднозначным ДТЭГ/ПТДЭГ',
   errorAlreadyProcessedParcels: 'Посылок с установленным полем ДТЭГ/ПТДЭГ'
 }
 
@@ -215,9 +215,9 @@ const tableItems = computed(() =>
       (report.errorInvalidTnVedRecords || 0) +
       (report.errorDecisionRecords || 0) +
       (report.errorProcedureMismatchRecords || 0) +
-      (report.errorParcelNotFoundRecords || 0) +
+      (report.errorParcelResolutionRecords || 0) +
       (report.errorRegisterReadOnlyRecords || 0) +
-      (report.errorDecRegisterConflictRecords || 0) +
+      (report.errorDecResolutionRecords || 0) +
       (report.errorAlreadyProcessedParcels || 0)
 
     return {

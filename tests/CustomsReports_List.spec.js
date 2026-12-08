@@ -220,7 +220,8 @@ describe('CustomsReports_List.vue', () => {
         errorInvalidTnVedRecords: 2,
         errorDecisionRecords: 3,
         errorProcedureMismatchRecords: 4,
-        errorParcelNotFoundRecords: 5,
+        errorParcelResolutionRecords: 5,
+        errorDecResolutionRecords: 7,
         errorAlreadyProcessedParcels: 6,
         dTagOrDecisionDateWarningCount: 2,
         earlierDecisionWarningCount: 3,
@@ -253,7 +254,10 @@ describe('CustomsReports_List.vue', () => {
     expect(textFor('releasedWithDutyParcels')).toBe('8')
     expect(textFor('heldParcels')).toBe('9')
     expect(textFor('updatedTnVedParcels')).toBe('10')
-    expect(textFor('errorCount')).toContain('21')
+    expect(textFor('errorCount')).toContain('28')
+    const errorCell = wrapper.get('[data-column-key="errorCount"]')
+    expect(errorCell.text()).toContain('Ненайденных или неоднозначно определённых посылок — 5')
+    expect(errorCell.text()).toContain('Решений с несовместимым или неоднозначным ДТЭГ/ПТДЭГ — 7')
     const warningCell = wrapper.get('[data-column-key="warningCount"]')
     expect(warningCell.get('.clickable-cell').text()).toBe('5')
     expect(warningCell.text()).toContain('Некорректный ДТЭГ/ПТДЭГ или отсутствует дата решения — 2')

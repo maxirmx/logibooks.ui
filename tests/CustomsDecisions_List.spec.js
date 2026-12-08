@@ -14,6 +14,7 @@ import RegisterDecsList from '@/lists/RegisterDecs_List.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import ClickableCell from '@/components/ClickableCell.vue'
 import CustomsDecisionsTable from '@/components/CustomsDecisionsTable.vue'
+import TruncateTooltipCell from '@/components/TruncateTooltipCell.vue'
 import PaginationFooter from '@/components/PaginationFooter.vue'
 import { defaultGlobalStubs } from './helpers/test-utils.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
@@ -981,13 +982,17 @@ describe('Customs decision lists', () => {
   })
 
   it.each([
-    'ИМ 40'
+    ['ИМ 40', fullColumnKeys, 'Выпущено без уплаты'],
+    ['ЭК 10', exportColumnKeys, 'Выпущено с уплатой'],
+    ['ЭК 31', fullColumnKeys, 'Ошибка: посылка не найдена'],
+    ['ИМ 60', [...exportColumnKeys, 'customsDutiesAndTaxes', 'customsFees'],
+      'Предупреждение: без ДТЭГ/ПТДЭГ требуется дата решения.']
   ])(
-    'hides processing result and source in the %s report and resets the saved sort on a hidden column',
-    async (customsProcedure) => {
-      decisionsColumnsRef.value = fullColumnKeys
+    'shows processing results in the %s report and preserves their saved sort while hiding source',
+    async (customsProcedure, columns, processingResult) => {
+      decisionsColumnsRef.value = columns
       decisionsCustomsProcedureRef.value = customsProcedure
-      decisionsRef.value = [{ ...createFullDecision(), source: 0 }]
+      decisionsRef.value = [{ ...createFullDecision(), processingResult, source: 0 }]
       sortByRef.value = [{ key: 'processingResult', order: 'desc' }]
       let requestedSort
       getDecisionsMock.mockImplementationOnce(async () => { requestedSort = sortByRef.value })
@@ -1002,12 +1007,13 @@ describe('Customs decision lists', () => {
       await flushPromises()
 
       expect(getDecisionsMock).toHaveBeenCalledExactlyOnceWith(5)
-      expect(requestedSort).toEqual([{ key: 'rowNumber', order: 'asc' }])
-      expect(wrapper.find('[data-column-key="processingResult-header"]').exists()).toBe(false)
-      expect(wrapper.find('[data-column-key="processingResult"]').exists()).toBe(false)
+      expect(requestedSort).toEqual([{ key: 'processingResult', order: 'desc' }])
+      expect(wrapper.get('[data-column-key="processingResult-header"]').text()).toBe('Результат обработки')
+      expect(wrapper.get('[data-column-key="processingResult"]').text()).toBe(processingResult)
       expect(wrapper.find('[data-column-key="source-header"]').exists()).toBe(false)
       expect(wrapper.find('[data-column-key="source"]').exists()).toBe(false)
       const headers = wrapper.getComponent(CustomsDecisionsTable).props('headers')
+      expect(headers.slice(0, 3).map(header => header.key)).toEqual(['id', 'parcelNumber', 'processingResult'])
       expect(headers).toEqual(expect.arrayContaining([
         expect.objectContaining({ key: 'recipient', width: '0%', minWidth: '164px', maxWidth: '164px' }),
         expect.objectContaining({ key: 'dateTime', width: '0%', minWidth: '112px', maxWidth: '112px' })
@@ -1024,20 +1030,39 @@ describe('Customs decision lists', () => {
     }
   )
 
-  it('prepends known decision icons with tooltips to the processing result', async () => {
+  it('resets the saved sort on the hidden source column in a report', async () => {
+    decisionsColumnsRef.value = fullColumnKeys
+    sortByRef.value = [{ key: 'source', order: 'desc' }]
+    let requestedSort
+    getDecisionsMock.mockImplementationOnce(async () => { requestedSort = sortByRef.value })
+
+    wrapper = mount(CustomsDecisionsList, { props: { reportId: 5 }, global: { stubs: testStubs } })
+    await flushPromises()
+
+    expect(getDecisionsMock).toHaveBeenCalledExactlyOnceWith(5)
+    expect(requestedSort).toEqual([{ key: 'rowNumber', order: 'asc' }])
+    expect(wrapper.find('[data-column-key="source-header"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['report', CustomsDecisionsList, { reportId: 5 }],
+    ['register', RegisterCustomsDecisionsList, { registerId: 11 }]
+  ])('shows processing result icons and full truncated text in tooltips in a %s', async (_name, component, props) => {
     const decision = {
       ...createFullDecision(),
+      processingResult: 'Предупреждение: сохранено более раннее решение, ДТЭГ/ПТДЭГ при обработке не изменён.',
       badgeCodes: ['decUpdated', 'unknownCode', 'decRestored']
     }
+    decisionsRef.value = [decision]
     setupRegister({ decisions: [decision] })
-    wrapper = mount(RegisterCustomsDecisionsList, {
-      props: { registerId: 11 },
+    wrapper = mount(component, {
+      props,
       global: {
         stubs: {
           ...testStubs,
           'v-tooltip': {
             props: ['text'],
-            template: `<span :data-tooltip="text"><slot name="activator" :props="{ 'data-activator': text }" /></span>`
+            template: `<span :data-tooltip="text"><slot name="activator" :props="{ 'data-activator': text }" /><slot /></span>`
           },
           'font-awesome-icon': {
             props: ['icon'],
@@ -1061,6 +1086,20 @@ describe('Customs decision lists', () => {
     expect(icons.map(icon => icon.attributes('aria-label'))).toEqual(messages)
     expect(icons.map(icon => icon.attributes('data-activator'))).toEqual(messages)
     expect(icons.map(icon => icon.attributes('tabindex'))).toEqual(['0', '0'])
+
+    const header = wrapper.getComponent(CustomsDecisionsTable).props('headers')
+      .find(column => column.key === 'processingResult')
+    expect(header.minWidth).toBe('180px')
+    expect(header.width).toBeUndefined()
+    expect(header.maxWidth).toBeUndefined()
+    const text = status.getComponent(TruncateTooltipCell)
+    Object.defineProperties(text.get('.truncate-cell').element, {
+      scrollWidth: { value: 700 },
+      clientWidth: { value: 160 }
+    })
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(text.get('div').text()).toBe(decision.processingResult)
   })
 
   it('loads decisions and changes pages while ops is pending, then shows one error and retries', async () => {

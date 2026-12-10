@@ -11,6 +11,7 @@ import RegisterCustomsSummary from '@/components/RegisterCustomsSummary.vue'
 import { useRegisterCustoms } from '@/composables/useRegisterCustoms.js'
 import { runWithAlert } from '@/helpers/notification.helpers.js'
 import { buildParcelListHeading } from '@/helpers/register.heading.helpers.js'
+import { formatIntegerThousands } from '@/helpers/number.formatters.js'
 import { OP_MODE_PAPERWORK, getRegisterNouns } from '@/helpers/op.mode.js'
 import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
 import { useAuthStore } from '@/stores/auth.store.js'
@@ -26,13 +27,23 @@ const { summary, summaryLoading, deleting, remove } = useRegisterCustoms(toRef(p
 const registerHeading = computed(() => buildParcelListHeading(
   summary.value?.register, registers.getTransportationDocument, getRegisterNouns(OP_MODE_PAPERWORK).singular
 ))
-const headers = [
+const countColumns = [
+  { key: 'decisionCount', goodsKey: 'decisionGoodsCount', title: 'Всего решений' },
+  { key: 'appliedShipmentCount', goodsKey: 'appliedGoodsCount', title: 'Применено' },
+  { key: 'notAppliedShipmentCount', goodsKey: 'notAppliedGoodsCount', title: 'Не применено' }
+]
+const headers = computed(() => [
   { title: '', key: 'actions', sortable: false },
   { title: 'ДТЭГ/ПТДЭГ', key: 'number' },
-  { title: 'Всего решений', key: 'decisionCount', align: 'end' },
-  { title: 'Применено', key: 'appliedCount', align: 'end' },
-  { title: 'Не применено', key: 'notAppliedCount', align: 'end' }
-]
+  ...countColumns.map(({ key, goodsKey, title }) => {
+    const showGoodsCount = (summary.value?.items ?? []).some(item => item[key] !== item[goodsKey])
+    return { title: `${title}${showGoodsCount ? ' (товаров)' : ''}`, key, align: 'end' }
+  })
+])
+function formatCount(item, { key, goodsKey }) {
+  const value = formatIntegerThousands(item[key])
+  return item[key] !== item[goodsKey] ? `${value} (${formatIntegerThousands(item[goodsKey])})` : value
+}
 const busy = computed(() => summaryLoading.value || deleting.value)
 
 function openDecisions(dec) {
@@ -73,6 +84,9 @@ function close() {
       <v-data-table v-model:items-per-page="itemsPerPage" :headers="headers" :items="summary?.items ?? []"
         :loading="busy" item-value="id" density="compact" class="elevation-1 interlaced-table"
         no-data-text="Нет ДТЭГ/ПТДЭГ">
+        <template v-for="column in countColumns" :key="column.key" #[`item.${column.key}`]="{ item }">
+          {{ formatCount(item, column) }}
+        </template>
         <template #bottom>
           <DataTablePaginationFooter :items-per-page-options="itemsPerPageOptions" />
         </template>

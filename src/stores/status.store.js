@@ -32,7 +32,7 @@ export const useStatusStore = defineStore('status', () => {
 
   async function fetchAltaStatus(signal) {
     const snapshot = await fetchWrapper.get(`${baseUrl}/alta`, undefined, { signal })
-    if (typeof snapshot?.online !== 'boolean') {
+    if (typeof snapshot?.online !== 'boolean' && snapshot?.online !== null) {
       throw new Error('The server returned an invalid Alta synchronization status')
     }
     return snapshot.online

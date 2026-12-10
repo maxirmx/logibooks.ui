@@ -153,7 +153,7 @@ export function useAltaStatus() {
 
         connection.on('AltaStatusChanged', (snapshot) => {
           if (!isCurrent(attempt) || attempt.failed || connection.state !== HubConnectionState.Connected) return
-          if (typeof snapshot?.online !== 'boolean') {
+          if (typeof snapshot?.online !== 'boolean' && snapshot?.online !== null) {
             void fail(attempt, new Error('The hub returned an invalid Alta synchronization status'))
             return
           }

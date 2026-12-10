@@ -133,6 +133,43 @@ describe('app-wide Alta status observation', () => {
     expect(displayed()).toBe('false')
   })
 
+  it.each([true, false])('keeps startup status unknown until Core reports %s', async (online) => {
+    snapshot.mockResolvedValueOnce(null)
+    await showWork()
+    expect(displayed()).toBe('unknown')
+    connection.push({ online: null })
+    await flushPromises()
+    expect(displayed()).toBe('unknown')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(build).toHaveBeenCalledTimes(1)
+    expect(connection.stop).not.toHaveBeenCalled()
+    expect(diagnostic).not.toHaveBeenCalled()
+    expect(alerts()).toHaveLength(0)
+
+    connection.push({ online })
+    await wrapper.vm.$nextTick()
+    expect(displayed()).toBe(String(online))
+    expect(alerts()).toHaveLength(0)
+  })
+
+  it('gives an unknown hub snapshot precedence over an in-flight HTTP result', async () => {
+    const initial = Promise.withResolvers()
+    snapshot.mockReturnValueOnce(initial.promise)
+    await showWork()
+    connection.push({ online: null })
+    initial.resolve(false)
+    await flushPromises()
+    expect(snapshot.mock.calls[0][0].aborted).toBe(true)
+    expect(displayed()).toBe('unknown')
+    expect(connection.stop).not.toHaveBeenCalled()
+    expect(diagnostic).not.toHaveBeenCalled()
+    expect(alerts()).toHaveLength(0)
+
+    connection.push({ online: true })
+    await wrapper.vm.$nextTick()
+    expect(displayed()).toBe('true')
+  })
+
   it('skips accounts ineligible for observation', async () => {
     auth.user = { ...account, roles: [roleLogist] }
     await showWork()
@@ -300,10 +337,10 @@ describe('app-wide Alta status observation', () => {
     expect(alerts()).toHaveLength(0)
   })
 
-  it('logs malformed hub events and rejected cleanup without showing an alert', async () => {
+  it.each([{ online: 'false' }, {}, null])('logs malformed hub event %j and rejected cleanup without showing an alert', async (invalid) => {
     await showWork()
     connection.stop.mockRejectedValueOnce(transportError)
-    connection.push({ online: 'false' })
+    connection.push(invalid)
     await flushPromises()
     expect(displayed()).toBe('unknown')
     expect(alerts()).toHaveLength(0)

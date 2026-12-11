@@ -171,6 +171,49 @@ describe('parcel history page', () => {
     expect(mocks.getParcelNumber).toHaveBeenCalledWith(3, { signal: expect.anything() })
   })
 
+  it('renders filter labels for incomplete user details without losing their IDs', async () => {
+    const response = result()
+    response.filterOptions.users = [
+      { userId: 11, userName: null, userEmail: ' deleted@example.test ' },
+      { userId: 12, userName: ' Системный пользователь ', userEmail: null },
+      { userId: 13, userName: null, userEmail: null },
+      { userId: 14 },
+      { userId: 15, userName: 123, userEmail: {} }
+    ]
+    mocks.get.mockResolvedValue(response)
+    await render()
+
+    expect(wrapper.findAllComponents(Select)[0].props('items')).toEqual([
+      { title: 'Все пользователи', value: null },
+      { title: 'deleted@example.test', value: 11 },
+      { title: 'Системный пользователь', value: 12 },
+      { title: 'Пользователь 13', value: 13 },
+      { title: 'Пользователь 14', value: 14 },
+      { title: 'Пользователь 15', value: 15 }
+    ])
+    expect(wrapper.get('[data-testid="parcel-history-table"]').text()).toContain(wbReason)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('renders events with null or missing changes alongside populated events', async () => {
+    const missingChanges = row(3, 'Событие без изменений')
+    delete missingChanges.changes
+    mocks.get.mockResolvedValue(result([
+      row(),
+      { ...row(2, 'Пустое событие'), changes: null },
+      missingChanges
+    ]))
+    await render()
+
+    const table = wrapper.get('[data-testid="parcel-history-table"]')
+    expect(table.text()).toContain('Статус РВБ: BrokerRegistered')
+    expect(table.text()).toContain('Пустое событие')
+    expect(table.text()).toContain('Событие без изменений')
+    expect(table.text().match(/Нет данных/g)).toHaveLength(2)
+    expect(table.findAll('[data-testid="parcel-history-changes"]')).toHaveLength(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('renders the empty state and never fetches for a nonadministrator', async () => {
     mocks.get.mockResolvedValue(result([]))
     await render()

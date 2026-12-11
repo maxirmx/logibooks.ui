@@ -65,8 +65,8 @@ const activeSort = computed(() => {
 })
 
 function getUserOptionTitle(user) {
-  const name = user.userName.trim()
-  const email = user.userEmail.trim()
+  const name = typeof user.userName === 'string' ? user.userName.trim() : ''
+  const email = typeof user.userEmail === 'string' ? user.userEmail.trim() : ''
   if (name && email && name !== email) return name + ' (' + email + ')'
   return name || email || 'Пользователь ' + user.userId
 }
@@ -299,7 +299,7 @@ onBeforeUnmount(() => {
             <UserDisplay :name="item.userName" :email="item.userEmail" />
           </template>
           <template #[`item.changes`]="{ item }">
-            <ul v-if="item.changes.length" data-testid="parcel-history-changes">
+            <ul v-if="item.changes?.length" data-testid="parcel-history-changes">
               <li v-for="(change, index) in item.changes" :key="index">
                 {{ formatParcelHistoryChange(change) }}
               </li>

@@ -1,0 +1,424 @@
+/* @vitest-environment jsdom */
+// Copyright (C) 2026 Maxim [maxirmx] Samsonov (www.sw.consulting)
+// All rights reserved.
+// This file is a part of Logibooks ui application
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { ref, nextTick } from 'vue'
+import { ru } from 'vuetify/locale'
+import { flushPromises, mount } from '@vue/test-utils'
+import ParcelHistoryView from '@/views/ParcelHistory_View.vue'
+import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
+import { useAlertStore } from '@/stores/alert.store.js'
+import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  getParcelNumber: vi.fn(),
+  push: vi.fn(),
+  replace: vi.fn(),
+  report: vi.fn(),
+  clearSession: vi.fn(),
+  currentRoute: { value: null }
+}))
+let auth
+let isAdmin
+
+vi.mock('@/helpers/fetch.wrapper.js', () => ({ fetchWrapper: { get: mocks.get } }))
+vi.mock('@/router', () => ({
+  default: { push: mocks.push, replace: mocks.replace, currentRoute: mocks.currentRoute }
+}))
+vi.mock('@/stores/auth.store.js', () => ({ useAuthStore: () => auth }))
+vi.mock('@/helpers/error.helpers.js', async () => ({
+  ...await vi.importActual('@/helpers/error.helpers.js'),
+  reportError: mocks.report
+}))
+
+const wbReason = 'Передача статуса в ООО «РВБ»'
+const row = (id = 1, reason = wbReason) => ({
+  id,
+  registerId: 12,
+  userId: 7,
+  userName: 'Иванов Иван',
+  userEmail: 'admin@example.test',
+  reason,
+  changedAt: '2026-12-11T12:00:00Z',
+  changes: [
+    { field: 'WbStatus', oldValue: null, newValue: 'BrokerRegistered' },
+    { field: 'WbStatusAt', oldValue: null, newValue: '2026-12-11T10:00:00Z' }
+  ]
+})
+const result = (items = [row()], totalCount = items.length) => ({
+  items,
+  pagination: { totalCount },
+  filterOptions: {
+    users: [
+      { userId: 7, userName: 'Иванов Иван', userEmail: 'admin@example.test' },
+      { userId: 8, userName: '', userEmail: 'second@example.test' },
+      { userId: 9, userName: '', userEmail: '' },
+      { userId: 10, userName: 'same@example.test', userEmail: 'same@example.test' }
+    ],
+    reasons: [wbReason, 'Будущее событие']
+  }
+})
+const Table = {
+  name: 'VDataTableServer',
+  props: {
+    items: Array,
+    headers: Array,
+    noDataText: { type: String, default: ru.noDataText }
+  },
+  emits: ['update:page', 'update:itemsPerPage', 'update:sortBy'],
+  template: '<div><p v-if="!items.length">{{ noDataText }}</p><div v-for="item in items" :key="item.id"><span data-testid="changed-at"><slot name="item.changedAt" :item="item"/></span><slot name="item.user" :item="item"/><span>{{ item.reason }}</span><span data-testid="origin-register">{{ item.registerId }}</span><slot name="item.changes" :item="item"/></div><slot name="bottom"/></div>'
+}
+const Select = {
+  name: 'VSelect',
+  props: ['modelValue', 'items', 'label'],
+  emits: ['update:modelValue'],
+  template: '<div>{{ label }}</div>'
+}
+const stubs = {
+  'v-card': { template: '<div><slot/></div>' },
+  'v-data-table-server': Table,
+  'v-select': Select,
+  'v-btn': { template: '<button><slot/></button>' },
+  ResponsiveFilterBar: { template: '<div><slot/></div>' },
+  'font-awesome-icon': true,
+  ActionButton: {
+    props: ['item', 'tooltipText'],
+    emits: ['click'],
+    template: '<button @click="$emit(\'click\', item)">{{ tooltipText }}</button>'
+  }
+}
+let wrapper
+
+async function render(props = {}) {
+  wrapper = mount(ParcelHistoryView, {
+    props: {
+      parcelId: 3,
+      registerId: 12,
+      mode: OP_MODE_WAREHOUSE,
+      returnUrl: '/scanjobs/5',
+      boxId: 8,
+      ...props
+    },
+    global: { stubs }
+  })
+  await flushPromises()
+  return wrapper
+}
+
+describe('parcel history page', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    isAdmin = ref(true)
+    auth = {
+      get isAdmin() { return isAdmin.value },
+      clearSession: mocks.clearSession,
+      returnUrl: null
+    }
+    mocks.currentRoute.value = {
+      path: '/registers/12/parcels/3/history',
+      fullPath: '/registers/12/parcels/3/history?mode=modeWarehouse'
+    }
+    mocks.replace.mockReset().mockImplementation(async path => {
+      mocks.currentRoute.value = { path, fullPath: path }
+    })
+    mocks.clearSession.mockReset()
+    mocks.get.mockReset().mockResolvedValue(result())
+    mocks.getParcelNumber.mockReset().mockImplementation(async id => '00000-' + id)
+    vi.spyOn(useParcelHistoryStore(), 'getParcelNumber').mockImplementation(mocks.getParcelNumber)
+    mocks.push.mockReset().mockResolvedValue(undefined)
+    mocks.report.mockReset()
+  })
+
+  afterEach(() => wrapper?.unmount())
+
+  it('uses the register-history columns and renders actor, both dates, origin and JSON changes', async () => {
+    mocks.get.mockResolvedValue(result([row(), {
+      ...row(2, 'Будущее событие'),
+      changes: [{ field: 'FutureField', oldValue: 'A', newValue: 'B' }]
+    }, { ...row(3, 'Пустое событие'), changes: [] }]))
+    await render()
+
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-3')
+    expect(wrapper.text()).toContain('Иванов Иван')
+    expect(wrapper.text()).toContain('admin@example.test')
+    expect(wrapper.text()).toContain(wbReason)
+    expect(wrapper.text()).toContain('Будущее событие')
+    expect(wrapper.text()).toContain('Статус РВБ: BrokerRegistered')
+    expect(wrapper.text()).toContain('FutureField: A → B')
+    expect(wrapper.text()).toContain('Нет данных')
+    expect(wrapper.findAll('[data-testid="changed-at"]')[0].text())
+      .toBe(new Date(row().changedAt).toLocaleString('ru-RU'))
+    expect(wrapper.findAll('[data-testid="parcel-history-changes"]')[0].text())
+      .toContain('Дата и время статуса: ' + new Date('2026-12-11T10:00:00Z').toLocaleString('ru-RU'))
+    expect(wrapper.findAll('[data-testid="origin-register"]')[0].text()).toBe('12')
+    expect(wrapper.findComponent({ name: 'PaginationFooter' }).props('totalCount')).toBe(3)
+    expect(wrapper.findComponent(Table).props('headers').map(header => header.key))
+      .toEqual(['changedAt', 'user', 'reason', 'registerId', 'changes'])
+    const selects = wrapper.findAllComponents(Select)
+    expect(selects[0].props('items').map(item => item.title)).toEqual([
+      'Все пользователи',
+      'Иванов Иван (admin@example.test)',
+      'second@example.test',
+      'Пользователь 9',
+      'same@example.test'
+    ])
+    expect(selects[1].props('items')[2].title).toBe('Будущее событие')
+    expect(mocks.get).toHaveBeenCalledTimes(1)
+    expect(mocks.getParcelNumber).toHaveBeenCalledWith(3, { signal: expect.anything() })
+  })
+
+  it('renders filter labels for incomplete user details without losing their IDs', async () => {
+    const response = result()
+    response.filterOptions.users = [
+      { userId: 11, userName: null, userEmail: ' deleted@example.test ' },
+      { userId: 12, userName: ' Системный пользователь ', userEmail: null },
+      { userId: 13, userName: null, userEmail: null },
+      { userId: 14 },
+      { userId: 15, userName: 123, userEmail: {} }
+    ]
+    mocks.get.mockResolvedValue(response)
+    await render()
+
+    expect(wrapper.findAllComponents(Select)[0].props('items')).toEqual([
+      { title: 'Все пользователи', value: null },
+      { title: 'deleted@example.test', value: 11 },
+      { title: 'Системный пользователь', value: 12 },
+      { title: 'Пользователь 13', value: 13 },
+      { title: 'Пользователь 14', value: 14 },
+      { title: 'Пользователь 15', value: 15 }
+    ])
+    expect(wrapper.get('[data-testid="parcel-history-table"]').text()).toContain(wbReason)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('renders events with null or missing changes alongside populated events', async () => {
+    const missingChanges = row(3, 'Событие без изменений')
+    delete missingChanges.changes
+    mocks.get.mockResolvedValue(result([
+      row(),
+      { ...row(2, 'Пустое событие'), changes: null },
+      missingChanges
+    ]))
+    await render()
+
+    const table = wrapper.get('[data-testid="parcel-history-table"]')
+    expect(table.text()).toContain('Статус РВБ: BrokerRegistered')
+    expect(table.text()).toContain('Пустое событие')
+    expect(table.text()).toContain('Событие без изменений')
+    expect(table.text().match(/Нет данных/g)).toHaveLength(2)
+    expect(table.findAll('[data-testid="parcel-history-changes"]')).toHaveLength(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('renders the empty state and never fetches for a nonadministrator', async () => {
+    mocks.get.mockResolvedValue(result([]))
+    await render()
+    expect(wrapper.text()).toContain(ru.noDataText)
+    isAdmin.value = false
+    await nextTick()
+    expect(wrapper.text()).toContain('только администраторам')
+    const requests = mocks.get.mock.calls.length
+    await wrapper.setProps({ parcelId: 4 })
+    await flushPromises()
+    expect(mocks.get).toHaveBeenCalledTimes(requests)
+  })
+
+  it('uses the caller number without a detail read and falls back when it is removed', async () => {
+    await render({ parcelNumber: '00000-AbC' })
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-AbC')
+    expect(mocks.getParcelNumber).not.toHaveBeenCalled()
+    expect(mocks.get).toHaveBeenCalledOnce()
+
+    await wrapper.setProps({ parcelNumber: null })
+    await flushPromises()
+    expect(mocks.getParcelNumber).toHaveBeenCalledOnce()
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-3')
+  })
+
+  it('ignores a pending detail read when the caller provides the number', async () => {
+    let finish
+    mocks.getParcelNumber.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    await render()
+    const oldSignal = mocks.getParcelNumber.mock.calls[0][1].signal
+    await wrapper.setProps({ parcelNumber: '00000-CALLER' })
+    await flushPromises()
+    expect(oldSignal.aborted).toBe(true)
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-CALLER')
+    finish('00000-OLD')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-CALLER')
+    expect(mocks.getParcelNumber).toHaveBeenCalledOnce()
+  })
+
+  it('loads the number for an empty history and shows the existing missing-number placeholder', async () => {
+    mocks.get.mockResolvedValue(result([]))
+    mocks.getParcelNumber.mockResolvedValue('')
+    await render({ parcelNumber: ' \t ' })
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка [без номера]')
+    expect(wrapper.text()).toContain(ru.noDataText)
+  })
+
+  it('presents parcel-number load failures once without claiming an empty history', async () => {
+    mocks.getParcelNumber.mockRejectedValue(Object.assign(new Error('opaque parcel read failure'), { status: 404 }))
+    await render()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить историю посылки')
+    expect(wrapper.text()).not.toContain(ru.noDataText)
+  })
+
+  it('ignores a stale parcel number after moving to another parcel', async () => {
+    let finish
+    mocks.getParcelNumber.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce('00000-NEW')
+    await render()
+    await wrapper.setProps({ parcelId: 4 })
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-NEW')
+    finish('00000-OLD')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-NEW')
+  })
+
+  it('uses the standard table empty message for filtered results', async () => {
+    mocks.get.mockResolvedValueOnce(result([row()], 200)).mockResolvedValueOnce(result([]))
+    await render()
+    wrapper.findAllComponents(Select)[0].vm.$emit('update:modelValue', 7)
+    wrapper.findAllComponents(Select)[1].vm.$emit('update:modelValue', wbReason)
+    await flushPromises()
+    expect(wrapper.text()).toContain(ru.noDataText)
+  })
+
+  it('uses server filters, paging and stable supported sort keys and resets page size', async () => {
+    mocks.get.mockResolvedValue(result([row()], 200))
+    await render()
+    wrapper.findComponent(Table).vm.$emit('update:page', 3)
+    await flushPromises()
+    expect(mocks.get.mock.lastCall[0]).toContain('page=3')
+
+    wrapper.findAllComponents(Select)[0].vm.$emit('update:modelValue', 7)
+    await flushPromises()
+    expect(mocks.get.mock.lastCall[0]).toContain('page=1')
+    expect(mocks.get.mock.lastCall[0]).toContain('userId=7')
+
+    wrapper.findAllComponents(Select)[1].vm.$emit('update:modelValue', wbReason)
+    wrapper.findComponent(Table).vm.$emit('update:sortBy', [{ key: 'reason', order: 'asc' }])
+    await flushPromises()
+    expect(new URL(mocks.get.mock.lastCall[0]).searchParams.get('reason')).toBe(wbReason)
+    expect(mocks.get.mock.lastCall[0]).toContain('sortBy=reason&sortOrder=asc')
+
+    wrapper.findComponent(Table).vm.$emit('update:sortBy', [{ key: 'unsupported', order: 'invalid' }])
+    await flushPromises()
+    expect(mocks.get.mock.lastCall[0]).toContain('sortBy=changedAt&sortOrder=desc')
+    wrapper.findComponent(Table).vm.$emit('update:sortBy', [])
+    await flushPromises()
+    wrapper.findComponent(Table).vm.$emit('update:page', 4)
+    await flushPromises()
+    const requestsBeforeResize = mocks.get.mock.calls.length
+    wrapper.findComponent({ name: 'PaginationFooter' }).vm.$emit('update:itemsPerPage', 25)
+    await flushPromises()
+    expect(mocks.get.mock.lastCall[0]).toContain('pageSize=25')
+    expect(mocks.get.mock.lastCall[0]).toContain('page=1')
+    expect(mocks.get).toHaveBeenCalledTimes(requestsBeforeResize + 1)
+    expect(mocks.getParcelNumber).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a domain failure once in the page alert region with a Russian fallback', async () => {
+    mocks.get.mockRejectedValue(Object.assign(new Error('opaque driver failure'), { status: 404 }))
+    await render()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить историю посылки')
+    expect(wrapper.text()).not.toContain('opaque driver failure')
+    expect(useParcelHistoryStore().error).toBeInstanceOf(Error)
+  })
+
+  it('keeps a failed page selected without another GET or false empty state', async () => {
+    mocks.get.mockResolvedValueOnce(result([row()], 200))
+      .mockRejectedValueOnce(Object.assign(new Error('opaque domain error'), { status: 404 }))
+    await render()
+    wrapper.findComponent(Table).vm.$emit('update:page', 2)
+    await flushPromises()
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+    expect(mocks.get.mock.lastCall[0]).toContain('page=2')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain(ru.noDataText)
+    expect(wrapper.find('[data-testid="parcel-history-table"]').exists()).toBe(false)
+  })
+
+  it.each([401, 503, undefined])('uses shared sign-in recovery for load failure %s', async status => {
+    mocks.get.mockRejectedValue(Object.assign(new Error('opaque load failure'), { status }))
+    await render()
+    expect(mocks.replace).toHaveBeenCalledWith('/login')
+    expect(mocks.clearSession).toHaveBeenCalledOnce()
+    expect(auth.returnUrl).toBe('/registers/12/parcels/3/history?mode=modeWarehouse')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), { context: 'Parcel history page load' })
+  })
+
+  it('cancels a superseded parcel read and ignores its late success', async () => {
+    let finish
+    mocks.get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    await render()
+    const oldSignal = mocks.get.mock.calls[0][2].signal
+    mocks.get.mockResolvedValue(result([row(2, 'new-event')]))
+    await wrapper.setProps({ parcelId: 4 })
+    await flushPromises()
+    expect(oldSignal.aborted).toBe(true)
+    finish(result([row(1, 'old-event')]))
+    await flushPromises()
+    expect(wrapper.text()).toContain('new-event')
+    expect(wrapper.text()).not.toContain('old-event')
+  })
+
+  it('does not present a late rejection or populate history after unmount', async () => {
+    let reject
+    mocks.get.mockImplementationOnce(() => new Promise((resolve, fail) => {
+      void resolve
+      reject = fail
+    }))
+    await render()
+    const store = useParcelHistoryStore()
+    wrapper.unmount()
+    reject(new Error('aborted old read'))
+    await flushPromises()
+    expect(store.items).toEqual([])
+    expect(useAlertStore().alert).toBeNull()
+    expect(mocks.report).not.toHaveBeenCalled()
+  })
+
+  it('returns to the card with its safe navigation context', async () => {
+    await render()
+    await wrapper.get('[data-testid="parcel-history-close"]').trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith({
+      name: 'Редактирование посылки',
+      params: { registerId: 12, id: 3 },
+      query: { mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: '8' }
+    })
+  })
+
+  it('presents rejected close navigation without losing the page', async () => {
+    mocks.push.mockRejectedValue(new Error('opaque navigation failure'))
+    await render()
+    await wrapper.get('[data-testid="parcel-history-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось закрыть историю посылки')
+  })
+
+  it('logs a rejected close after disposal without notifying the destination', async () => {
+    let reject
+    mocks.push.mockImplementation(() => new Promise((resolve, fail) => {
+      void resolve
+      reject = fail
+    }))
+    await render()
+    await wrapper.get('[data-testid="parcel-history-close"]').trigger('click')
+    wrapper.unmount()
+    reject(new Error('navigation ended after disposal'))
+    await flushPromises()
+    expect(useAlertStore().alert).toBeNull()
+    expect(mocks.report).toHaveBeenCalledOnce()
+  })
+})

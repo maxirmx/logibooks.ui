@@ -40,6 +40,29 @@ async function openEditor(mode) {
 }
 
 describe('RegisterStatus_EditDialog.vue', () => {
+  it('toggles named Boolean fields through text and drawn labels and saves explicit false values', async () => {
+    store.getById.mockResolvedValueOnce({ ...saved, exportTo1C: true, monitorInAlta: true })
+    await openEditor('edit')
+    for (const id of ['exportTo1C', 'monitorInAlta']) {
+      const input = wrapper.get(`#${id}`).element
+      expect(input.checked).toBe(true)
+      expect(Array.from(input.labels).some(label => label.textContent.trim())).toBe(true)
+      wrapper.get(`label[for="${id}"]:not([aria-hidden])`).element.click()
+      await resolveAll()
+      expect(input.checked).toBe(false)
+      wrapper.get(`#${id} + label`).element.click()
+      await resolveAll()
+      expect(input.checked).toBe(true)
+      wrapper.get(`#${id} + label`).element.click()
+      await resolveAll()
+    }
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(store.update).toHaveBeenCalledWith(
+      saved.id, expect.objectContaining({ exportTo1C: false, monitorInAlta: false })
+    ))
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/registerstatuses'))
+  })
+
   it('copies a native picker color to the RGB field and accepts that value in the other field', async () => {
     await openEditor('edit')
     const background = wrapper.get('#bkColor')

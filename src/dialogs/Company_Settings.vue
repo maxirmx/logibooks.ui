@@ -511,8 +511,6 @@ function onSubmit(values, { setErrors } = {}) {
 
 <style scoped>
 .company-wb-sync { display: flex; align-items: center; }
-.company-wb-sync .checkbox-styled { visibility: visible; }
-.company-wb-sync .checkbox-styled:focus-visible + label::after { outline: 2px solid var(--primary-color); outline-offset: 3px; }
 .company-wb-sync .checkbox-styled + label { margin: 0; padding: 0; width: auto; min-width: 0; }
 .company-wb-sync .checkbox-styled + label::after { margin-left: 0; margin-right: 0; }
 .company-wb-sync .checkbox-styled + label::before { top: 0; right: 2px; }

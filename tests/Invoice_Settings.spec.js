@@ -82,7 +82,7 @@ const FormStub = {
   template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>'
 }
 
-function mountDialog(props = { id: 77 }) {
+function mountDialog(props = { id: 77 }, attachTo) {
   const Parent = {
     template: '<Suspense><InvoiceSettings v-bind="props" /></Suspense>',
     components: { InvoiceSettings },
@@ -91,6 +91,7 @@ function mountDialog(props = { id: 77 }) {
     }
   }
   return mount(Parent, {
+    attachTo,
     global: { stubs: { ...defaultGlobalStubs, Form: FormStub } }
   })
 }
@@ -103,6 +104,28 @@ beforeEach(async () => {
 })
 
 describe('Invoice_Settings.vue', () => {
+  it('toggles optional columns and weight correction through the visible labels', async () => {
+    itemRef.value = { ...itemRef.value, realWeightKg: 12, totalWeightKgToRelease: 10 }
+    const wrapper = mountDialog(undefined, document.body)
+    await resolveAll()
+    const option = wrapper.get('.checkbox-grid .custom-checkbox')
+    option.get('.custom-checkbox-label').element.click()
+    await nextTick()
+    expect(option.get('input').element.checked).toBe(true)
+    option.get('.custom-checkbox-box').element.click()
+    await nextTick()
+    expect(option.get('input').element.checked).toBe(false)
+
+    const correction = wrapper.get('.weight-correction-checkbox')
+    expect(correction.get('input').element.checked).toBe(true)
+    correction.get('.custom-checkbox-label').element.click()
+    await nextTick()
+    expect(correction.get('input').element.checked).toBe(false)
+    await wrapper.findComponent(InvoiceSettings).vm.$.setupState.onSubmit()
+    expect(downloadInvoiceFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.anything(), 0, false)
+    wrapper.unmount()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     itemRef.value = { id: 77, invoiceNumber: 'INV-77' }

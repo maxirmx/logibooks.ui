@@ -40,7 +40,7 @@ async function mountSettings(url = '/printing/settings?returnUrl=/boxes', before
   ] })
   await router.push(url)
   await router.isReady()
-  wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [pinia, router], stubs } })
+  wrapper = mount({ template: '<RouterView />' }, { attachTo: document.body, global: { plugins: [pinia, router], stubs } })
   await flushPromises()
 }
 beforeEach(() => {
@@ -62,6 +62,21 @@ async function save() { await wrapper.get('[data-testid="save-print-settings"]')
 async function cancel() { await wrapper.get('[data-testid="cancel-print-settings"]').trigger('click'); await flushPromises() }
 
 describe('routed print settings', () => {
+  it('toggles auto-print from the text and drawn labels and persists unchecked false', async () => {
+    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
+    await mountSettings()
+    wrapper.get('label[for="auto-print-enabled"]:not([aria-hidden])').element.click()
+    await flushPromises()
+    expect(autoPrintInput().element.checked).toBe(false)
+    wrapper.get('#auto-print-enabled + label').element.click()
+    await flushPromises()
+    expect(autoPrintInput().element.checked).toBe(true)
+    wrapper.get('#auto-print-enabled + label').element.click()
+    await flushPromises()
+    await save()
+    expect(localStorage.getItem(PRINT_MODE_STORAGE_KEY)).toBe('Off')
+  })
+
   it.each([['TJ', true], ['Off', false], ['invalid', false], [null, false]])(
     'restores saved auto-print value %s as %s and keeps the selected printer', async (stored, checked) => {
       if (stored !== null) localStorage.setItem(PRINT_MODE_STORAGE_KEY, stored)

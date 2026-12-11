@@ -95,12 +95,13 @@ const FormStub = {
   template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>'
 }
 
-function mountDialog() {
+function mountDialog(attachTo) {
   const Parent = {
     template: '<Suspense><CmrSettings :id="77" /></Suspense>',
     components: { CmrSettings }
   }
   return mount(Parent, {
+    attachTo,
     global: { stubs: { ...defaultGlobalStubs, Form: FormStub } }
   })
 }
@@ -147,6 +148,26 @@ beforeEach(async () => {
 })
 
 describe('Cmr_Settings.vue', () => {
+  it('toggles weight correction through text and drawn labels and submits false', async () => {
+    itemRef.value = { ...itemRef.value, realWeightKg: 12, totalWeightKgToRelease: 10 }
+    const wrapper = mountDialog(document.body)
+    await resolveAll()
+    const correction = wrapper.get('.weight-correction-checkbox')
+    const input = correction.get('input').element
+    expect(input.checked).toBe(true)
+    correction.get('.custom-checkbox-label').element.click()
+    await nextTick()
+    expect(input.checked).toBe(false)
+    correction.get('.custom-checkbox-box').element.click()
+    await nextTick()
+    expect(input.checked).toBe(true)
+    correction.get('.custom-checkbox-label').element.click()
+    await nextTick()
+    await setupState(wrapper).onSubmit()
+    expect(downloadCmrFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.objectContaining({ applyWeightCorrection: false }))
+    wrapper.unmount()
+  })
+
   it('forwards the numeric route id through the CMR settings view', () => {
     const wrapper = mount(CmrSettingsView, {
       props: { id: 42 },

@@ -151,8 +151,6 @@ onUnmounted(() => {
 .printer-configuration-row { display: flex; align-items: center; gap: 8px; }
 .printer-configuration-selector { flex: 1; min-width: 0; }
 .checkbox-item { display: flex; align-items: center; }
-.checkbox-item .checkbox-styled { visibility: visible; }
-.checkbox-item .checkbox-styled:focus-visible + label::after { outline: 2px solid var(--primary-color); outline-offset: 3px; }
 .checkbox-item .checkbox-styled + label { margin: 0; padding: 0; width: auto; min-width: 0; }
 .checkbox-item .checkbox-styled + label::after { margin-left: 0; margin-right: 0; }
 .checkbox-item .checkbox-styled + label::before { top: 0; right: 2px; }

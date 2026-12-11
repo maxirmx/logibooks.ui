@@ -321,69 +321,28 @@ async function returnToProfile() {
 }
 
 .custom-checkbox {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
   width: 100%;
   line-height: 1.4;
-  cursor: pointer;
-}
-
-.custom-checkbox-input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
 }
 
 .custom-checkbox-box {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
   margin-top: 0.2rem;
-  border-radius: 3px;
-  background-color: #1976d2;
-  position: relative;
 }
 
 .custom-checkbox-box::after {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 2px;
-  width: 12px;
-  height: 12px;
-  background-image: url('@/assets/check-solid.svg');
-  background-size: cover;
-  opacity: 0;
-}
-
-.custom-checkbox-input:checked + .custom-checkbox-box::after {
-  opacity: 1;
-}
-
-.custom-checkbox-input:focus-visible + .custom-checkbox-box {
-  outline: 2px solid #1976d2;
-  outline-offset: 2px;
+  transition: none;
+  transform: none;
 }
 
 .custom-checkbox-label {
-  flex: 1;
-  white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.custom-checkbox:hover .custom-checkbox-box {
-  background-color: #1565c0;
 }
 
 .custom-checkbox.disabled {
   opacity: 0.65;
-  cursor: not-allowed;
 }
 
-.custom-checkbox.disabled .custom-checkbox-box,
-.custom-checkbox.disabled:hover .custom-checkbox-box {
+.custom-checkbox-input:disabled + .custom-checkbox-box {
   background-color: #74777c;
 }
 

@@ -38,7 +38,7 @@ const ActionButton = {
 }
 function mountView(props) {
   const pinia = createPinia()
-  const wrapper = mount(ParcelFilterSettingsView, { props, global: { plugins: [pinia], stubs: { ActionButton } } })
+  const wrapper = mount(ParcelFilterSettingsView, { props, attachTo: document.body, global: { plugins: [pinia], stubs: { ActionButton } } })
   return { wrapper, alertStore: useAlertStore(pinia) }
 }
 beforeEach(() => {
@@ -57,6 +57,24 @@ beforeEach(() => {
 })
 
 describe('ParcelFilter_SettingsView', () => {
+  it('toggles filter selection through either label part and keeps enforced options disabled', async () => {
+    const { wrapper } = mountView({ mode: 'create' })
+    await flushPromises()
+    const input = wrapper.get('[data-testid="parcel-filter-statuses"] input')
+    const label = input.element.closest('label')
+    label.querySelector('.custom-checkbox-label').click()
+    await flushPromises()
+    expect(input.element.checked).toBe(true)
+    label.querySelector('.custom-checkbox-box').click()
+    await flushPromises()
+    expect(input.element.checked).toBe(false)
+    const locked = wrapper.get('input:disabled').element
+    expect(locked.checked).toBe(true)
+    locked.closest('label').click()
+    await flushPromises()
+    expect(locked.checked).toBe(true)
+  })
+
   it.each(['unmount', 'reuse'])('preserves the current alert when navigation rejects after %s', async change => {
     let rejectNavigation
     push.mockImplementationOnce(() => new Promise((resolve, reject) => { rejectNavigation = reject }))

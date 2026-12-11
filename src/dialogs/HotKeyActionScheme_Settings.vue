@@ -212,6 +212,8 @@ function close() {
                 <tr v-for="(action, index) in hotKeyActionScheme.actions" :key="action.action">
                   <td>{{ getActionName(action.action) }}</td>
                   <td>
+                    <!-- Shortcut assignment takes priority in this form. KeyCaptureInput intentionally
+                         captures Tab and Shift+Tab instead of moving focus; keep these keys capturable. -->
                     <KeyCaptureInput
                       v-model="action.keyCode"
                       :disabled="!canEdit"
@@ -224,6 +226,7 @@ function close() {
                       v-model="action.shift"
                       class="checkbox checkbox-styled"
                       :id="`shift-${index}`"
+                      :aria-label="`Shift: ${getActionName(action.action)}`"
                     />
                     <label :for="`shift-${index}`"></label>
                   </td>
@@ -233,6 +236,7 @@ function close() {
                       v-model="action.ctrl"
                       class="checkbox checkbox-styled"
                       :id="`ctrl-${index}`"
+                      :aria-label="`Ctrl: ${getActionName(action.action)}`"
                     />
                     <label :for="`ctrl-${index}`"></label>
                   </td>
@@ -242,6 +246,7 @@ function close() {
                       v-model="action.alt"
                       class="checkbox checkbox-styled"
                       :id="`alt-${index}`"
+                      :aria-label="`Alt: ${getActionName(action.action)}`"
                     />
                     <label :for="`alt-${index}`"></label>
                   </td>

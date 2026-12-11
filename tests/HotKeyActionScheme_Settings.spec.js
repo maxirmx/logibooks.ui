@@ -69,6 +69,25 @@ const AsyncWrapper = {
 }
 
 describe('HotKeyActionScheme_Settings.vue', () => {
+  it('names each modifier with its action and toggles its bound value through the label', async () => {
+    const wrapper = mount(AsyncWrapper, {
+      attachTo: document.body,
+      props: { mode: 'edit', hotKeyActionSchemeId: 1 },
+      global: { stubs: defaultGlobalStubs }
+    })
+    await resolveAll()
+    for (const modifier of ['shift', 'ctrl', 'alt']) {
+      const input = wrapper.get(`#${modifier}-0`)
+      expect(input.attributes('aria-label')).toBe(`${modifier === 'shift' ? 'Shift' : modifier === 'ctrl' ? 'Ctrl' : 'Alt'}: Action 1`)
+      const checked = input.element.checked
+      wrapper.get(`label[for="${modifier}-0"]`).element.click()
+      await resolveAll()
+      expect(input.element.checked).toBe(!checked)
+      expect(wrapper.findComponent(HotKeyActionSchemeSettings).vm.hotKeyActionScheme.actions[0][modifier]).toBe(!checked)
+    }
+    wrapper.unmount()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     getOpsLabelMock.mockImplementation((list, value) => {

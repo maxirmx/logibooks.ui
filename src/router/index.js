@@ -517,6 +517,20 @@ const router = createRouter({
       meta: { reqAnyRole: true, hideSidebar: true }
     },
     {
+      path: '/registers/:registerId/parcels/:id/history',
+      name: 'История посылки',
+      component: () => import('@/views/ParcelHistory_View.vue'),
+      props: (route) => ({
+        parcelId: Number(route.params.id),
+        parcelNumber: typeof route.query.parcelNumber === 'string' ? route.query.parcelNumber : null,
+        registerId: Number(route.params.registerId),
+        mode: normalizeParcelNavigationMode(route.query.mode),
+        returnUrl: normalizeInternalReturnUrl(route.query.returnUrl),
+        boxId: normalizeParcelBoxId(route.query.boxId)
+      }),
+      meta: { reqAdmin: true, hideSidebar: true }
+    },
+    {
       path: '/registers/:registerId/history',
       name: 'История изменений реестра',
       component: () => import('@/views/RegisterHistory_View.vue'),

@@ -53,6 +53,7 @@ let company = ref({
   street: '',
   email: '',
   phone: '',
+  wbSync: false,
   titleSignatureStamp: null
 })
 
@@ -151,6 +152,7 @@ const schema = Yup.object({
   street: Yup.string(),
   email: Yup.string().nullable().email('Неверный формат электронной почты'),
   phone: Yup.string().nullable(),
+  wbSync: Yup.boolean().default(false),
   titleSignatureStamp: Yup.string().nullable()
 })
 
@@ -229,6 +231,7 @@ function onSubmit(values, { setErrors } = {}) {
   const normalizedValues = normalizeValues(values) || {}
   const payload = {
     ...normalizedValues,
+    wbSync: normalizedValues.wbSync === true,
     // send full data URI here; fetch.wrapper will strip the prefix before sending over network
     // keeping data URI preserves MIME for tests and local state
     titleSignatureStamp: signatureStamp.value || null
@@ -448,6 +451,16 @@ function onSubmit(values, { setErrors } = {}) {
         <FieldError name="phone" :errors="errors" />
       </div>
 
+      <div class="form-group">
+        <label for="wbSync" class="label">Синхронизация с ООО "РВБ"</label>
+        <div class="checkbox-item company-wb-sync">
+          <Field id="wbSync" name="wbSync" type="checkbox" class="checkbox checkbox-styled"
+            :value="true" :unchecked-value="false" />
+          <label for="wbSync" aria-hidden="true"></label>
+        </div>
+        <FieldError name="wbSync" :errors="errors" />
+      </div>
+
       <div class="form-group signature-stamp-group">
         <label class="label">Подпись / печать:</label>
         <input
@@ -497,6 +510,11 @@ function onSubmit(values, { setErrors } = {}) {
 </template>
 
 <style scoped>
+.company-wb-sync { display: flex; align-items: center; }
+.company-wb-sync .checkbox-styled + label { margin: 0; padding: 0; width: auto; min-width: 0; }
+.company-wb-sync .checkbox-styled + label::after { margin-left: 0; margin-right: 0; }
+.company-wb-sync .checkbox-styled + label::before { top: 0; right: 2px; }
+
 .signature-stamp {
   display: flex;
   align-items: center;

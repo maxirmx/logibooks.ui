@@ -21,6 +21,7 @@ let formValues = {}
 
 const routerPush = vi.fn()
 const routerReplace = vi.fn()
+const routerResolve = vi.fn().mockReturnValue({ href: '/registers/12/parcels/3/history' })
 const handleFellowsClick = vi.fn()
 const validateParcelData = vi.fn().mockResolvedValue()
 const approveParcel = vi.fn().mockResolvedValue()
@@ -69,10 +70,14 @@ const setFieldValue = vi.fn((name, value) => {
   formValues[name] = value
 })
 
+const authIsAdmin = ref(false)
+const fetchCompanyList = vi.fn()
+vi.mock('@/stores/companies.store.js', () => ({ useCompaniesStore: () => ({ fetchList: fetchCompanyList }) }))
+
 const authIsSrLogistPlus = ref(true)
 const authStore = {
   selectedParcelId: null,
-  isAdmin: ref(false),
+  get isAdmin() { return authIsAdmin.value },
   get isSrLogistPlus() {
     return authIsSrLogistPlus.value
   }
@@ -109,7 +114,8 @@ vi.mock('pinia', async () => {
 vi.mock('@/router', () => ({
   default: {
     push: routerPush,
-    replace: routerReplace
+    replace: routerReplace,
+    resolve: routerResolve
   }
 }))
 
@@ -289,6 +295,7 @@ const stubs = {
         <button data-testid="lookup" :disabled="disabled || actionsDisabled" @click="$emit('lookup')"></button>
         <button data-testid="cancel" :disabled="disabled" @click="$emit('cancel')"></button>
         <button data-testid="download" :disabled="disabled || actionsDisabled || downloadDisabled" @click="$emit('download')"></button>
+        <slot name="after-download" />
       </div>
     `
   },
@@ -402,6 +409,8 @@ function resetState() {
   alertRef.value = null
   authStore.selectedParcelId = null
   authIsSrLogistPlus.value = true
+  authIsAdmin.value = false
+  fetchCompanyList.mockResolvedValue([{ id:42, wbSync:true }])
   imageOverlayOpen.value = false
   imageUrl.value = null
   imageLoading.value = false
@@ -449,6 +458,66 @@ describe('WbrNParcel_EditDialog.vue', () => {
   })
 
   beforeEach(resetState)
+
+  it('opens admin history without saving, even when WB synchronization is unavailable', async () => {
+    authIsAdmin.value = true
+    fetchCompanyList.mockResolvedValue([])
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const wrapper = await mountDialog({ mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: 8 })
+    const button = wrapper.get('[data-testid="parcel-history-action"]')
+    expect(button.attributes('icon')).toBe('fa-solid fa-clock-rotate-left')
+    await button.trigger('click')
+    expect(routerResolve).toHaveBeenCalledWith({
+      name: 'История посылки', params: { registerId: 12, id: 3 },
+      query: { mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: '8', parcelNumber: baseParcel.shk }
+    })
+    expect(open).toHaveBeenCalledWith('/registers/12/parcels/3/history', '_blank', 'noopener,noreferrer')
+    expect(parcelUpdate).not.toHaveBeenCalled()
+    expect(routerPush).not.toHaveBeenCalled()
+    routerResolve.mockImplementationOnce(() => { throw new Error('navigation resolver failed') })
+    await button.trigger('click')
+    expect(alertError).toHaveBeenCalledWith(expect.any(Error), { fallback: 'Не удалось открыть историю посылки' })
+    authIsAdmin.value = false
+    await nextTick()
+    expect(wrapper.find('[data-testid="parcel-history-action"]').exists()).toBe(false)
+    wrapper.unmount()
+    open.mockRestore()
+  })
+
+  it('keeps the WB action hidden when the loaded parcel belongs to another register', async () => {
+    authIsAdmin.value=true
+    registerItem.value={...registerItem.value,companyId:2,theOtherCompanyId:42,customsProcedureCode:10}
+    parcelItem.value={...baseParcel,registerId:99}
+    parcelGetById.mockResolvedValue({...baseParcel,registerId:99})
+    const wrapper=await mountDialog()
+    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(false)
+    expect(fetchCompanyList).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows the enabled magenta no-op action only for eligible administrators', async () => {
+    authIsAdmin.value=true
+    registerItem.value={...registerItem.value,companyId:2,theOtherCompanyId:42,customsProcedureCode:10,readOnly:true}
+    const wrapper=await mountDialog()
+    const button=wrapper.get('[data-testid="parcel-wb-status-action"]')
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(button.attributes('variant')).toBe('magenta')
+    expect(button.attributes('icon')).toBe('fa-solid fa-w')
+    expect(button.attributes('aria-label')).toBe('Синхронизировать статус')
+    const group = button.element.parentElement
+    expect(group.classList.contains('header-actions-group')).toBe(true)
+    expect(group).toBe(wrapper.get('[data-testid="parcel-history-action"]').element.parentElement)
+    expect(wrapper.get('[data-testid="parcel-header-actions"]').element.contains(group)).toBe(true)
+    const lookups=fetchCompanyList.mock.calls.length
+    await button.trigger('click'); await resolveAll()
+    expect(parcelUpdate).not.toHaveBeenCalled(); expect(generateXml).not.toHaveBeenCalled()
+    expect(routerPush).not.toHaveBeenCalled(); expect(fetchCompanyList).toHaveBeenCalledTimes(lookups)
+    authIsAdmin.value=false; await nextTick()
+    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="parcel-history-action"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="parcel-header-actions"]').element.contains(group)).toBe(false)
+    wrapper.unmount()
+  })
 
 
   it('shows passport verification action and indicator only for Import SrLogistPlus users', async () => {

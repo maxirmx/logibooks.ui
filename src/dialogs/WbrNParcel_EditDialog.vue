@@ -4,10 +4,12 @@
 // This file is a part of Logibooks ui application
 
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import { useWbSyncAvailability, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
 import FieldError from '@/components/FieldError.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
 import { reportFormError, reportError, getServerFieldErrors } from '@/helpers/error.helpers.js'
 import router from '@/router'
+import { openParcelHistory } from '@/helpers/parcel.history.helpers.js'
 import { Form, Field } from 'vee-validate'
 import * as Yup from 'yup'
 import { useParcelsStore } from '@/stores/parcels.store.js'
@@ -122,6 +124,18 @@ const { item: registerItem } = storeToRefs(registersStore)
 const { stopWords } = storeToRefs(stopWordsStore)
 const { orders: feacnOrders } = storeToRefs(feacnOrdersStore)
 const { prefixes: feacnPrefixes } = storeToRefs(feacnPrefixesStore)
+
+const showWbStatusAction = useWbSyncAvailability({
+  register: registerItem,
+  registerId: () => props.registerId,
+  ready: () => editorReady.value && Number(item.value?.id) === Number(currentParcelId.value) &&
+    Number(item.value?.registerId) === Number(props.registerId),
+  isAdmin: () => authStore.isAdmin
+})
+
+function sendWbStatus() {
+  // UI placeholder: WB status transmission will be implemented in a later step.
+}
 
 async function updateParcelWithLifecycleGuard(id, values) {
   if (!editorReady.value) return false
@@ -572,6 +586,18 @@ async function onLookup(values, setFieldValue) {
     }
   }
 }
+function showHistory() {
+  if (!editorReady.value || !authStore.isAdmin) return
+  try {
+    openParcelHistory(router, {
+      registerId: props.registerId, parcelId: currentParcelId.value,
+      parcelNumber: item.value.shk,
+      mode: props.mode, returnUrl: props.returnUrl, boxId: props.boxId
+    })
+  } catch (error) {
+    alertStore.error(error, { fallback: 'Не удалось открыть историю посылки' })
+  }
+}
 </script>
 
 <template>
@@ -611,7 +637,20 @@ async function onLookup(values, setFieldValue) {
           @lookup="onLookup(values, setFieldValue)"
           @cancel="goToParcelsList()"
           @download="generateXml(values)"
-        />
+        >
+          <template #after-download>
+            <div v-if="authStore.isAdmin && editorReady" class="header-actions header-actions-group">
+              <ActionButton :item="item" icon="fa-solid fa-clock-rotate-left" icon-size="2x"
+                tooltip-text="История посылки" aria-label="История посылки (открыть в новой вкладке)"
+                :disabled="isSubmitting || runningAction || loading"
+                data-testid="parcel-history-action" @click="showHistory" />
+              <ActionButton v-if="showWbStatusAction" :item="item" icon="fa-solid fa-w" variant="magenta" icon-size="2x"
+                :tooltip-text="WB_STATUS_ACTION_TEXT" :aria-label="WB_STATUS_ACTION_TEXT"
+                :disabled="isSubmitting || runningAction || loading"
+                data-testid="parcel-wb-status-action" @click="sendWbStatus" />
+            </div>
+          </template>
+        </ParcelHeaderActionsBar>
       </div>
 
       <hr class="hr" />

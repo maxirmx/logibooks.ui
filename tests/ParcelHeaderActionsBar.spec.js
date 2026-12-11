@@ -91,6 +91,16 @@ describe('ParcelHeaderActionsBar', () => {
     })
   })
 
+  it('places an optional separate group immediately after XML without changing default callers', async () => {
+    const wrapper=mount(ParcelHeaderActionsBar, {
+      slots:{'after-download':'<div class="header-actions header-actions-group" data-testid="extra"><button>WB</button></div>'},
+      global:{stubs:{ActionButton:actionButtonStub}}
+    })
+    const xml=wrapper.get('[data-tooltip="Сохранить и выгрузить XML накладную"]').element.closest('.header-actions-group')
+    expect(xml.nextElementSibling).toBe(wrapper.get('[data-testid="extra"]').element)
+    wrapper.unmount()
+  })
+
   it('emits corresponding events when enabled', async () => {
     const wrapper = mount(ParcelHeaderActionsBar, {
       global: { stubs: { ActionButton: actionButtonStub } }

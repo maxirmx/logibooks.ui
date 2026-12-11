@@ -54,6 +54,9 @@ const parcelsProductName = ref('')
 const selectedParcelId = ref(null)
 const selectedParcelIds = ref(new Set([10, 11]))
 const lastClickedId = ref(null)
+const authIsAdmin = ref(false)
+const fetchCompanyList = vi.fn()
+vi.mock('@/stores/companies.store.js', () => ({ useCompaniesStore: () => ({ fetchList: fetchCompanyList }) }))
 const authIsSrLogistPlus = ref(true)
 
 const registerItem = {
@@ -305,6 +308,7 @@ vi.mock('@/stores/auth.store.js', () => ({
     parcels_product_name: parcelsProductName,
     selectedParcelId,
     isShiftLeadPlus: true,
+    get isAdmin() { return authIsAdmin.value },
     get isSrLogistPlus() {
       return authIsSrLogistPlus.value
     }
@@ -417,6 +421,7 @@ const globalStubs = {
     ],
     template: `
       <div data-testid="register-header-actions" :data-show-passport-check="String(showPassportCheck)">
+        <slot name="before-reconciliation" />
         <button data-testid="validate-sw" @click="$emit('validate-sw')"></button>
         <button data-testid="validate-sw-ex" @click="$emit('validate-sw-ex')"></button>
         <button data-testid="validate-fc" @click="$emit('validate-fc')"></button>
@@ -553,6 +558,10 @@ function resetState() {
   selectedParcelIds.value = new Set([10, 11])
   lastClickedId.value = null
   authIsSrLogistPlus.value = true
+  authIsAdmin.value = false
+  fetchCompanyList.mockResolvedValue([{id:42,wbSync:true}])
+  delete registerItem.companyId
+  delete registerItem.theOtherCompanyId
   parcelMultiSelectOptions = null
   registerItem.customsProcedureCode = 1
   registerItem.fileName = 'wbrn.xlsx'
@@ -581,6 +590,25 @@ describe('WbrNParcels_List.vue', () => {
   }, 60_000)
 
   beforeEach(() => { setActivePinia(createPinia()); resetState() })
+
+  it('shows an enabled WB no-op action for an eligible non-Tajik administrator', async () => {
+    authIsAdmin.value=true
+    Object.assign(registerItem,{companyId:2,theOtherCompanyId:42,customsProcedureCode:10,theOtherCountryCode:860})
+    const wrapper=mount(WbrNParcelsList,{props:{registerId:7},global:{stubs:globalStubs}})
+    await resolveAll()
+    const button=wrapper.get('[data-testid="register-wb-status-action"]')
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(button.attributes('variant')).toBe('magenta')
+    expect(button.attributes('icon')).toBe('fa-solid fa-w')
+    expect(button.attributes('aria-label')).toBe('Передать статус в  ООО "РВБ"')
+    const lookups=fetchCompanyList.mock.calls.length
+    await button.trigger('click'); await resolveAll()
+    expect(fetchCompanyList).toHaveBeenCalledTimes(lookups)
+    expect(headerActions.exportAllXmlOrdinary).not.toHaveBeenCalled()
+    expect(startReconciliation).not.toHaveBeenCalled()
+    wrapper.unmount()
+    delete registerItem.theOtherCountryCode
+  })
 
   it.each([
     ['WBR', 762]

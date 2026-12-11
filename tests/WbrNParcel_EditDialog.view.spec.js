@@ -69,10 +69,14 @@ const setFieldValue = vi.fn((name, value) => {
   formValues[name] = value
 })
 
+const authIsAdmin = ref(false)
+const fetchCompanyList = vi.fn()
+vi.mock('@/stores/companies.store.js', () => ({ useCompaniesStore: () => ({ fetchList: fetchCompanyList }) }))
+
 const authIsSrLogistPlus = ref(true)
 const authStore = {
   selectedParcelId: null,
-  isAdmin: ref(false),
+  get isAdmin() { return authIsAdmin.value },
   get isSrLogistPlus() {
     return authIsSrLogistPlus.value
   }
@@ -289,6 +293,7 @@ const stubs = {
         <button data-testid="lookup" :disabled="disabled || actionsDisabled" @click="$emit('lookup')"></button>
         <button data-testid="cancel" :disabled="disabled" @click="$emit('cancel')"></button>
         <button data-testid="download" :disabled="disabled || actionsDisabled || downloadDisabled" @click="$emit('download')"></button>
+        <slot name="after-download" />
       </div>
     `
   },
@@ -402,6 +407,8 @@ function resetState() {
   alertRef.value = null
   authStore.selectedParcelId = null
   authIsSrLogistPlus.value = true
+  authIsAdmin.value = false
+  fetchCompanyList.mockResolvedValue([{ id:42, wbSync:true }])
   imageOverlayOpen.value = false
   imageUrl.value = null
   imageLoading.value = false
@@ -449,6 +456,36 @@ describe('WbrNParcel_EditDialog.vue', () => {
   })
 
   beforeEach(resetState)
+
+  it('keeps the WB action hidden when the loaded parcel belongs to another register', async () => {
+    authIsAdmin.value=true
+    registerItem.value={...registerItem.value,companyId:2,theOtherCompanyId:42,customsProcedureCode:10}
+    parcelItem.value={...baseParcel,registerId:99}
+    parcelGetById.mockResolvedValue({...baseParcel,registerId:99})
+    const wrapper=await mountDialog()
+    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(false)
+    expect(fetchCompanyList).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows the enabled magenta no-op action only for eligible administrators', async () => {
+    authIsAdmin.value=true
+    registerItem.value={...registerItem.value,companyId:2,theOtherCompanyId:42,customsProcedureCode:10,readOnly:true}
+    const wrapper=await mountDialog()
+    const button=wrapper.get('[data-testid="parcel-wb-status-action"]')
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(button.attributes('variant')).toBe('magenta')
+    expect(button.attributes('icon')).toBe('fa-solid fa-w')
+    expect(button.attributes('aria-label')).toBe('Передать статус в  ООО "РВБ"')
+    expect(button.element.parentElement.classList.contains('header-actions-group')).toBe(true)
+    const lookups=fetchCompanyList.mock.calls.length
+    await button.trigger('click'); await resolveAll()
+    expect(parcelUpdate).not.toHaveBeenCalled(); expect(generateXml).not.toHaveBeenCalled()
+    expect(routerPush).not.toHaveBeenCalled(); expect(fetchCompanyList).toHaveBeenCalledTimes(lookups)
+    authIsAdmin.value=false; await nextTick()
+    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 
 
   it('shows passport verification action and indicator only for Import SrLogistPlus users', async () => {

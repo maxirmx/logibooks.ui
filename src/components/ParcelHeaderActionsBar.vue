@@ -174,6 +174,7 @@ function handleKeydown(e) {
         @click="emitDownload"
       />
     </div>
+    <slot name="after-download" />
     <div class="header-actions header-actions-group">
       <ActionButton
         :item="{}"

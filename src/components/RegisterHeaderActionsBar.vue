@@ -411,6 +411,7 @@ function openCmrSettings() {
         data-testid="register-weight-update-action"
         @click="run('update-weights-from-file')"
       />
+      <slot name="before-reconciliation" />
       <ActionButton2L
         v-if="reconciliationEligible"
         :item="item"

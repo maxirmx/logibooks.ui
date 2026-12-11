@@ -101,10 +101,12 @@ import {
   faPrint,
   faShare,
   faRepeat,
-  faArrowsUpToLine
+  faArrowsUpToLine,
+  faW
 } from '@fortawesome/free-solid-svg-icons'
 
 library.add(
+  faW,
   faSquarePlusRegular,
   faEye,
   faEyeSlash,

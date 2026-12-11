@@ -8,6 +8,7 @@ import { useParcelCustomsChargeSort } from '@/composables/useParcelCustomsCharge
 import { useInlineTnVed } from '@/composables/useInlineTnVed.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import { useWbSyncAvailability, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
 import { watch, ref, computed, onMounted, onUnmounted, provide, nextTick, unref, toRef } from 'vue'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
@@ -285,6 +286,17 @@ const {
   loadParcels: loadParcelsWrapper,
   isComponentMounted
 })
+
+const showWbStatusAction = useWbSyncAvailability({
+  register: () => registersStore.item,
+  registerId: () => props.registerId,
+  ready: () => !isInitializing.value && !registerLoading.value,
+  isAdmin: () => authStore.isAdmin
+})
+
+function sendWbStatus() {
+  // UI placeholder: WB status transmission will be implemented in a later step.
+}
 
 const reconciliation = useRegisterReconciliation({
   store: registersStore, authStore, alertStore, router, register: () => registersStore.item,
@@ -632,7 +644,15 @@ function getGenericTemplateHeaders() {
         @reconcile-register="reconciliation.openFile"
         @split-register="split.start"
         @close="closeList"
-      />
+      >
+        <template #before-reconciliation>
+          <ActionButton v-if="showWbStatusAction" :item="registersStore.item"
+            icon="fa-solid fa-w" variant="magenta" icon-size="2x"
+            :tooltip-text="WB_STATUS_ACTION_TEXT" :aria-label="WB_STATUS_ACTION_TEXT"
+            :disabled="generalActionsDisabled || runningAction || loading || isInitializing"
+            data-testid="register-wb-status-action" @click="sendWbStatus" />
+        </template>
+      </RegisterHeaderActionsBar>
     </div>
     <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />

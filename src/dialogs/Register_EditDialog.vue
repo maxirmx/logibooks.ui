@@ -2086,68 +2086,25 @@ const loadReportFields = computed(() => {
 }
 
 .custom-checkbox {
-  display: flex;
-  align-items: flex-start;
   gap: 0.75rem;
-  cursor: pointer;
   width: 100%;
   line-height: 1.4;
 }
 
-.custom-checkbox-input {
-  position: absolute;
-  opacity: 0;
-  cursor: pointer;
-  height: 0;
-  width: 0;
-}
-
 .custom-checkbox-box {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  background-color: #1976d2;
-  border-radius: 3px;
-  position: relative;
   margin-top: 0.2rem;
 }
 
-.custom-checkbox-box:after {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 2px;
-  width: 12px;
-  height: 12px;
-  background-image: url('@/assets/check-solid.svg');
-  background-size: cover;
-  opacity: 0;
-  transition: opacity 0.3s, transform 0.3s;
-  transform: translateY(-2px);
-}
-
-.custom-checkbox-input:checked ~ .custom-checkbox-box:after {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 .custom-checkbox-label {
-  flex: 1;
-  white-space: normal;
   word-wrap: break-word;
-}
-
-.custom-checkbox:hover .custom-checkbox-box {
-  background-color: #1565c0;
 }
 
 .custom-checkbox.disabled {
   opacity: 0.5;
-  cursor: not-allowed;
   pointer-events: none;
 }
 
-.custom-checkbox.disabled .custom-checkbox-box {
+.custom-checkbox-input:disabled + .custom-checkbox-box {
   background-color: #ccc;
 }
 

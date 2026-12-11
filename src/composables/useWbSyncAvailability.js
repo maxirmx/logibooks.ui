@@ -9,7 +9,7 @@ import { reportError } from '@/helpers/error.helpers.js'
 import { WBR_COMPANY_ID, WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
 import { CUSTOMS_PROCEDURE_EXPORT, normalizeCustomsProcedureCode } from '@/helpers/customs.procedure.helpers.js'
 
-export const WB_STATUS_ACTION_TEXT = 'Передать статус в  ООО "РВБ"'
+export const WB_STATUS_ACTION_TEXT = 'Синхронизировать статус'
 
 export function useWbSyncAvailability({ register, registerId, ready, isAdmin }) {
   const companies = useCompaniesStore()

@@ -476,7 +476,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     expect(button.attributes('disabled')).toBeUndefined()
     expect(button.attributes('variant')).toBe('magenta')
     expect(button.attributes('icon')).toBe('fa-solid fa-w')
-    expect(button.attributes('aria-label')).toBe('Передать статус в  ООО "РВБ"')
+    expect(button.attributes('aria-label')).toBe('Синхронизировать статус')
     expect(button.element.parentElement.classList.contains('header-actions-group')).toBe(true)
     const lookups=fetchCompanyList.mock.calls.length
     await button.trigger('click'); await resolveAll()

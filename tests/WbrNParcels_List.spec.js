@@ -600,7 +600,7 @@ describe('WbrNParcels_List.vue', () => {
     expect(button.attributes('disabled')).toBeUndefined()
     expect(button.attributes('variant')).toBe('magenta')
     expect(button.attributes('icon')).toBe('fa-solid fa-w')
-    expect(button.attributes('aria-label')).toBe('Передать статус в  ООО "РВБ"')
+    expect(button.attributes('aria-label')).toBe('Синхронизировать статус')
     const lookups=fetchCompanyList.mock.calls.length
     await button.trigger('click'); await resolveAll()
     expect(fetchCompanyList).toHaveBeenCalledTimes(lookups)

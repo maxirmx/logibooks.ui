@@ -43,6 +43,7 @@ vi.mock('@/views/ExportFees_View.vue', () => ({ default: { template: '<div />' }
 vi.mock('@/views/Wd4Scanner_View.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/Order_EditView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/Parcel_EditView.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('@/views/ParcelHistory_View.vue', () => ({ default: { template: '<div />' } }))
 
 // These cases exercise router permissions. The settings views have their own suites.
 vi.mock('@/views/ParcelStatuses_View.vue', () => ({ default: { template: '<div />' } }))
@@ -69,6 +70,28 @@ async function resetRouter(to = '/recover') {
 
 describe('router guards', () => {
   let originalConsoleError
+
+  it('permits parcel history only to administrators and normalizes its route context', async () => {
+    authStore.user = { id: 1 }
+    authStore.isAdmin = true
+    await router.push('/registers/12/parcels/3/history?mode=modeWarehouse&returnUrl=/scanjobs/5&boxId=8&parcelNumber=00000-AbC')
+    const route = router.currentRoute.value
+    expect(route.meta.reqAdmin).toBe(true)
+    expect(route.matched.at(-1).props.default(route)).toEqual({
+      registerId: 12, parcelId: 3, parcelNumber: '00000-AbC',
+      mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: 8
+    })
+    expect(route.matched.at(-1).props.default({
+      ...route, query: { mode: 'invalid', returnUrl: 'https://outside.test', boxId: 'invalid', parcelNumber: ['A', 'B'] }
+    })).toEqual({
+      registerId: 12, parcelId: 3, parcelNumber: null,
+      mode: OP_MODE_PAPERWORK, returnUrl: null, boxId: null
+    })
+    authStore.isAdmin = false
+    authStore.isShiftLeadPlus = true
+    await router.push('/registers/12/parcels/4/history')
+    expect(router.currentRoute.value.path).toBe('/login')
+  })
 
   it('loads the decisions view for the current report and keeps its role guard', async () => {
     authStore.user = { id: 1 }

@@ -15,11 +15,15 @@ export const useCompaniesStore = defineStore('companies', () => {
   const loading = ref(false)
   const error = ref(null)
 
+  function fetchList() {
+    return fetchWrapper.get(baseUrl)
+  }
+
   async function getAll() {
     loading.value = true
     error.value = null
     try {
-      companies.value = await fetchWrapper.get(baseUrl)
+      companies.value = await fetchList()
     } catch (err) {
       error.value = err
       throw err
@@ -143,6 +147,7 @@ export const useCompaniesStore = defineStore('companies', () => {
     company,
     loading,
     error,
+    fetchList,
     getAll,
     getById,
     create,

@@ -4,6 +4,7 @@
 // This file is a part of Logibooks ui application
 
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import { useWbSyncAvailability, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
 import FieldError from '@/components/FieldError.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
 import { reportFormError, reportError, getServerFieldErrors } from '@/helpers/error.helpers.js'
@@ -122,6 +123,18 @@ const { item: registerItem } = storeToRefs(registersStore)
 const { stopWords } = storeToRefs(stopWordsStore)
 const { orders: feacnOrders } = storeToRefs(feacnOrdersStore)
 const { prefixes: feacnPrefixes } = storeToRefs(feacnPrefixesStore)
+
+const showWbStatusAction = useWbSyncAvailability({
+  register: registerItem,
+  registerId: () => props.registerId,
+  ready: () => editorReady.value && Number(item.value?.id) === Number(currentParcelId.value) &&
+    Number(item.value?.registerId) === Number(props.registerId),
+  isAdmin: () => authStore.isAdmin
+})
+
+function sendWbStatus() {
+  // UI placeholder: WB status transmission will be implemented in a later step.
+}
 
 async function updateParcelWithLifecycleGuard(id, values) {
   if (!editorReady.value) return false
@@ -611,7 +624,16 @@ async function onLookup(values, setFieldValue) {
           @lookup="onLookup(values, setFieldValue)"
           @cancel="goToParcelsList()"
           @download="generateXml(values)"
-        />
+        >
+          <template #after-download>
+            <div v-if="showWbStatusAction" class="header-actions header-actions-group">
+              <ActionButton :item="item" icon="fa-solid fa-w" variant="magenta" icon-size="2x"
+                :tooltip-text="WB_STATUS_ACTION_TEXT" :aria-label="WB_STATUS_ACTION_TEXT"
+                :disabled="isSubmitting || runningAction || loading"
+                data-testid="parcel-wb-status-action" @click="sendWbStatus" />
+            </div>
+          </template>
+        </ParcelHeaderActionsBar>
       </div>
 
       <hr class="hr" />

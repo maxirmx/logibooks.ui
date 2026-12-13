@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 // Copyright (C) 2026
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { createPinia } from 'pinia'
@@ -372,6 +372,44 @@ describe('OzonParcels_List.vue – multi-select', () => {
     await wrapper.get('[data-testid="register-header-actions"]').trigger('click')
 
     expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    'Дублирующийся заголовок столбца: Вес',
+    'Дублирующийся заголовок столбца: «  вЕс\u00a0»'
+  ])('renders the resolved 422 error once and allows retry: %s', async (message) => {
+    wrapper.unmount()
+    wrapper = mount(OzonParcels_List, {
+      props: { registerId: 1 },
+      global: { plugins: [createPinia()], stubs: { ...globalStubs, ErrorDialog: false,
+        'v-btn': { emits: ['click'], template: '<button type="button" @click="$emit(\'click\')"><slot /></button>' }
+      } }
+    })
+    onTestFinished(() => wrapper.unmount())
+    await resolveAll()
+    vi.clearAllMocks()
+    mockUpdateWeightsFromFile.mockResolvedValue({ success: false, errMsg: message, missingHeaders: [], missingColumns: [] })
+    const file = new File(['data'], 'duplicate-weights.xlsx')
+    const input = { files: [file], value: file.name }
+
+    await wrapper.vm.onWeightUpdateFileSelected({ target: input })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(message)
+    expect(wrapper.findAll('[data-testid="error-dialog-message"]')).toHaveLength(1)
+    expect(alertError).not.toHaveBeenCalled()
+    expect(mockGetRegister).not.toHaveBeenCalled()
+    expect(mockRefreshCachedDetail).not.toHaveBeenCalled()
+    expect(input.value).toBe('')
+
+    await wrapper.findComponent({ name: 'ErrorDialog' }).get('button').trigger('click')
+    const retryInput = { files: [file], value: file.name }
+    await wrapper.vm.onWeightUpdateFileSelected({ target: retryInput })
+    expect(mockUpdateWeightsFromFile).toHaveBeenCalledTimes(2)
+    expect(retryInput.value).toBe('')
+    expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(message)
+    expect(alertError).not.toHaveBeenCalled()
+    expect(mockGetRegister).not.toHaveBeenCalled()
   })
 
   it('shows import errors exactly once and allows the same file to be selected again', async () => {

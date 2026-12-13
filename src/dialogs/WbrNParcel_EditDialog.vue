@@ -9,6 +9,7 @@ import FieldError from '@/components/FieldError.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
 import { reportFormError, reportError, getServerFieldErrors, getErrorMessage } from '@/helpers/error.helpers.js'
 import router from '@/router'
+import { LOGIN_REQUIRED_MESSAGE, recoverPageLoad } from '@/helpers/login.navigation.js'
 import { openParcelHistory } from '@/helpers/parcel.history.helpers.js'
 import { Form, Field } from 'vee-validate'
 import * as Yup from 'yup'
@@ -169,6 +170,12 @@ async function sendWbStatus(isSubmitting = false) {
     wbSyncNotificationId = alertStore.info(wbSyncSummary(result), { timeout: wbSyncState.detailsVisible ? null : undefined })
   } catch (error) {
     if (!current()) { reportError(error, { context: 'WB parcel synchronization after navigation' }); return }
+    if (error?.status === 401) {
+      await recoverPageLoad(router, error, LOGIN_REQUIRED_MESSAGE, {
+        diagnosticContext: 'WB parcel synchronization session recovery', message: LOGIN_REQUIRED_MESSAGE
+      })
+      return
+    }
     reportError(error, { context: 'WB parcel synchronization' })
     const serverError = isWbSyncServerError(error)
     const result = serverError && typeof error.data.code === 'string' && error.data.code.startsWith('WbSync')

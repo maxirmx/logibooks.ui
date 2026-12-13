@@ -8,8 +8,10 @@ import { mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { resolveAll } from './helpers/test-utils.js'
 import { reportError } from '@/helpers/error.helpers.js'
+import { recoverPageLoad } from '@/helpers/login.navigation.js'
 
 vi.mock('@/helpers/error.helpers.js', async original => ({ ...await original(), reportError: vi.fn() }))
+vi.mock('@/helpers/login.navigation.js', async original => ({ ...await original(), recoverPageLoad: vi.fn() }))
 import { DEC_REPORT_UPLOADED_EVENT } from '@/helpers/dec.report.events.js'
 import { CheckStatusCode } from '@/helpers/check.status.code.js'
 import {
@@ -645,6 +647,29 @@ describe('WbrNParcel_EditDialog.vue', () => {
     } else expect(alertError).toHaveBeenCalledWith(expect.stringContaining('Проверьте историю посылки'))
     expect(wrapper.get('[data-testid="parcel-wb-status-action"]').attributes('disabled')).toBeUndefined()
     expect(syncWbStatus).toHaveBeenCalledOnce(); expect(parcelUpdate).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each([401, 403])('routes a parcel WB Core 401 to login recovery but keeps 403 on the form: %s', async status => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    const error = Object.assign(Error('session diagnostic'), { status, data: { msg: 'Недостаточно прав', errors: {} } })
+    syncWbStatus.mockRejectedValueOnce(error)
+    const wrapper = await mountDialog(), reads = parcelGetById.mock.calls.length
+    formValues.tnVed = 'unsaved value'
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    if (status === 401) {
+      expect(recoverPageLoad).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ replace: routerReplace }), error, 'Необходимо войти в систему', {
+        diagnosticContext: 'WB parcel synchronization session recovery', message: 'Необходимо войти в систему'
+      })
+      expect(alertError).not.toHaveBeenCalled(); expect(reportError).not.toHaveBeenCalled()
+    } else {
+      expect(recoverPageLoad).not.toHaveBeenCalled(); expect(alertError).toHaveBeenCalledOnce()
+      expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB parcel synchronization' })
+    }
+    expect(formValues.tnVed).toBe('unsaved value')
+    expect(parcelUpdate).not.toHaveBeenCalled(); expect(parcelGetById).toHaveBeenCalledTimes(reads)
+    expect(syncWbStatus).toHaveBeenCalledOnce(); expect(alertInfo).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

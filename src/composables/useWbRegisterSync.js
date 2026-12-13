@@ -5,9 +5,10 @@
 import { computed, onMounted, reactive, watch } from 'vue'
 import { useAppConfirm } from '@/composables/useAppConfirm.js'
 import { reportError } from '@/helpers/error.helpers.js'
+import { LOGIN_REQUIRED_MESSAGE, recoverPageLoad } from '@/helpers/login.navigation.js'
 import { wbSyncSummary, isWbSyncServerError } from '@/helpers/wb.sync.helpers.js'
 
-export function useWbRegisterSync({ store, authStore, alertStore, register, registerId, eligible, busy,
+export function useWbRegisterSync({ store, authStore, alertStore, router, register, registerId, eligible, busy,
   runningAction, mounted, storage = globalThis.sessionStorage, makeId = () => globalThis.crypto.randomUUID(), confirm = useAppConfirm() }) {
   const state = reactive({ phase: 'idle', progress: { show: false, title: 'Синхронизация РВБ', percent: null },
     issues: [], detailsVisible: false, canCancel: false, cancelling: false })
@@ -56,16 +57,30 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
     clear()
     return true
   }
-  function failed(error, candidate, starting = false) {
+  async function failed(error, candidate, starting = false) {
     if (!alive(candidate)) {
+      if (starting && error?.status === 401) {
+        try {
+          const saved = JSON.parse(storage?.getItem(key(candidate)) ?? 'null')
+          if (saved?.id === candidate.id) storage.removeItem(key(candidate))
+        } catch (cleanupError) { reportError(cleanupError, { context: 'rejected WB operation receipt cleanup' }) }
+      }
       // A late failure belongs to the old route; retain diagnostics without replacing its successor's alert.
       reportError(error, { context: 'WB operation after navigation' }); return
     }
-    reportError(error, { context: 'WB register synchronization' })
     stopTimer(); state.progress.show = false
+    if (error?.status === 401) {
+      if (starting) clear()
+      else phase('recovery') // Preserve the receipt: a running operation may still finish after sign-in expires.
+      await recoverPageLoad(router, error, LOGIN_REQUIRED_MESSAGE, {
+        diagnosticContext: 'WB register synchronization session recovery', message: LOGIN_REQUIRED_MESSAGE
+      })
+      return
+    }
+    reportError(error, { context: 'WB register synchronization' })
     const rejection = ['InvalidOperation', 'NotConfigured', 'Forbidden', 'RegisterUnavailable', 'Ineligible', 'ReadOnly', 'AlreadyRunning']
       .some(code => error?.data?.code === 'WbSync' + code) ||
-      [401, 403].includes(error?.status) && isWbSyncServerError(error)
+      error?.status === 403 && isWbSyncServerError(error)
     if (starting && rejection) clear()
     else phase(error?.data?.code === 'WbSyncOperationUnavailable' ? 'unknown' : 'recovery')
     notificationId = isWbSyncServerError(error) ? alertStore.error(error)
@@ -83,7 +98,7 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
       }, 1000)
     } catch (error) {
       if (currentVersion !== version) reportError(error, { context: 'superseded WB progress read' })
-      else failed(error, candidate)
+      else await failed(error, candidate)
     }
   }
   async function start() {
@@ -106,7 +121,7 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
       const progress = await store.startWbSync(candidate.registerId, candidate.id)
       if (alive(candidate) && !await accept(progress, candidate)) await poll(candidate)
     } catch (error) {
-      failed(error, candidate, true)
+      await failed(error, candidate, true)
       if (alive(candidate) && state.phase === 'recovery') await poll(candidate)
     }
     return true
@@ -118,7 +133,7 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
     try {
       const progress = await store.cancelWbSync(candidate.registerId, candidate.id)
       if (!await accept(progress, candidate) && alive(candidate)) await poll(candidate)
-    } catch (error) { if (alive(candidate)) state.cancelling = false; failed(error, candidate) }
+    } catch (error) { if (alive(candidate)) state.cancelling = false; await failed(error, candidate) }
     return true
   }
   async function retry() { if (state.phase === 'recovery') await poll(operation) }

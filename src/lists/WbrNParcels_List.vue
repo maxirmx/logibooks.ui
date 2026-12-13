@@ -297,7 +297,7 @@ const showWbStatusAction = useWbSyncAvailability({
 })
 
 const wbSync = useWbRegisterSync({
-  store: registersStore, authStore, alertStore, register: () => registersStore.item,
+  store: registersStore, authStore, alertStore, router, register: () => registersStore.item,
   registerId: () => props.registerId, eligible: () => showWbStatusAction.value,
   busy: () => generalActionsDisabled.value || isInitializing.value,
   runningAction, mounted: isComponentMounted

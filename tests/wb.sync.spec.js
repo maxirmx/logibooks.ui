@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, onUnmounted, reactive, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useWbRegisterSync } from '@/composables/useWbRegisterSync.js'
@@ -39,15 +40,16 @@ function harness(options = {}) {
   const authStore = reactive({ user: { id: 42 }, isAdmin: true })
   const register = reactive({ id: 7, readOnly: false }), registerId = ref(7), runningAction = ref(false), mounted = ref(true)
   const alertStore = useAlertStore(), confirm = vi.fn().mockResolvedValue(false)
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }] })
   let flow
   const wrapper = mount(defineComponent({ components: { PageAlertRegion, WbSyncDialogs }, setup() {
-    flow = useWbRegisterSync({ store, authStore, alertStore, register: () => register, registerId: () => registerId.value,
+    flow = useWbRegisterSync({ store, authStore, alertStore, router, register: () => register, registerId: () => registerId.value,
       eligible: () => true, busy: () => false, runningAction, mounted, makeId: () => id, confirm, ...options })
     onUnmounted(flow.stop)
     return { flow }
   }, template: '<main><hr><PageAlertRegion/><WbSyncDialogs :state="flow.state" @retry="flow.retry" @cancel="flow.cancel" @acknowledge="flow.acknowledgeUnknown" @close="flow.state.detailsVisible = false"/></main>' }), { global: { stubs } })
   wrappers.push(wrapper)
-  return { flow, store, wrapper, authStore, register, registerId, runningAction, mounted, alertStore, confirm }
+  return { flow, store, wrapper, authStore, register, registerId, runningAction, mounted, alertStore, confirm, router }
 }
 beforeEach(() => { setActivePinia(createPinia()); sessionStorage.clear(); wrappers = []; vi.clearAllMocks() })
 afterEach(() => { wrappers.forEach(w => w.unmount()); vi.useRealTimers(); vi.restoreAllMocks() })
@@ -151,13 +153,44 @@ describe('manual WB register synchronization', () => {
     await h.wrapper.get('[data-testid="wb-sync-acknowledge"]').trigger('click'); await flushPromises()
     expect(h.flow.state.phase).toBe('idle'); expect(h.store.startWbSync).toHaveBeenCalledOnce()
   })
-  it.each([401, 403])('shows code-less Core authorization denials on POST %s and releases its receipt', async status => {
+  it.each([403])('shows code-less Core authorization denials on POST %s and releases its receipt', async status => {
     const h = harness(); const error = Object.assign(new Error('Недостаточно прав'), { status, data: { msg: 'Недостаточно прав', errors: {} } })
     h.store.startWbSync.mockRejectedValueOnce(error)
     await h.flow.start(); await flushPromises()
     expect(h.flow.state.phase).toBe('idle'); expect(h.store.getWbSync).not.toHaveBeenCalled()
     expect(h.wrapper.get('[role="alert"]').text()).toContain('Недостаточно прав')
     expect(sessionStorage.getItem('wb-sync:42:7')).toBeNull()
+  })
+  it.each(['start', 'progress', 'cancel'])('uses shared login recovery for a Core 401 during %s without replaying POST', async action => {
+    vi.useFakeTimers()
+    const h = harness(), auth = useAuthStore()
+    auth.user = { id: 42, roles: [roleAdmin] }
+    const path = '/registers/7/parcels?mode=paperwork#selected'
+    await h.router.push(path)
+    const error = Object.assign(Error('expired session'), { status: 401, data: { msg: 'Необходимо войти в систему', errors: {} } })
+    const notify = vi.spyOn(h.alertStore, 'error')
+    if (action === 'start') h.store.startWbSync.mockRejectedValueOnce(error)
+    else if (action === 'progress') h.store.getWbSync.mockRejectedValueOnce(error)
+    else h.store.getWbSync.mockResolvedValue({ ...complete, finished: false, result: null, percent: 30 })
+    await h.flow.start()
+    if (action === 'cancel') {
+      h.store.cancelWbSync.mockRejectedValueOnce(error)
+      await h.flow.cancel()
+    }
+    await flushPromises()
+    expect(h.router.currentRoute.value.path).toBe('/login')
+    expect(auth.returnUrl).toBe(path); expect(auth.user).toBeNull()
+    expect(h.flow.state.progress.show).toBe(false)
+    expect(notify).toHaveBeenCalledOnce()
+    expect(h.wrapper.get('[role="alert"]').text()).toContain('Необходимо войти в систему')
+    expect(h.wrapper.text()).not.toContain('expired session')
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB register synchronization session recovery' })
+    const receipt = sessionStorage.getItem('wb-sync:42:7')
+    if (action === 'start') expect(receipt).toBeNull()
+    else expect(JSON.parse(receipt).id).toBe(id)
+    const reads = h.store.getWbSync.mock.calls.length
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(h.store.startWbSync).toHaveBeenCalledOnce(); expect(h.store.getWbSync).toHaveBeenCalledTimes(reads)
   })
   it('retains the receipt but shows the actual denial when progress access is revoked', async () => {
     const h = harness(); h.store.getWbSync.mockRejectedValue(Object.assign(Error('Недостаточно прав'), { status: 403, data: { msg: 'Недостаточно прав', errors: {} } }))
@@ -266,6 +299,29 @@ describe('manual WB register synchronization', () => {
     expect(reportError).toHaveBeenCalled()
     h.registerId.value = 8; h.authStore.isAdmin = true
     expect(h.store.getWbSync).not.toHaveBeenCalled()
+  })
+  it.each(['route', 'account', 'unmount', 'replacement', 'cleanup failure'])('cleans only its rejected start receipt after a late 401: %s', async scope => {
+    const storage = scope === 'cleanup failure' ? { getItem: vi.fn().mockReturnValue(null), setItem: vi.fn(), removeItem: vi.fn() } : sessionStorage
+    const h = harness({ storage })
+    let reject
+    h.store.startWbSync.mockReturnValue(new Promise((_, no) => { reject = no }))
+    const started = h.flow.start(), replacement = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', userId: 42, registerId: 7 }
+    if (scope === 'account') h.authStore.user.id = 99
+    else if (scope === 'unmount') h.wrapper.unmount()
+    else h.registerId.value = 8
+    if (scope === 'replacement') storage.setItem('wb-sync:42:7', JSON.stringify(replacement))
+    const cleanupError = Error('receipt read failed')
+    if (scope === 'cleanup failure') storage.getItem.mockImplementation(() => { throw cleanupError })
+    h.alertStore.info('Сообщение текущей страницы')
+    const error = failure(401)
+    reject(error); await started
+    expect(h.alertStore.alert.message).toBe('Сообщение текущей страницы')
+    expect(h.router.currentRoute.value.path).not.toBe('/login')
+    expect(h.store.getWbSync).not.toHaveBeenCalled(); expect(h.store.startWbSync).toHaveBeenCalledOnce()
+    expect(reportError).toHaveBeenCalledWith(error, { context: 'WB operation after navigation' })
+    if (scope === 'cleanup failure') expect(reportError).toHaveBeenCalledWith(cleanupError, { context: 'rejected WB operation receipt cleanup' })
+    else if (scope === 'replacement') expect(JSON.parse(storage.getItem('wb-sync:42:7'))).toEqual(replacement)
+    else expect(storage.getItem('wb-sync:42:7')).toBeNull()
   })
   it('keeps an unknown receipt if a terminal response has no result', async () => {
     const h = harness(); h.store.startWbSync.mockResolvedValue({ ...complete, result: null })

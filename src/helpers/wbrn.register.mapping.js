@@ -8,6 +8,7 @@ export const wbrnRegisterColumnTitles = {
   invoiceDate: 'Дата инвойса',
   sticker: 'Стикер (УИН)',
   shk: 'ШК',
+  trackingNumber: 'Трек-номер',
   tnVed: 'ТН ВЭД',
   article: 'Артикул',
   productName: 'Наименование товара',

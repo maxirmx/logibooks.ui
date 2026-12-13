@@ -459,6 +459,91 @@ describe('WbrNParcel_EditDialog.vue', () => {
 
   beforeEach(resetState)
 
+  it.each([OP_MODE_PAPERWORK, OP_MODE_WAREHOUSE])('shows read-only tracking below DTag independently of W eligibility in %s', async mode => {
+    registerItem.value = { ...registerItem.value, companyId: 99, theOtherCompanyId: 42, customsProcedureCode: 31, readOnly: true }
+    parcelItem.value = { ...baseParcel, trackingNumber: '00000-AbC', readOnly: true }
+    parcelGetById.mockResolvedValue(parcelItem.value)
+    const wrapper = await mountDialog({ mode })
+    const section = wrapper.get('[data-testid="tracking-number-section"]')
+    expect(section.text()).toContain('Трек-номер:')
+    expect(section.get('#trackingNumber').text()).toBe('00000-AbC')
+    expect(section.element.previousElementSibling).toBe(wrapper.get('[data-testid="dtag-section"]').element)
+    expect(section.find('input').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(false)
+    expect(fetchCompanyList).toHaveBeenCalledOnce()
+    expect(parcelUpdate).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it.each([[{ id: 42, wbSync: false }], [{ id: 42 }], [{ id: 42, wbSync: 'true' }], [{ id: 99, wbSync: true }], []])('hides tracking without the recipient flag: %j', async (...companies) => {
+    registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
+    fetchCompanyList.mockResolvedValue(companies.flat())
+    const wrapper = await mountDialog()
+    expect(wrapper.find('[data-testid="tracking-number-section"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([undefined, null, ''])('shows the normal placeholder for %j and shares the company read with the W action', async trackingNumber => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    parcelItem.value = { ...baseParcel, trackingNumber }
+    parcelGetById.mockResolvedValue(parcelItem.value)
+    const wrapper = await mountDialog()
+    expect(wrapper.get('#trackingNumber').text()).toBe('-')
+    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(true)
+    expect(fetchCompanyList).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it.each([
+    { name: 'long tracking', trackingNumber: '0000  AbC\n' + 'Long'.repeat(100) },
+    { name: 'empty tracking', trackingNumber: '' },
+    { name: 'null tracking', trackingNumber: null }
+  ])('displays $name and omits it from editable parcel update requests', async ({ trackingNumber }) => {
+    registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
+    parcelItem.value = { ...baseParcel, trackingNumber }
+    parcelGetById.mockResolvedValue(parcelItem.value)
+    const wrapper = await mountDialog()
+    expect(wrapper.get('#trackingNumber').classes()).toEqual(expect.arrayContaining(['text-pre-wrap', 'text-break', 'h-auto']))
+    expect(wrapper.get('#trackingNumber').element.textContent).toContain(trackingNumber || '-')
+    formValues.trackingNumber = trackingNumber
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await resolveAll()
+    expect(parcelUpdate).toHaveBeenCalledOnce()
+    expect(parcelUpdate.mock.calls[0][1]).not.toHaveProperty('trackingNumber')
+    wrapper.unmount()
+  })
+
+  it('handles company-read failures for a non-admin parcel card without enabling tracking', async () => {
+    registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
+    const { createPinia, setActivePinia } = await import('pinia')
+    const { useAlertStore } = await vi.importActual('@/stores/alert.store.js')
+    setActivePinia(createPinia())
+    const alerts = useAlertStore()
+    alertError.mockImplementationOnce((error, options) => {
+      const id = alerts.error(error, options)
+      alertRef.value = alerts.alert
+      return id
+    })
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('Company read failed')
+    fetchCompanyList.mockRejectedValueOnce(failure)
+    let wrapper
+    try {
+      wrapper = await mountDialog()
+      expect(wrapper.find('[data-testid="tracking-number-section"]').exists()).toBe(false)
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить настройки синхронизации с ООО "РВБ"')
+      expect(wrapper.text()).not.toContain('Company read failed')
+      expect(alertError).toHaveBeenCalledOnce()
+      expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[WB synchronization company lookup]', failure)
+      expect(fetchCompanyList).toHaveBeenCalledOnce()
+    } finally {
+      wrapper?.unmount()
+      diagnostic.mockRestore()
+    }
+  })
+
   it('opens admin history without saving, even when WB synchronization is unavailable', async () => {
     authIsAdmin.value = true
     fetchCompanyList.mockResolvedValue([])

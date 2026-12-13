@@ -1503,6 +1503,40 @@ describe('Register_EditDialog', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  it('shows the resolved 422 duplicate-header explanation once and preserves the upload form', async () => {
+    const message = 'Дублирующийся заголовок столбца: Код коробки'
+    upload.mockResolvedValueOnce({ success: false, errMsg: message, missingHeaders: [], missingColumns: [] })
+    const file = new File(['data'], 'duplicate.xlsx')
+    registersStore.uploadFile.value = file
+    mockItem.value = { ...baseRegisterItem, fileName: file.name, dealNumber: 'Deal-AbC' }
+    const publishError = vi.spyOn(useAlertStore(), 'error')
+    const wrapper = mount({
+      components: { RegisterEditDialog },
+      template: '<Suspense><RegisterEditDialog :create="true" /></Suspense>'
+    }, {
+      global: { stubs: { ...defaultGlobalStubs, Form: FormStub, Field: FieldStub, ErrorDialog: false,
+        'v-btn': { emits: ['click'], template: '<button type="button" @click="$emit(\'click\')"><slot /></button>' }
+      } }
+    })
+    await resolveAll()
+
+    const dialog = wrapper.findComponent(RegisterEditDialog)
+    const submission = dialog.vm.onSubmit({}, { setErrors: vi.fn() })
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(message))
+    expect(wrapper.findAll('[data-testid="error-dialog-message"]')).toHaveLength(1)
+    expect(publishError).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(registersStore.uploadFile.value).toBe(file)
+    expect(mockItem.value.dealNumber).toBe('Deal-AbC')
+
+    await wrapper.findComponent({ name: 'ErrorDialog' }).get('button').trigger('click')
+    await submission
+    expect(dialog.exists()).toBe(true)
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(registersStore.uploadFile.value).toBe(file)
+  })
+
   it('keeps the upload form open and suppresses the fill warning when data cannot be read', async () => {
     const message = 'Не удалось прочитать данные файла реестра'
     upload.mockRejectedValueOnce(new Error(message))

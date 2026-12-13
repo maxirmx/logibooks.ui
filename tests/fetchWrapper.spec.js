@@ -124,6 +124,26 @@ describe('fetchWrapper', () => {
       )
     })
 
+    it.each([
+      'Дублирующийся заголовок столбца: Код коробки',
+      'Дублирующийся заголовок столбца: Вес',
+      'Дублирующийся заголовок столбца: LaTiN-Header',
+      'Дублирующийся заголовок столбца: «  вЕс\u00a0»'
+    ])(
+      'preserves the Russian duplicate-header explanation in a resolved 422 result: %s',
+      async (message) => {
+        const details = { success: false, errMsg: message, missingHeaders: [], missingColumns: [] }
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: false,
+          status: 422,
+          statusText: 'Unprocessable Entity',
+          text: async () => JSON.stringify({ msg: message, errors: {}, details })
+        })
+
+        await expect(fetchWrapper.postFile(`${baseUrl}/upload`, new FormData())).resolves.toEqual(details)
+      }
+    )
+
     it('preserves import recovery details from the shared ErrMessage envelope', async () => {
       const details = {
         success: false,

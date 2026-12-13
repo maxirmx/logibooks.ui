@@ -5,6 +5,7 @@
 
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import WbSyncRecovery from '@/l2/WbSyncRecovery.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import OzonParcelEditDialog from '@/dialogs/OzonParcel_EditDialog.vue'
 import WbrParcelEditDialog from '@/dialogs/WbrParcel_EditDialog.vue'
@@ -150,4 +151,5 @@ onBeforeUnmount(() => {
       :return-url="props.returnUrl"
       :box-id="props.boxId"
   />
+  <WbSyncRecovery :register-id="props.registerId" />
 </template>

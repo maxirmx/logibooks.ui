@@ -4,8 +4,10 @@
 
 import { computed, onBeforeUnmount, ref, toValue, watch } from 'vue'
 import { useCompaniesStore } from '@/stores/companies.store.js'
-import { useAlertStore } from '@/stores/alert.store.js'
-import { reportError } from '@/helpers/error.helpers.js'
+import { useAuthStore } from '@/stores/auth.store.js'
+import { getErrorMessage, reportError } from '@/helpers/error.helpers.js'
+import router from '@/router'
+import { LOGIN_REQUIRED_MESSAGE, recoverPageLoad } from '@/helpers/login.navigation.js'
 import { WBR_COMPANY_ID, WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
 import { CUSTOMS_PROCEDURE_EXPORT, normalizeCustomsProcedureCode } from '@/helpers/customs.procedure.helpers.js'
 
@@ -13,11 +15,10 @@ export const WB_STATUS_ACTION_TEXT = 'Синхронизировать стат�
 
 export function useWbSyncCompanyFlag({ register, registerId, ready }) {
   const companies = useCompaniesStore()
-  const alerts = useAlertStore()
+  const auth = useAuthStore()
   const visible = ref(false)
   let active = true
   let version = 0
-  let notificationId = null
 
   const scope = computed(() => {
     const current = toValue(register)
@@ -28,33 +29,35 @@ export function useWbSyncCompanyFlag({ register, registerId, ready }) {
     return String(current.id) + ':' + otherCompanyId
   })
 
-  function dismissNotification() {
-    if (notificationId != null) alerts.dismiss(notificationId)
-    notificationId = null
-  }
-
   watch(scope, async key => {
     const requestVersion = ++version
     visible.value = false
-    dismissNotification()
     if (!key) return
+    const requestUser = auth.user
     const otherCompanyId = Number(toValue(register).theOtherCompanyId)
     try {
       const list = await companies.fetchList()
-      if (!active || version !== requestVersion || scope.value !== key) return
+      if (!active || version !== requestVersion || scope.value !== key || auth.user !== requestUser) return
       visible.value = list.find(company => Number(company.id) === otherCompanyId)?.wbSync === true
     } catch (error) {
-      reportError(error, { context: 'WB synchronization company lookup' })
-      if (active && version === requestVersion && scope.value === key) {
-        notificationId = alerts.error(error, { fallback: 'Не удалось загрузить настройки синхронизации с ООО "РВБ"' })
+      if (active && version === requestVersion && scope.value === key && auth.user === requestUser) {
+        const unauthorized = (error?.status ?? error?.response?.status) === 401
+        const fallback = 'Не удалось загрузить настройки синхронизации с ООО "РВБ"'
+        const message = unauthorized ? LOGIN_REQUIRED_MESSAGE : getErrorMessage(error, fallback)
+        await recoverPageLoad(router, error, fallback, {
+          diagnosticContext: 'WB synchronization company lookup recovery',
+          // fetchWrapper supplies a bare status when the server has no useful explanation.
+          message: /^Ошибка \d{3}$/.test(message) ? fallback : message
+        })
+        return
       }
+      reportError(error, { context: 'WB synchronization company lookup' })
     }
   }, { immediate: true, flush: 'sync' })
 
   onBeforeUnmount(() => {
     active = false
     ++version
-    dismissNotification()
   })
 
   return visible

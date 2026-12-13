@@ -137,14 +137,9 @@ async function loadHistory() {
       return
     }
     if (active && request === latestLoadRequestId) {
-      const status = error?.status ?? error?.response?.status
-      if (status >= 400 && status < 500 && status !== 401) {
-        alertStore.error(error, { fallback: 'Не удалось загрузить историю посылки' })
-      } else {
-        await recoverPageLoad(router, error, 'Не удалось загрузить историю посылки', {
-          diagnosticContext: 'Parcel history page load'
-        })
-      }
+      await recoverPageLoad(router, error, 'Не удалось загрузить историю посылки', {
+        diagnosticContext: 'Parcel history page load'
+      })
     }
   } finally {
     if (active && request === latestLoadRequestId) pageLoading.value = false

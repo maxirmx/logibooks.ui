@@ -22,10 +22,12 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import { useParcelCheckStatusSubscription } from '@/composables/useParcelCheckStatusSubscription.js'
 import { normalizeInternalReturnUrl } from '@/helpers/parcel.navigation.helpers.js'
 import { reportError } from '@/helpers/error.helpers.js'
+import { LOGIN_REQUIRED_MESSAGE } from '@/helpers/login.navigation.js'
 import { useParcelFiltersStore } from '@/stores/parcel.filters.store.js'
 import { REMOVED_PARCEL_FILTER_MESSAGE } from '@/helpers/parcel.filters.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import RegisterSplitRecovery from '@/l2/RegisterSplitRecovery.vue'
+import WbSyncRecovery from '@/l2/WbSyncRecovery.vue'
 
 const props = defineProps({
   id: { type: Number, required: true },
@@ -209,7 +211,20 @@ try {
 }
 }
 onMounted(() => { void load() })
-watch(() => [props.id, props.mode, authStore.user?.id], () => { void load() })
+watch(() => [props.id, props.mode, authStore.user?.id], ([, , userId], [, , previousUserId]) => {
+  if (previousUserId != null && userId == null) {
+    // Login recovery clears the session before navigation finishes; do not launch protected reads.
+    ++loadVersion
+    cancelPendingFilteredRefresh()
+    parcelsStore.clearVisibleList()
+    register.value = null
+    savedFilters.value = []
+    error.value = new Error(LOGIN_REQUIRED_MESSAGE)
+    loading.value = false
+    return
+  }
+  void load()
+})
 
 onBeforeUnmount(() => {
   active = false
@@ -255,6 +270,7 @@ async function closeList() {
     <hr class="hr" />
     <PageAlertRegion />
     <RegisterSplitRecovery v-if="mode === OP_MODE_PAPERWORK" :register-id="props.id" />
+    <WbSyncRecovery :register-id="props.id" />
   </div>
   <Suspense v-else>
     <component

@@ -11,6 +11,23 @@ import { InvoiceParcelSelection } from '@/models/invoice.parcel.selection.js'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { apiUrl } from '@/helpers/config.js'
+
+describe('WB operation routes', () => {
+  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+  it('returns start/read/cancel results and propagates failure without an automatic retry', async () => {
+    const store = useRegistersStore(), progress = { simulation: true }
+    fetchWrapper.post.mockResolvedValue(progress); fetchWrapper.get.mockResolvedValue(progress)
+    expect(await store.startWbSync(7, 'a/b')).toBe(progress)
+    expect(fetchWrapper.post).toHaveBeenCalledWith(apiUrl + '/registers/7/wb-sync?operationId=a%2Fb', {})
+    expect(await store.getWbSync(7, 'a/b')).toBe(progress)
+    expect(fetchWrapper.get).toHaveBeenCalledWith(apiUrl + '/registers/7/wb-sync/a%2Fb')
+    expect(await store.cancelWbSync(7, 'a/b')).toBe(progress)
+    expect(fetchWrapper.post).toHaveBeenLastCalledWith(apiUrl + '/registers/7/wb-sync/a%2Fb/cancel', {})
+    fetchWrapper.post.mockRejectedValueOnce(new Error('offline'))
+    await expect(store.startWbSync(7, 'op')).rejects.toThrow('offline')
+    expect(fetchWrapper.post).toHaveBeenCalledTimes(3)
+  })
+})
 vi.mock('@/helpers/fetch.wrapper.js', () => ({
   fetchWrapper: {
     get: vi.fn(),

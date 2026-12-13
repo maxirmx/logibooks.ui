@@ -11,6 +11,20 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { apiUrl } from '@/helpers/config.js'
+
+describe('single parcel WB operation', () => {
+  beforeEach(() => { setActivePinia(createPinia()); vi.clearAllMocks() })
+  it('posts the persisted parcel ID without mutating its cached card or retrying failed sends', async () => {
+    const store = useParcelsStore(); store.item = { id: 7, productName: 'Unsaved name' }
+    const result = { simulation: true }; fetchWrapper.post.mockResolvedValueOnce(result)
+    expect(await store.syncWbStatus(7)).toBe(result)
+    expect(fetchWrapper.post).toHaveBeenCalledWith(apiUrl + '/parcels/7/wb-sync', {})
+    expect(store.item.productName).toBe('Unsaved name'); expect(fetchWrapper.get).not.toHaveBeenCalled()
+    fetchWrapper.post.mockRejectedValueOnce(new Error('offline'))
+    await expect(store.syncWbStatus(7)).rejects.toThrow('offline')
+    expect(fetchWrapper.post).toHaveBeenCalledTimes(2)
+  })
+})
 import { ParcelApprovalMode } from '@/models/parcel.approval.mode.js'
 import { loadParcels } from '@/helpers/parcels.list.helpers.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'

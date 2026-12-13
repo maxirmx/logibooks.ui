@@ -46,7 +46,7 @@ function localizeMessage(message, fallback) {
   if (missingPrinter) return `Принтер не найден: ${missingPrinter[1]}`
   const printerConnection = /^Failed to connect to printer (.+)$/i.exec(diagnostic)
   if (printerConnection) return `Не удалось подключиться к принтеру ${printerConnection[1]}`
-  const technicalPrefix = /^(?:failed to |cannot |could not |unable to |invocation |(?:type|reference|syntax)error\b|unexpected\b|invalid\b|network (?:error|failure)|connection (?:error|closed|lost)|the .*(?:field is required|could not be converted|is not valid))/i.test(diagnostic)
+  const technicalPrefix = /^(?:failed to |cannot |could not |unable to |invocation |(?:type|reference|syntax)error\b|(?:[\w$]+\.)*[\w$]*(?:exception|error)\s*:|unexpected\b|invalid\b|network (?:error|failure)|connection (?:error|closed|lost)|the .*(?:field is required|could not be converted|is not valid))/i.test(diagnostic)
   if (isRussianMessage(diagnostic) && !technicalPrefix) return message
   if (/disconnected|connection.*(?:closed|lost|not.*connected)|cannot.*(?:send|invoke).*connection/i.test(diagnostic)) {
     return 'Соединение с сервером прервано. Обновите страницу и повторите операцию.'

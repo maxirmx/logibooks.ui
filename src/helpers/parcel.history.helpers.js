@@ -6,8 +6,13 @@ import { buildParcelEditLocation } from '@/helpers/parcel.navigation.helpers.js'
 import { formatDateTime } from '@/helpers/date.formatters.js'
 
 const fieldLabels = {
-  WbStatus: 'Статус РВБ',
-  WbStatusAt: 'Дата и время статуса'
+  WbStatus: 'Статус',
+  WbStatusAt: 'Дата и время статуса',
+  TrackingNumber: 'Трек-номер',
+  WbReceivedAt: 'Дата и время ответа',
+  WbSimulatedAt: 'Дата и время имитации',
+  WbOutcome: 'Результат передачи',
+  WbErrorCode: 'Код ошибки'
 }
 
 export function buildParcelHistoryLocation(context) {
@@ -24,7 +29,8 @@ export function openParcelHistory(router, context) {
 
 function formatValue(field, value) {
   if (value === null || value === undefined || value === '') return 'не указано'
-  return field === 'WbStatusAt' ? formatDateTime(value) : value
+  if (field === 'WbOutcome') return ({ accepted: 'Передан', duplicate: 'Уже передан', rejected: 'Отклонён', simulated: 'Имитирован' })[value] || value
+  return ['WbStatusAt', 'WbReceivedAt', 'WbSimulatedAt'].includes(field) ? formatDateTime(value) : value
 }
 
 export function formatParcelHistoryChange(change) {

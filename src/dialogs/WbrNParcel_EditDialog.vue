@@ -23,7 +23,9 @@ import { useRegistersStore } from '@/stores/registers.store.js'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, reactive, watch, onMounted, onUnmounted } from 'vue'
+import WbSyncDialogs from '@/l2/WbSyncDialogs.vue'
+import { wbSyncSummary, isWbSyncServerError } from '@/helpers/wb.sync.helpers.js'
 import { useParcelEditorState } from '@/composables/useParcelEditorState.js'
 import { useAppConfirm } from '@/composables/useAppConfirm.js'
 import {
@@ -140,8 +142,38 @@ const showWbStatusAction = useWbSyncAvailability({
   companyWbSync: wbSyncCompanyEnabled
 })
 
-function sendWbStatus() {
-  // UI placeholder: WB status transmission will be implemented in a later step.
+const wbSyncState = reactive({ issues: [], detailsVisible: false })
+let wbSyncNotificationId = null
+watch([currentParcelId, () => props.registerId, () => authStore.user?.id, () => authStore.isAdmin], () => {
+  wbSyncState.detailsVisible = false; wbSyncState.issues = []
+  if (wbSyncNotificationId != null) alertStore.dismiss(wbSyncNotificationId)
+  wbSyncNotificationId = null
+})
+async function sendWbStatus(isSubmitting = false) {
+  if (!isComponentMounted.value || !showWbStatusAction.value || readOnly.value || runningAction.value || loading.value || isSubmitting) return
+  const parcelId = Number(currentParcelId.value), registerId = Number(props.registerId)
+  const userId = authStore.user?.id
+  const current = () => isComponentMounted.value && Number(currentParcelId.value) === parcelId &&
+    Number(props.registerId) === registerId && authStore.isAdmin && authStore.user?.id === userId
+  runningAction.value = true
+  wbSyncState.detailsVisible = false
+  try {
+    const result = await parcelsStore.syncWbStatus(parcelId)
+    if (!current()) return
+    wbSyncState.issues = result.issues || []
+    wbSyncState.detailsVisible = wbSyncState.issues.length > 0
+    wbSyncNotificationId = alertStore.info(wbSyncSummary(result), { timeout: wbSyncState.detailsVisible ? null : undefined })
+  } catch (error) {
+    if (!current()) { reportError(error, { context: 'WB parcel synchronization after navigation' }); return }
+    const result = error?.data?.details?.result
+    wbSyncState.issues = result?.issues || []
+    wbSyncState.detailsVisible = wbSyncState.issues.length > 0
+    wbSyncNotificationId = isWbSyncServerError(error) ? alertStore.error(error)
+      : alertStore.error('Результат передачи статуса РВБ неизвестен. Проверьте историю посылки перед повторной передачей')
+  } finally {
+    if (isComponentMounted.value && Number(currentParcelId.value) === parcelId && Number(props.registerId) === registerId)
+      runningAction.value = false
+  }
 }
 
 async function updateParcelWithLifecycleGuard(id, values) {
@@ -654,8 +686,8 @@ function showHistory() {
                 data-testid="parcel-history-action" @click="showHistory" />
               <ActionButton v-if="showWbStatusAction" :item="item" icon="fa-solid fa-w" variant="magenta" icon-size="2x"
                 :tooltip-text="WB_STATUS_ACTION_TEXT" :aria-label="WB_STATUS_ACTION_TEXT"
-                :disabled="isSubmitting || runningAction || loading"
-                data-testid="parcel-wb-status-action" @click="sendWbStatus" />
+                :disabled="readOnly || isSubmitting || runningAction || loading"
+                data-testid="parcel-wb-status-action" @click="sendWbStatus(isSubmitting)" />
             </div>
           </template>
         </ParcelHeaderActionsBar>
@@ -866,6 +898,7 @@ function showHistory() {
       </template>
     </Form>
   </div>
+  <WbSyncDialogs :state="wbSyncState" @close="wbSyncState.detailsVisible = false" />
   <ParcelImageOverlay
     :open="imageOverlayOpen"
     :image-url="imageUrl"

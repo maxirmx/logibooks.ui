@@ -22,6 +22,8 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import * as errorHelpers from '@/helpers/error.helpers.js'
 
 const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('@/l2/WbSyncRecovery.vue', () => ({ default: { props: ['registerId'], template: '<div data-testid="wb-recovery" :data-register-id="registerId" />' } }))
+
 vi.mock('@/router', () => ({ default: router }))
 
 const subscriptionOptions = vi.hoisted(() => [])
@@ -110,6 +112,7 @@ describe('Parcel_EditView.vue', () => {
       global: { stubs: commonStubs }
     })
     await flushPromises()
+    expect(wrapper.get('[data-testid="wb-recovery"]').attributes('data-register-id')).toBe('12')
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка закрытия карточки')

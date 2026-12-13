@@ -5,6 +5,7 @@
 
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import WbSyncRecovery from '@/l2/WbSyncRecovery.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import OzonParcelEditDialog from '@/dialogs/OzonParcel_EditDialog.vue'
 import WbrParcelEditDialog from '@/dialogs/WbrParcel_EditDialog.vue'
@@ -137,6 +138,7 @@ onBeforeUnmount(() => {
     </div>
     <hr class="hr" />
     <PageAlertRegion />
+    <WbSyncRecovery v-if="error" :register-id="props.registerId" />
     <div v-if="loading" role="status">Загрузка...</div>
     <div v-else-if="!error">Неизвестный тип компании</div>
   </div>

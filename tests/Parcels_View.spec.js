@@ -25,6 +25,8 @@ const replaceMock = vi.hoisted(() => vi.fn())
 const backMock = vi.hoisted(() => vi.fn())
 const mockGet = vi.hoisted(() => vi.fn())
 const getSavedFilters = vi.hoisted(() => vi.fn())
+vi.mock('@/l2/WbSyncRecovery.vue', () => ({ default: { props: ['registerId'], template: '<div data-testid="wb-recovery" :data-register-id="registerId" />' } }))
+
 vi.mock('@/helpers/error.helpers.js', async importOriginal => ({
   ...await importOriginal(),
   reportError: vi.fn()
@@ -473,6 +475,7 @@ describe('Parcels_View', () => {
 
     expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain(expectedMessage)
     expect(wrapper.get('[data-testid="split-recovery"]').text()).toBe('20')
+    expect(wrapper.get('[data-testid="wb-recovery"]').attributes('data-register-id')).toBe('20')
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     wrapper.unmount()
   })

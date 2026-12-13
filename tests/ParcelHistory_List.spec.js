@@ -147,7 +147,7 @@ describe('parcel history page', () => {
     expect(wrapper.text()).toContain('admin@example.test')
     expect(wrapper.text()).toContain(wbReason)
     expect(wrapper.text()).toContain('Будущее событие')
-    expect(wrapper.text()).toContain('Статус РВБ: BrokerRegistered')
+    expect(wrapper.text()).toContain('Статус: BrokerRegistered')
     expect(wrapper.text()).toContain('FutureField: A → B')
     expect(wrapper.text()).toContain('Нет данных')
     expect(wrapper.findAll('[data-testid="changed-at"]')[0].text())
@@ -206,7 +206,7 @@ describe('parcel history page', () => {
     await render()
 
     const table = wrapper.get('[data-testid="parcel-history-table"]')
-    expect(table.text()).toContain('Статус РВБ: BrokerRegistered')
+    expect(table.text()).toContain('Статус: BrokerRegistered')
     expect(table.text()).toContain('Пустое событие')
     expect(table.text()).toContain('Событие без изменений')
     expect(table.text().match(/Нет данных/g)).toHaveLength(2)

@@ -64,6 +64,8 @@ const parcelClearPassportCheck = vi.fn().mockResolvedValue()
 const parcelViewsAdd = vi.fn().mockResolvedValue()
 const parcelViewsBack = vi.fn().mockResolvedValue(null)
 const nextParcels = vi.fn().mockResolvedValue({ withoutIssues: null, withIssues: null })
+const alertInfo = vi.fn().mockReturnValue(200)
+const syncWbStatus = vi.fn().mockResolvedValue({ simulation: true, total: 1, processed: 1, simulated: 1, reported: 0, duplicates: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [] })
 const alertError = vi.fn()
 const alertDismiss = vi.fn()
 const setFieldValue = vi.fn((name, value) => {
@@ -149,6 +151,7 @@ vi.mock('@/stores/parcels.store.js', () => ({
     item: parcelItem,
     loading: parcelLoading,
     getById: parcelGetById,
+    syncWbStatus,
     update: parcelUpdate,
     lookupFeacnCode: parcelLookupFeacnCode,
     clearCheckStatus: parcelClearCheckStatus,
@@ -221,6 +224,7 @@ vi.mock('@/stores/alert.store.js', () => ({
       return alertRef.value
     },
     error: alertError,
+    info: alertInfo,
     dismiss: alertDismiss
   })
 }))
@@ -254,6 +258,7 @@ const baseParcel = {
 }
 
 const stubs = {
+  WbSyncDialogs: { props: ['state'], template: '<div v-if="state.detailsVisible" data-testid="wb-details">{{state.issues}}</div>' },
   Form: {
     props: ['initialValues', 'validationSchema'],
     template:
@@ -393,6 +398,7 @@ const stubs = {
 
 function resetState() {
   vi.clearAllMocks()
+  syncWbStatus.mockResolvedValue({ simulation: true, total: 1, processed: 1, simulated: 1, reported: 0, duplicates: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [] })
   confirmMock = vi.fn()
   formValues = { ...baseParcel }
   parcelItem.value = { ...baseParcel }
@@ -580,12 +586,79 @@ describe('WbrNParcel_EditDialog.vue', () => {
     wrapper.unmount()
   })
 
-  it('shows the enabled magenta no-op action only for eligible administrators', async () => {
+  it('does not send from a submitting form even when its handler is invoked directly', async () => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    const wrapper = await mountDialog()
+    await wrapper.findComponent(WbrNParcelEditDialog).vm.$.setupState.sendWbStatus(true)
+    expect(syncWbStatus).not.toHaveBeenCalled(); wrapper.unmount()
+  })
+  it('clears completed details and its own summary when administrator scope changes', async () => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    syncWbStatus.mockResolvedValueOnce({ simulation: true, total: 1, processed: 1, simulated: 1, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind: 'Rejected' }] })
+    const wrapper = await mountDialog()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    expect(wrapper.find('[data-testid="wb-details"]').exists()).toBe(true)
+    authIsAdmin.value = false; await nextTick()
+    expect(wrapper.find('[data-testid="wb-details"]').exists()).toBe(false)
+    expect(alertDismiss).toHaveBeenCalledWith(200); wrapper.unmount()
+  })
+  it('sends a single parcel without saving or replacing unsaved form values and rejects double clicks', async () => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    let finish
+    syncWbStatus.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = await mountDialog()
+    formValues.productName = 'Unsaved name'
+    const reads = parcelGetById.mock.calls.length
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click')
+    expect(wrapper.get('[data-testid="parcel-wb-status-action"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click')
+    expect(syncWbStatus).toHaveBeenCalledExactlyOnceWith(3)
+    finish({ simulation: true, total: 1, processed: 1, simulated: 1, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind: 'Rejected' }] })
+    await resolveAll()
+    expect(formValues.productName).toBe('Unsaved name')
+    expect(parcelUpdate).not.toHaveBeenCalled(); expect(parcelGetById).toHaveBeenCalledTimes(reads)
+    expect(alertInfo).toHaveBeenCalledWith(expect.stringContaining('Имитация'), { timeout: null })
+    expect(wrapper.get('[data-testid="wb-details"]').text()).toContain('Rejected')
+    wrapper.unmount()
+  })
+
+  it.each([undefined, { msg: 'История не сохранена', errors: {}, code: 'WbSyncHistoryPersistence', details: { result: { issues: [{ parcelId: 3, kind: 'HistoryNotSaved' }] } } }])('reports unknown responses or authoritative partial failure %j', async data => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    syncWbStatus.mockRejectedValueOnce(Object.assign(new Error('Сервер не ответил вовремя. Повторите операцию.'), { data }))
+    const wrapper = await mountDialog()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    if (data) {
+      expect(alertError).toHaveBeenCalledWith(expect.objectContaining({ data }))
+      expect(wrapper.get('[data-testid="wb-details"]').text()).toContain('HistoryNotSaved')
+    } else expect(alertError).toHaveBeenCalledWith(expect.stringContaining('Проверьте историю посылки'))
+    expect(wrapper.get('[data-testid="parcel-wb-status-action"]').attributes('disabled')).toBeUndefined()
+    expect(syncWbStatus).toHaveBeenCalledOnce(); expect(parcelUpdate).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('releases its own busy flag if administrator permission is lost during sending', async () => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    let finish
+    syncWbStatus.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = await mountDialog()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click')
+    authIsAdmin.value = false; finish({ issues: [] }); await resolveAll()
+    expect(wrapper.get('[data-testid="parcel-header-actions"]').attributes('data-actions-disabled')).toBe('false')
+    expect(alertInfo).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('disables the magenta action on read-only registers and retains administrator history', async () => {
     authIsAdmin.value=true
     registerItem.value={...registerItem.value,companyId:2,theOtherCompanyId:42,customsProcedureCode:10,readOnly:true}
     const wrapper=await mountDialog()
     const button=wrapper.get('[data-testid="parcel-wb-status-action"]')
-    expect(button.attributes('disabled')).toBeUndefined()
+    expect(button.attributes('disabled')).toBeDefined()
     expect(button.attributes('variant')).toBe('magenta')
     expect(button.attributes('icon')).toBe('fa-solid fa-w')
     expect(button.attributes('aria-label')).toBe('Синхронизировать статус')

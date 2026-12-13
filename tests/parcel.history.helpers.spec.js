@@ -35,9 +35,21 @@ describe('parcel history navigation and labels', () => {
     open.mockRestore()
   })
 
+  it.each([['TrackingNumber','0001','Трек-номер: 0001'], ['WbOutcome','accepted','Результат передачи: Передан'],
+    ['WbOutcome','simulated','Результат передачи: Имитирован'], ['WbOutcome','duplicate','Результат передачи: Уже передан'], ['WbOutcome','rejected','Результат передачи: Отклонён'],
+    ['WbOutcome','future','Результат передачи: future'], ['WbErrorCode','121','Код ошибки: 121']])('formats new WB detail %s %s', (field,newValue,expected) => {
+    expect(formatParcelHistoryChange({field,newValue})).toBe(expected)
+  })
+
+  it('formats the simulation timestamp distinctly from a WB response', () => {
+    const value = '2026-12-13T10:00:00Z'
+    expect(formatParcelHistoryChange({ field: 'WbSimulatedAt', newValue: value }))
+      .toBe('Дата и время имитации: ' + new Date(value).toLocaleString('ru-RU'))
+  })
+
   it('formats WB fields and preserves unknown fields and old/new values', () => {
     expect(formatParcelHistoryChange({ field: 'WbStatus', newValue: 'BrokerRegistered' }))
-      .toBe('Статус РВБ: BrokerRegistered')
+      .toBe('Статус: BrokerRegistered')
     expect(formatParcelHistoryChange({ field: 'constructor', oldValue: 'A', newValue: 'B' }))
       .toBe('constructor: A → B')
     expect(formatParcelHistoryChange({ field: '__proto__', newValue: 'B' }))

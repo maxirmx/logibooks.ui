@@ -725,6 +725,10 @@ export const useParcelsStore = defineStore('parcels', () => {
     return result
   }
 
+  async function syncWbStatus(id) {
+    return await fetchWrapper.post(`${baseUrl}/${id}/wb-sync`, {})
+  }
+
   async function deleteImage(id) {
     // Calls API: DELETE /parcels/{id}/image
     // Defensive check: verify parcel has an image before making API call
@@ -799,6 +803,7 @@ export const useParcelsStore = defineStore('parcels', () => {
     updateStatusSelection,
     getImageProcessingUrl,
     getImageBlob,
+    syncWbStatus,
     deleteImage
   }
 })

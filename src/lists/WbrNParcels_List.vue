@@ -66,6 +66,8 @@ import { useRegisterReconciliation } from '@/composables/useRegisterReconciliati
 import RegisterReconciliationDialogs from '@/l2/RegisterReconciliationDialogs.vue'
 import { useRegisterSplit } from '@/composables/useRegisterSplit.js'
 import RegisterSplitDialogs from '@/l2/RegisterSplitDialogs.vue'
+import { useWbRegisterSync } from '@/composables/useWbRegisterSync.js'
+import WbSyncDialogs from '@/l2/WbSyncDialogs.vue'
 import { APP_DIALOG_BUTTON_PROPS } from '@/helpers/dialog.helpers.js'
 import RegisterActionsDialogs from '@/l2/RegisterActionsDialogs.vue'
 import AssignTnvedDialog from '@/l2/AssignTnvedDialog.vue'
@@ -294,9 +296,14 @@ const showWbStatusAction = useWbSyncAvailability({
   isAdmin: () => authStore.isAdmin
 })
 
-function sendWbStatus() {
-  // UI placeholder: WB status transmission will be implemented in a later step.
-}
+const wbSync = useWbRegisterSync({
+  store: registersStore, authStore, alertStore, router, register: () => registersStore.item,
+  registerId: () => props.registerId, eligible: () => showWbStatusAction.value,
+  busy: () => generalActionsDisabled.value || isInitializing.value,
+  runningAction, mounted: isComponentMounted
+})
+const { state: wbSyncState } = wbSync
+function sendWbStatus() { return wbSync.start() }
 
 const reconciliation = useRegisterReconciliation({
   store: registersStore, authStore, alertStore, router, register: () => registersStore.item,
@@ -400,6 +407,7 @@ onUnmounted(() => {
   stopRegisterHeaderActions()
   reconciliation.stop()
   split.stop()
+  wbSync.stop()
   stopFilterSync()
   if (watcherStop) {
     watcherStop()
@@ -620,7 +628,7 @@ function getGenericTemplateHeaders() {
         :disabled="generalActionsDisabled"
         :mutation-disabled="registersStore.item?.readOnly === true"
         :loading="runningAction || loading || isInitializing"
-        :progress-dialog-visible="validationState?.show || actionDialogState?.show || bulkStatusProgressVisible || assignTnvedProgressVisible || splitState.progress.show || reconciliationState.progress.show"
+        :progress-dialog-visible="validationState?.show || actionDialogState?.show || bulkStatusProgressVisible || assignTnvedProgressVisible || splitState.progress.show || reconciliationState.progress.show || wbSyncState.progress.show"
         :show-passport-check="showPassportVerification"
         @validate-sw="validateRegisterSwHeader"
         @validate-sw-ex="validateRegisterSwHeaderEx"
@@ -649,7 +657,7 @@ function getGenericTemplateHeaders() {
           <ActionButton v-if="showWbStatusAction" :item="registersStore.item"
             icon="fa-solid fa-w" variant="magenta" icon-size="2x"
             :tooltip-text="WB_STATUS_ACTION_TEXT" :aria-label="WB_STATUS_ACTION_TEXT"
-            :disabled="generalActionsDisabled || runningAction || loading || isInitializing"
+            :disabled="registersStore.item?.readOnly || generalActionsDisabled || runningAction || loading || isInitializing"
             data-testid="register-wb-status-action" @click="sendWbStatus" />
         </template>
       </RegisterHeaderActionsBar>
@@ -658,6 +666,7 @@ function getGenericTemplateHeaders() {
     <hr class="hr" />
 
     <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable" />
+    <WbSyncDialogs :state="wbSyncState" @cancel="wbSync.cancel" @retry="wbSync.retry" @acknowledge="wbSync.acknowledgeUnknown" @close="wbSyncState.detailsVisible = false" />
     <RegisterSplitDialogs :state="splitState" @cancel="split.cancel" @retry="split.retry" @acknowledge="split.acknowledgeUnknown" @close="splitState.summaryVisible = false" />
     <input ref="reconciliationFileInput" type="file" :accept="reconciliation.accept" multiple hidden data-testid="reconciliation-file-input" @change="reconciliation.selectFiles" />
     <div v-if="['retry-start', 'retry-status', 'unknown'].includes(reconciliationState.phase)" class="header-actions-bar">

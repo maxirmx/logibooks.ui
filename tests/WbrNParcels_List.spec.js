@@ -82,6 +82,8 @@ const registerOps = {
     { value: 20, name: 'Проверен' }
   ]
 }
+const startWbSync = vi.fn().mockResolvedValue({ simulation: true, finished: true, result: { simulation: true, total: 0, processed: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0 } })
+const getWbSync = vi.fn()
 const startReconciliation = vi.fn().mockResolvedValue({ id: 'op' })
 const getReconciliation = vi.fn()
 const getRegisterById = vi.fn().mockResolvedValue()
@@ -254,6 +256,8 @@ vi.mock('@/stores/registers.store.js', () => ({
     getById: getRegisterById,
     refreshDerived: vi.fn().mockResolvedValue(undefined),
     startReconciliation,
+    startWbSync,
+    getWbSync,
     getReconciliation,
     ensureOpsLoaded,
     getTransportationDocument: vi.fn(() => 'CMR')
@@ -295,6 +299,7 @@ vi.mock('@/stores/countries.store.js', () => ({
 
 vi.mock('@/stores/auth.store.js', () => ({
   useAuthStore: () => ({
+    user: { id: 42 },
     parcels_per_page: parcelsPerPage,
     parcels_sort_by: parcelsSortBy,
     parcels_page: parcelsPage,
@@ -321,6 +326,7 @@ vi.mock('@/stores/alert.store.js', () => ({
       return mockAlert.value
     },
     success: alertSuccess,
+    info: alertSuccess,
     error: alertError,
     dismiss: alertDismiss
   })
@@ -591,7 +597,26 @@ describe('WbrNParcels_List.vue', () => {
 
   beforeEach(() => { setActivePinia(createPinia()); resetState() })
 
-  it('shows an enabled WB no-op action for an eligible non-Tajik administrator', async () => {
+  it('resumes a cached WB operation on the successfully loaded list without a separate recovery component', async () => {
+    authIsAdmin.value = true
+    const operationId = '11111111-2222-3333-4444-555555555555'
+    sessionStorage.setItem('wb-sync:42:7', JSON.stringify({ id: operationId, registerId: 7, userId: 42 }))
+    getWbSync.mockResolvedValue({ simulation: true, finished: true, result: {
+      simulation: true, total: 0, processed: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0
+    } })
+    const wrapper = mount(WbrNParcelsList, { props: { registerId: 7 }, global: { stubs: globalStubs } })
+    try {
+      await resolveAll()
+      expect(getWbSync).toHaveBeenCalledExactlyOnceWith(7, operationId)
+      expect(startWbSync).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('wb-sync:42:7')).toBeNull()
+    } finally {
+      wrapper.unmount()
+      sessionStorage.removeItem('wb-sync:42:7')
+    }
+  })
+
+  it('sends an eligible register through the WB action for an eligible non-Tajik administrator', async () => {
     authIsAdmin.value=true
     Object.assign(registerItem,{companyId:2,theOtherCompanyId:42,customsProcedureCode:10,theOtherCountryCode:860})
     const wrapper=mount(WbrNParcelsList,{props:{registerId:7},global:{stubs:globalStubs}})
@@ -606,6 +631,7 @@ describe('WbrNParcels_List.vue', () => {
     expect(fetchCompanyList).toHaveBeenCalledTimes(lookups)
     expect(headerActions.exportAllXmlOrdinary).not.toHaveBeenCalled()
     expect(startReconciliation).not.toHaveBeenCalled()
+    expect(startWbSync).toHaveBeenCalledWith(7, expect.any(String))
     wrapper.unmount()
     delete registerItem.theOtherCountryCode
   })

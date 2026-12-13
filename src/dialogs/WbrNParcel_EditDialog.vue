@@ -7,8 +7,9 @@ import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useWbSyncAvailability, useWbSyncCompanyFlag, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
 import FieldError from '@/components/FieldError.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
-import { reportFormError, reportError, getServerFieldErrors } from '@/helpers/error.helpers.js'
+import { reportFormError, reportError, getServerFieldErrors, getErrorMessage } from '@/helpers/error.helpers.js'
 import router from '@/router'
+import { LOGIN_REQUIRED_MESSAGE, recoverPageLoad } from '@/helpers/login.navigation.js'
 import { openParcelHistory } from '@/helpers/parcel.history.helpers.js'
 import { Form, Field } from 'vee-validate'
 import * as Yup from 'yup'
@@ -23,7 +24,9 @@ import { useRegistersStore } from '@/stores/registers.store.js'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, reactive, watch, onMounted, onUnmounted } from 'vue'
+import WbSyncDialogs from '@/l2/WbSyncDialogs.vue'
+import { wbSyncSummary, isWbSyncServerError } from '@/helpers/wb.sync.helpers.js'
 import { useParcelEditorState } from '@/composables/useParcelEditorState.js'
 import { useAppConfirm } from '@/composables/useAppConfirm.js'
 import {
@@ -140,8 +143,60 @@ const showWbStatusAction = useWbSyncAvailability({
   companyWbSync: wbSyncCompanyEnabled
 })
 
-function sendWbStatus() {
-  // UI placeholder: WB status transmission will be implemented in a later step.
+const wbSyncState = reactive({ issues: [], detailsVisible: false, fieldErrors: {} })
+let wbSyncNotificationId = null
+function dismissWbSyncNotification() {
+  if (wbSyncNotificationId != null) alertStore.dismiss(wbSyncNotificationId)
+  wbSyncNotificationId = null
+}
+watch([currentParcelId, () => props.registerId, () => authStore.user?.id, () => authStore.isAdmin], () => {
+  wbSyncState.detailsVisible = false; wbSyncState.issues = []; wbSyncState.fieldErrors = {}
+  dismissWbSyncNotification()
+})
+async function sendWbStatus(isSubmitting = false) {
+  if (!isComponentMounted.value || !showWbStatusAction.value || readOnly.value || runningAction.value || loading.value || isSubmitting) return
+  const parcelId = Number(currentParcelId.value), registerId = Number(props.registerId)
+  const userId = authStore.user?.id
+  const current = () => isComponentMounted.value && Number(currentParcelId.value) === parcelId &&
+    Number(props.registerId) === registerId && authStore.isAdmin && authStore.user?.id === userId
+  runningAction.value = true
+  wbSyncState.detailsVisible = false; wbSyncState.fieldErrors = {}
+  dismissWbSyncNotification()
+  try {
+    const result = await parcelsStore.syncWbStatus(parcelId)
+    if (!current()) return
+    wbSyncState.issues = result.issues || []
+    wbSyncState.detailsVisible = wbSyncState.issues.length > 0
+    wbSyncNotificationId = alertStore.info(wbSyncSummary(result), { timeout: wbSyncState.detailsVisible ? null : undefined })
+  } catch (error) {
+    if (!current()) { reportError(error, { context: 'WB parcel synchronization after navigation' }); return }
+    if (error?.status === 401) {
+      await recoverPageLoad(router, error, LOGIN_REQUIRED_MESSAGE, {
+        diagnosticContext: 'WB parcel synchronization session recovery', message: LOGIN_REQUIRED_MESSAGE
+      })
+      return
+    }
+    reportError(error, { context: 'WB parcel synchronization' })
+    const serverError = isWbSyncServerError(error)
+    const result = serverError && typeof error.data.code === 'string' && error.data.code.startsWith('WbSync')
+      ? error.data.details?.result : null
+    wbSyncState.issues = result?.issues || []
+    wbSyncState.detailsVisible = wbSyncState.issues.length > 0
+    const fallback = 'Результат передачи статуса РВБ неизвестен. Проверьте историю посылки перед повторной передачей'
+    if (result) {
+      const message = getErrorMessage(error, fallback)
+      wbSyncNotificationId = alertStore.error(message + '. ' + wbSyncSummary(result))
+    } else if (serverError) {
+      reportFormError(error, {
+        setErrors: fields => { wbSyncState.fieldErrors = fields },
+        alertStore: { error: (...args) => { wbSyncNotificationId = alertStore.error(...args) } },
+        fallback
+      })
+    } else wbSyncNotificationId = alertStore.error(fallback)
+  } finally {
+    if (isComponentMounted.value && Number(currentParcelId.value) === parcelId && Number(props.registerId) === registerId)
+      runningAction.value = false
+  }
 }
 
 async function updateParcelWithLifecycleGuard(id, values) {
@@ -274,6 +329,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   isComponentMounted.value = false
+  dismissWbSyncNotification()
   window.removeEventListener(DEC_REPORT_UPLOADED_EVENT, refreshParcelAfterReportUpload)
   // Clean up keyboard event listener if still attached
   document.removeEventListener('keydown', handleImageOverlayEscape)
@@ -654,8 +710,8 @@ function showHistory() {
                 data-testid="parcel-history-action" @click="showHistory" />
               <ActionButton v-if="showWbStatusAction" :item="item" icon="fa-solid fa-w" variant="magenta" icon-size="2x"
                 :tooltip-text="WB_STATUS_ACTION_TEXT" :aria-label="WB_STATUS_ACTION_TEXT"
-                :disabled="isSubmitting || runningAction || loading"
-                data-testid="parcel-wb-status-action" @click="sendWbStatus" />
+                :disabled="readOnly || isSubmitting || runningAction || loading"
+                data-testid="parcel-wb-status-action" @click="sendWbStatus(isSubmitting)" />
             </div>
           </template>
         </ParcelHeaderActionsBar>
@@ -776,7 +832,7 @@ function showHistory() {
                 "
                 @fellows="handleFellows"
               />
-              <FieldError name="shk" :errors="errors" />
+              <FieldError name="shk" :errors="{ ...errors, ...wbSyncState.fieldErrors }" />
             </div>
             <ProductLinkWithActions
               :label="wbrnRegisterColumnTitles.productLink"
@@ -860,12 +916,14 @@ function showHistory() {
               <div class="form-control input readonly-field text-pre-wrap text-break h-auto" id="trackingNumber" name="trackingNumber">
                 {{ item?.trackingNumber || '-' }}
               </div>
+              <FieldError name="trackingNumber" :errors="wbSyncState.fieldErrors" />
             </div>
           </div>
         </div>
       </template>
     </Form>
   </div>
+  <WbSyncDialogs :state="wbSyncState" @close="wbSyncState.detailsVisible = false" />
   <ParcelImageOverlay
     :open="imageOverlayOpen"
     :image-url="imageUrl"

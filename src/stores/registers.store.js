@@ -437,6 +437,18 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
+  async function startWbSync(registerId, operationId) {
+    return await fetchWrapper.post(`${baseUrl}/${registerId}/wb-sync?operationId=${encodeURIComponent(operationId)}`, {})
+  }
+
+  async function getWbSync(registerId, operationId) {
+    return await fetchWrapper.get(`${baseUrl}/${registerId}/wb-sync/${encodeURIComponent(operationId)}`)
+  }
+
+  async function cancelWbSync(registerId, operationId) {
+    return await fetchWrapper.post(`${baseUrl}/${registerId}/wb-sync/${encodeURIComponent(operationId)}/cancel`, {})
+  }
+
   async function startSplit(registerId, operationId) {
     error.value = null
     try {
@@ -1343,6 +1355,9 @@ export const useRegistersStore = defineStore('registers', () => {
     upload,
     cancelSplit,
     cancelReconciliation,
+    startWbSync,
+    getWbSync,
+    cancelWbSync,
     startSplit,
     getSplit,
     startReconciliation,

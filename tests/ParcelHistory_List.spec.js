@@ -5,13 +5,14 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref, nextTick } from 'vue'
+import { h, ref, nextTick } from 'vue'
 import { ru } from 'vuetify/locale'
 import { flushPromises, mount } from '@vue/test-utils'
 import ParcelHistoryView from '@/views/ParcelHistory_View.vue'
 import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
+import PageAlertRegion from '@/components/PageAlertRegion.vue'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -147,7 +148,7 @@ describe('parcel history page', () => {
     expect(wrapper.text()).toContain('admin@example.test')
     expect(wrapper.text()).toContain(wbReason)
     expect(wrapper.text()).toContain('Будущее событие')
-    expect(wrapper.text()).toContain('Статус РВБ: BrokerRegistered')
+    expect(wrapper.text()).toContain('Статус: BrokerRegistered')
     expect(wrapper.text()).toContain('FutureField: A → B')
     expect(wrapper.text()).toContain('Нет данных')
     expect(wrapper.findAll('[data-testid="changed-at"]')[0].text())
@@ -206,7 +207,7 @@ describe('parcel history page', () => {
     await render()
 
     const table = wrapper.get('[data-testid="parcel-history-table"]')
-    expect(table.text()).toContain('Статус РВБ: BrokerRegistered')
+    expect(table.text()).toContain('Статус: BrokerRegistered')
     expect(table.text()).toContain('Пустое событие')
     expect(table.text()).toContain('Событие без изменений')
     expect(table.text().match(/Нет данных/g)).toHaveLength(2)
@@ -326,16 +327,17 @@ describe('parcel history page', () => {
     expect(mocks.getParcelNumber).toHaveBeenCalledTimes(1)
   })
 
-  it('shows a domain failure once in the page alert region with a Russian fallback', async () => {
-    mocks.get.mockRejectedValue(Object.assign(new Error('opaque driver failure'), { status: 404 }))
+  it('preserves a Russian domain explanation and parcel identifier through shared recovery', async () => {
+    const error = Object.assign(new Error('Посылка Track-AbC не найдена'), { status: 404 })
+    mocks.get.mockRejectedValue(error)
     await render()
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить историю посылки')
-    expect(wrapper.text()).not.toContain('opaque driver failure')
-    expect(useParcelHistoryStore().error).toBeInstanceOf(Error)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Посылка Track-AbC не найдена')
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login')
+    expect(useParcelHistoryStore().error).toBe(error)
   })
 
-  it('keeps a failed page selected without another GET or false empty state', async () => {
+  it('recovers a failed history page without another GET or false empty state', async () => {
     mocks.get.mockResolvedValueOnce(result([row()], 200))
       .mockRejectedValueOnce(Object.assign(new Error('opaque domain error'), { status: 404 }))
     await render()
@@ -346,16 +348,40 @@ describe('parcel history page', () => {
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     expect(wrapper.text()).not.toContain(ru.noDataText)
     expect(wrapper.find('[data-testid="parcel-history-table"]').exists()).toBe(false)
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login')
   })
 
-  it.each([401, 503, undefined])('uses shared sign-in recovery for load failure %s', async status => {
-    mocks.get.mockRejectedValue(Object.assign(new Error('opaque load failure'), { status }))
-    await render()
-    expect(mocks.replace).toHaveBeenCalledWith('/login')
+  it.each([
+    ...[400, 401, 403, 404, 503, undefined].map(status => ['history', status]),
+    ...[400, 401, 403, 404, 503, undefined].map(status => ['parcel number', status]),
+    ['both requests', 404]
+  ])('uses shared sign-in recovery for %s load failure %s', async (request, status) => {
+    const error = Object.assign(new Error('opaque load failure'), { status })
+    if (request !== 'parcel number') mocks.get.mockRejectedValue(error)
+    if (request !== 'history') mocks.getParcelNumber.mockRejectedValue(error)
+    const loginVisible = ref(false)
+    mocks.replace.mockImplementation(async path => {
+      mocks.currentRoute.value = { path, fullPath: path }
+      loginVisible.value = path === '/login'
+    })
+    const notify = vi.spyOn(useAlertStore(), 'error')
+    wrapper = mount({
+      setup: () => () => loginVisible.value
+        ? h('main', { 'data-testid': 'login-page' }, [h('hr', { class: 'hr' }), h(PageAlertRegion)])
+        : h(ParcelHistoryView, { parcelId: 3, registerId: 12, mode: OP_MODE_WAREHOUSE })
+    }, { global: { stubs } })
+    await flushPromises()
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login')
     expect(mocks.clearSession).toHaveBeenCalledOnce()
     expect(auth.returnUrl).toBe('/registers/12/parcels/3/history?mode=modeWarehouse')
+    expect(wrapper.findComponent(ParcelHistoryView).exists()).toBe(false)
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), { context: 'Parcel history page load' })
+    expect(wrapper.get('[data-testid="login-page"] [role="alert"]').text()).toContain('Не удалось загрузить историю посылки')
+    expect(wrapper.text()).not.toContain('opaque load failure')
+    expect(notify).toHaveBeenCalledOnce()
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(error, { context: 'Parcel history page load' })
+    expect(mocks.get).toHaveBeenCalledOnce()
+    expect(mocks.getParcelNumber).toHaveBeenCalledOnce()
   })
 
   it('cancels a superseded parcel read and ignores its late success', async () => {

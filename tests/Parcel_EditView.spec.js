@@ -22,6 +22,8 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import * as errorHelpers from '@/helpers/error.helpers.js'
 
 const router = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('@/l2/WbSyncRecovery.vue', () => ({ default: { props: ['registerId'], template: '<div data-testid="wb-recovery" :data-register-id="registerId" />' } }))
+
 vi.mock('@/router', () => ({ default: router }))
 
 const subscriptionOptions = vi.hoisted(() => [])
@@ -84,6 +86,27 @@ describe('Parcel_EditView.vue', () => {
     wrapper.unmount()
   })
 
+  it('keeps the same WB recovery mounted while loading the register and opening or replacing its editor', async () => {
+    let resolve
+    mockGet.mockReturnValueOnce(new Promise(done => { resolve = done }))
+    const wrapper = mount(ParcelEditView, {
+      props: { registerId: 7, id: 100 }, global: { stubs: commonStubs }
+    })
+    const recovery = wrapper.getComponent({ name: 'WbSyncRecovery' }).vm
+    resolve({ id: 7, registerType: WBRN_REGISTER_ID })
+    await flushPromises()
+    expect(wrapper.findComponent(WbrNParcelEditDialog).exists()).toBe(true)
+    expect(wrapper.getComponent({ name: 'WbSyncRecovery' }).vm).toBe(recovery)
+    await wrapper.setProps({ id: 101 })
+    expect(wrapper.getComponent({ name: 'WbSyncRecovery' }).vm).toBe(recovery)
+    mockGet.mockResolvedValue({ id: 8, registerType: WBRN_REGISTER_ID })
+    await wrapper.setProps({ registerId: 8 })
+    await flushPromises()
+    expect(wrapper.getComponent({ name: 'WbSyncRecovery' }).vm).toBe(recovery)
+    expect(wrapper.get('[data-testid="wb-recovery"]').attributes('data-register-id')).toBe('8')
+    wrapper.unmount()
+  })
+
   it.each(['resolve', 'reject'])('ignores stale register responses on a register change (%s)', async (outcome) => {
     const report = vi.spyOn(errorHelpers, 'reportError').mockImplementation(() => {})
     let resolveOld, rejectOld
@@ -110,6 +133,7 @@ describe('Parcel_EditView.vue', () => {
       global: { stubs: commonStubs }
     })
     await flushPromises()
+    expect(wrapper.get('[data-testid="wb-recovery"]').attributes('data-register-id')).toBe('12')
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка закрытия карточки')

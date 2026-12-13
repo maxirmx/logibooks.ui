@@ -23,6 +23,22 @@ describe('Russian error presentation', () => {
     expect(getErrorMessage(123)).toBe(DEFAULT_ERROR_MESSAGE)
   })
 
+  it.each([
+    'System.InvalidOperationException: Не удалось открыть журнал Track-AbC',
+    'IOException: Не удалось прочитать файл Data-AbC.xml',
+    'TypeError: Не удалось загрузить документ'
+  ])('does not render a technical exception prefix with a Russian explanation: %s', async message => {
+    const error = new Error(message)
+    const store = useAlertStore()
+    const wrapper = mount(PageAlertRegion)
+    store.error(error, { fallback: 'Не удалось завершить синхронизацию РВБ' })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось завершить синхронизацию РВБ')
+    expect(wrapper.text()).not.toContain(message)
+    expect(error.message).toBe(message)
+    wrapper.unmount()
+  })
+
   it('renders one Russian alert for the reported SignalR failure and preserves the exception', () => {
     const error = new Error(connectionError)
     const store = useAlertStore()

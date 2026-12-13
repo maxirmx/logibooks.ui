@@ -12,6 +12,7 @@ import ParcelsView from '@/views/Parcels_View.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { reportError } from '@/helpers/error.helpers.js'
+import { LOGIN_REQUIRED_MESSAGE, recoverPageLoad } from '@/helpers/login.navigation.js'
 import {
   OZON_COMPANY_ID,
   WBR_COMPANY_ID,
@@ -25,6 +26,8 @@ const replaceMock = vi.hoisted(() => vi.fn())
 const backMock = vi.hoisted(() => vi.fn())
 const mockGet = vi.hoisted(() => vi.fn())
 const getSavedFilters = vi.hoisted(() => vi.fn())
+vi.mock('@/l2/WbSyncRecovery.vue', () => ({ default: { props: ['registerId'], template: '<div data-testid="wb-recovery" :data-register-id="registerId" />' } }))
+
 vi.mock('@/helpers/error.helpers.js', async importOriginal => ({
   ...await importOriginal(),
   reportError: vi.fn()
@@ -146,6 +149,38 @@ describe('Parcels_View', () => {
     fetchWrapper.get.mockImplementation(url => url.endsWith('/registers/ops')
       ? Promise.resolve({ customsProcedures: [], transportationTypes: [], incoterms: [{}] })
       : mockGet(url))
+  })
+
+  it('does not reload protected data during WB login recovery and still reloads for a signed-in account switch', async () => {
+    const { useAuthStore } = await import('@/stores/auth.store.js')
+    const { useAlertStore } = await import('@/stores/alert.store.js')
+    const auth = useAuthStore(), alerts = useAlertStore()
+    auth.user = { id: 1 }
+    mockGet.mockResolvedValue({ registerType: WBR_COMPANY_ID })
+    const wrapper = mount(ParcelsView, { props: { id: 1 } })
+    await flushPromises()
+    const reads = mockGet.mock.calls.length, filterReads = getSavedFilters.mock.calls.length
+    let finishNavigation
+    replaceMock.mockImplementationOnce(() => new Promise(resolve => { finishNavigation = resolve }))
+    const notify = vi.spyOn(alerts, 'error')
+    const error = Object.assign(Error('expired WB session'), { status: 401 })
+    const recovery = recoverPageLoad({ currentRoute: currentRouteMock, replace: replaceMock }, error, LOGIN_REQUIRED_MESSAGE, {
+      diagnosticContext: 'WB register synchronization session recovery', message: LOGIN_REQUIRED_MESSAGE
+    })
+    await flushPromises()
+    expect(auth.user).toBeNull(); expect(auth.returnUrl).toBe('/registers/1/parcels')
+    expect(mockGet).toHaveBeenCalledTimes(reads); expect(getSavedFilters).toHaveBeenCalledTimes(filterReads)
+    expect(notify).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="wbr-list"]').exists()).toBe(false)
+    expect(wrapper.findComponent(PageAlertRegion).exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('WBR: 1')
+    currentRouteMock.value = { path: '/login', fullPath: '/login', query: {} }
+    finishNavigation(); await recovery; await flushPromises()
+    expect(notify).toHaveBeenCalledOnce(); expect(wrapper.get('[role="alert"]').text()).toContain(LOGIN_REQUIRED_MESSAGE)
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB register synchronization session recovery' })
+    auth.user = { id: 2 }; await flushPromises()
+    expect(mockGet).toHaveBeenCalledTimes(reads + 1); expect(getSavedFilters).toHaveBeenCalledTimes(filterReads + 1)
+    wrapper.unmount()
   })
 
   it('offers owned filters and retains the chosen filter across registers and modes', async () => {
@@ -473,6 +508,7 @@ describe('Parcels_View', () => {
 
     expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain(expectedMessage)
     expect(wrapper.get('[data-testid="split-recovery"]').text()).toBe('20')
+    expect(wrapper.get('[data-testid="wb-recovery"]').attributes('data-register-id')).toBe('20')
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     wrapper.unmount()
   })

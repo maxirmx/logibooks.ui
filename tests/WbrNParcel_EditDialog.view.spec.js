@@ -7,6 +7,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { resolveAll } from './helpers/test-utils.js'
+import { reportError } from '@/helpers/error.helpers.js'
+
+vi.mock('@/helpers/error.helpers.js', async original => ({ ...await original(), reportError: vi.fn() }))
 import { DEC_REPORT_UPLOADED_EVENT } from '@/helpers/dec.report.events.js'
 import { CheckStatusCode } from '@/helpers/check.status.code.js'
 import {
@@ -542,7 +545,8 @@ describe('WbrNParcel_EditDialog.vue', () => {
       expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить настройки синхронизации с ООО "РВБ"')
       expect(wrapper.text()).not.toContain('Company read failed')
       expect(alertError).toHaveBeenCalledOnce()
-      expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[WB synchronization company lookup]', failure)
+      expect(reportError).toHaveBeenCalledExactlyOnceWith(failure, { context: 'WB synchronization company lookup' })
+      expect(diagnostic).not.toHaveBeenCalled()
       expect(fetchCompanyList).toHaveBeenCalledOnce()
     } finally {
       wrapper?.unmount()
@@ -625,19 +629,91 @@ describe('WbrNParcel_EditDialog.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([undefined, { msg: 'История не сохранена', errors: {}, code: 'WbSyncHistoryPersistence', details: { result: { issues: [{ parcelId: 3, kind: 'HistoryNotSaved' }] } } }])('reports unknown responses or authoritative partial failure %j', async data => {
+  it.each([undefined, { msg: 'История не сохранена', errors: {}, code: 'WbSyncHistoryPersistence', details: { result: { simulation: false, total: 1, processed: 0, reported: 0, duplicates: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind: 'HistoryNotSaved' }] } } }])('reports unknown responses or authoritative partial failure %j', async data => {
     authIsAdmin.value = true
     registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
-    syncWbStatus.mockRejectedValueOnce(Object.assign(new Error('Сервер не ответил вовремя. Повторите операцию.'), { data }))
+    const error = Object.assign(new Error('Сервер не ответил вовремя. Повторите операцию.'), { data, cause: new Error('original transport cause') })
+    syncWbStatus.mockRejectedValueOnce(error)
     const wrapper = await mountDialog()
     await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB parcel synchronization' })
+    expect(alertError).toHaveBeenCalledOnce()
     if (data) {
-      expect(alertError).toHaveBeenCalledWith(expect.objectContaining({ data }))
+      expect(alertError).toHaveBeenCalledWith(expect.stringContaining(data.msg))
+      expect(alertError.mock.calls[0][0]).toContain('Обработано: 0 из 1')
       expect(wrapper.get('[data-testid="wb-details"]').text()).toContain('HistoryNotSaved')
     } else expect(alertError).toHaveBeenCalledWith(expect.stringContaining('Проверьте историю посылки'))
     expect(wrapper.get('[data-testid="parcel-wb-status-action"]').attributes('disabled')).toBeUndefined()
     expect(syncWbStatus).toHaveBeenCalledOnce(); expect(parcelUpdate).not.toHaveBeenCalled()
     wrapper.unmount()
+  })
+
+  it('does not trust partial result metadata in an untyped response', async () => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    const error = Object.assign(new Error('gateway failure'), { status: 502, data: { details: { result: { simulation: true, simulated: 99, issues: [{ parcelId: 3, kind: 'Rejected' }] } } } })
+    syncWbStatus.mockRejectedValueOnce(error)
+    const wrapper = await mountDialog()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    expect(alertError).toHaveBeenCalledExactlyOnceWith('Результат передачи статуса РВБ неизвестен. Проверьте историю посылки перед повторной передачей')
+    expect(wrapper.find('[data-testid="wb-details"]').exists()).toBe(false)
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB parcel synchronization' })
+    wrapper.unmount()
+  })
+
+  it.each([['shk', false], ['trackingNumber', false], ['shk', true]])('renders WB validation below %s once with optional general failure %s', async (field, general) => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    const message = field === 'shk' ? 'Не указан номер посылки' : 'Не указан трек-номер посылки'
+    const data = { msg: message, code: 'WbSyncMissingTrackingNumber', errors: { [field]: [message], ...(general ? { '': ['Не удалось выполнить синхронизацию'] } : {}) } }
+    syncWbStatus.mockRejectedValueOnce(Object.assign(new Error(message), { status: 400, data }))
+    const wrapper = await mountDialog()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    const feedback = wrapper.findAll('[role="alert"]').filter(item => item.text() === message)
+    expect(feedback).toHaveLength(1)
+    if (field === 'trackingNumber') expect(feedback[0].element.previousElementSibling.id).toBe('trackingNumber')
+    expect(alertError).toHaveBeenCalledTimes(general ? 1 : 0)
+    if (general) expect(alertError.mock.calls[0][0]).toBe('Не удалось выполнить синхронизацию')
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    expect(wrapper.findAll('[role="alert"]').some(item => item.text() === message)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([false, true])('shows the returned partial failure summary and issue details for simulation %s', async simulation => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    const { createPinia, setActivePinia } = await import('pinia')
+    const { useAlertStore } = await vi.importActual('@/stores/alert.store.js')
+    setActivePinia(createPinia()); const alerts = useAlertStore()
+    alertError.mockImplementationOnce((error, options) => { const id = alerts.error(error, options); alertRef.value = alerts.alert; return id })
+    const kind = simulation ? 'SimulationHistoryNotSaved' : 'HistoryNotSaved'
+    const result = { simulation, total: 1, processed: 0, reported: 0, duplicates: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind }] }
+    syncWbStatus.mockRejectedValueOnce(Object.assign(Error('technical failure'), { status: 500, data: { msg: 'История не сохранена', errors: {}, code: 'WbSyncHistoryPersistence', details: { result } } }))
+    const wrapper = await mountDialog()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('История не сохранена'); expect(alert).toContain('Обработано: 0 из 1')
+    expect(alert).toContain(simulation ? 'имитаций сохранено в истории: 0' : 'передано: 0')
+    expect(wrapper.get('[data-testid="wb-details"]').text()).toContain(kind)
+    expect(alertError).toHaveBeenCalledOnce(); expect(wrapper.text()).not.toContain('technical failure')
+    wrapper.unmount()
+  })
+
+  it('dismisses its own WB result on unmount without dismissing a later parent alert', async () => {
+    authIsAdmin.value = true
+    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
+    const { createPinia, setActivePinia } = await import('pinia')
+    const { useAlertStore } = await vi.importActual('@/stores/alert.store.js')
+    setActivePinia(createPinia()); const alerts = useAlertStore()
+    alertInfo.mockImplementationOnce((message, options) => { const id = alerts.info(message, options); alertRef.value = alerts.alert; return id })
+    const wrapper = await mountDialog()
+    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
+    const owned = alerts.alert.id
+    alerts.error('Сообщение родительской страницы')
+    alertDismiss.mockImplementationOnce(id => alerts.dismiss(id))
+    wrapper.unmount()
+    expect(alertDismiss).toHaveBeenLastCalledWith(owned)
+    expect(alerts.alert.message).toBe('Сообщение родительской страницы')
   })
 
   it('releases its own busy flag if administrator permission is lost during sending', async () => {

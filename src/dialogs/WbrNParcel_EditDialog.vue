@@ -7,7 +7,7 @@ import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useWbSyncAvailability, useWbSyncCompanyFlag, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
 import FieldError from '@/components/FieldError.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
-import { reportFormError, reportError, getServerFieldErrors } from '@/helpers/error.helpers.js'
+import { reportFormError, reportError, getServerFieldErrors, getErrorMessage } from '@/helpers/error.helpers.js'
 import router from '@/router'
 import { openParcelHistory } from '@/helpers/parcel.history.helpers.js'
 import { Form, Field } from 'vee-validate'
@@ -142,12 +142,15 @@ const showWbStatusAction = useWbSyncAvailability({
   companyWbSync: wbSyncCompanyEnabled
 })
 
-const wbSyncState = reactive({ issues: [], detailsVisible: false })
+const wbSyncState = reactive({ issues: [], detailsVisible: false, fieldErrors: {} })
 let wbSyncNotificationId = null
-watch([currentParcelId, () => props.registerId, () => authStore.user?.id, () => authStore.isAdmin], () => {
-  wbSyncState.detailsVisible = false; wbSyncState.issues = []
+function dismissWbSyncNotification() {
   if (wbSyncNotificationId != null) alertStore.dismiss(wbSyncNotificationId)
   wbSyncNotificationId = null
+}
+watch([currentParcelId, () => props.registerId, () => authStore.user?.id, () => authStore.isAdmin], () => {
+  wbSyncState.detailsVisible = false; wbSyncState.issues = []; wbSyncState.fieldErrors = {}
+  dismissWbSyncNotification()
 })
 async function sendWbStatus(isSubmitting = false) {
   if (!isComponentMounted.value || !showWbStatusAction.value || readOnly.value || runningAction.value || loading.value || isSubmitting) return
@@ -156,7 +159,8 @@ async function sendWbStatus(isSubmitting = false) {
   const current = () => isComponentMounted.value && Number(currentParcelId.value) === parcelId &&
     Number(props.registerId) === registerId && authStore.isAdmin && authStore.user?.id === userId
   runningAction.value = true
-  wbSyncState.detailsVisible = false
+  wbSyncState.detailsVisible = false; wbSyncState.fieldErrors = {}
+  dismissWbSyncNotification()
   try {
     const result = await parcelsStore.syncWbStatus(parcelId)
     if (!current()) return
@@ -165,11 +169,23 @@ async function sendWbStatus(isSubmitting = false) {
     wbSyncNotificationId = alertStore.info(wbSyncSummary(result), { timeout: wbSyncState.detailsVisible ? null : undefined })
   } catch (error) {
     if (!current()) { reportError(error, { context: 'WB parcel synchronization after navigation' }); return }
-    const result = error?.data?.details?.result
+    reportError(error, { context: 'WB parcel synchronization' })
+    const serverError = isWbSyncServerError(error)
+    const result = serverError && typeof error.data.code === 'string' && error.data.code.startsWith('WbSync')
+      ? error.data.details?.result : null
     wbSyncState.issues = result?.issues || []
     wbSyncState.detailsVisible = wbSyncState.issues.length > 0
-    wbSyncNotificationId = isWbSyncServerError(error) ? alertStore.error(error)
-      : alertStore.error('Результат передачи статуса РВБ неизвестен. Проверьте историю посылки перед повторной передачей')
+    const fallback = 'Результат передачи статуса РВБ неизвестен. Проверьте историю посылки перед повторной передачей'
+    if (result) {
+      const message = getErrorMessage(error, fallback)
+      wbSyncNotificationId = alertStore.error(message + '. ' + wbSyncSummary(result))
+    } else if (serverError) {
+      reportFormError(error, {
+        setErrors: fields => { wbSyncState.fieldErrors = fields },
+        alertStore: { error: (...args) => { wbSyncNotificationId = alertStore.error(...args) } },
+        fallback
+      })
+    } else wbSyncNotificationId = alertStore.error(fallback)
   } finally {
     if (isComponentMounted.value && Number(currentParcelId.value) === parcelId && Number(props.registerId) === registerId)
       runningAction.value = false
@@ -306,6 +322,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   isComponentMounted.value = false
+  dismissWbSyncNotification()
   window.removeEventListener(DEC_REPORT_UPLOADED_EVENT, refreshParcelAfterReportUpload)
   // Clean up keyboard event listener if still attached
   document.removeEventListener('keydown', handleImageOverlayEscape)
@@ -808,7 +825,7 @@ function showHistory() {
                 "
                 @fellows="handleFellows"
               />
-              <FieldError name="shk" :errors="errors" />
+              <FieldError name="shk" :errors="{ ...errors, ...wbSyncState.fieldErrors }" />
             </div>
             <ProductLinkWithActions
               :label="wbrnRegisterColumnTitles.productLink"
@@ -892,6 +909,7 @@ function showHistory() {
               <div class="form-control input readonly-field text-pre-wrap text-break h-auto" id="trackingNumber" name="trackingNumber">
                 {{ item?.trackingNumber || '-' }}
               </div>
+              <FieldError name="trackingNumber" :errors="wbSyncState.fieldErrors" />
             </div>
           </div>
         </div>

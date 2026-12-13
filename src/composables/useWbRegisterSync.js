@@ -52,7 +52,7 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
       const summary = wbSyncSummary(value.result)
       if (value.error) notificationId = alertStore.error(`${value.error}. ${summary}`)
       else notificationId = alertStore.info((value.phase === 'cancelled' ? 'Операция отменена. ' : '') + summary, { timeout: state.detailsVisible ? null : undefined })
-    } else { phase('unknown'); alertStore.error('Результат синхронизации РВБ неизвестен. Проверьте историю посылок'); return true }
+    } else { phase('unknown'); notificationId = alertStore.error('Результат синхронизации РВБ неизвестен. Проверьте историю посылок'); return true }
     clear()
     return true
   }
@@ -61,6 +61,7 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
       // A late failure belongs to the old route; retain diagnostics without replacing its successor's alert.
       reportError(error, { context: 'WB operation after navigation' }); return
     }
+    reportError(error, { context: 'WB register synchronization' })
     stopTimer(); state.progress.show = false
     const rejection = ['InvalidOperation', 'NotConfigured', 'Forbidden', 'RegisterUnavailable', 'Ineligible', 'ReadOnly', 'AlreadyRunning']
       .some(code => error?.data?.code === 'WbSync' + code) ||
@@ -95,7 +96,8 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
       storage.setItem(key(candidate), JSON.stringify(candidate))
     } catch (error) {
       operation = null
-      alertStore.error(error, { fallback: 'Не удалось сохранить идентификатор синхронизации РВБ. Операция не запущена' })
+      reportError(error, { context: 'WB operation receipt persistence' })
+      notificationId = alertStore.error(error, { fallback: 'Не удалось сохранить идентификатор синхронизации РВБ. Операция не запущена' })
       return false
     }
     state.issues = []; state.detailsVisible = false; state.progress.percent = null; state.progress.title = title()
@@ -126,8 +128,11 @@ export function useWbRegisterSync({ store, authStore, alertStore, register, regi
       if (state.phase !== 'unknown' || !await confirm({ title: 'Результат синхронизации РВБ неизвестен',
         text: 'Проверьте историю посылок и результат передачи перед повторным запуском.',
         confirmationText: 'Разрешить новый запуск', cancellationText: 'Отмена' })) return
-      if (alive(candidate)) clear()
-    } catch (error) { alertStore.error(error, { fallback: 'Не удалось подтвердить новый запуск синхронизации РВБ' }) }
+      if (alive(candidate)) { dismissResult(); clear() }
+    } catch (error) {
+      reportError(error, { context: 'WB synchronization restart confirmation' })
+      if (alive(candidate)) notificationId = alertStore.error(error, { fallback: 'Не удалось подтвердить новый запуск синхронизации РВБ' })
+    }
   }
   function resume() {
     if (stopped || !mounted.value || !authStore.isAdmin || operation) return

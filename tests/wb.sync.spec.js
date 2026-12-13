@@ -106,6 +106,31 @@ describe('manual WB register synchronization', () => {
     if (reason === 'user') h.authStore.user = null
     expect(await h.flow.start()).toBe(false); expect(h.store.startWbSync).not.toHaveBeenCalled()
   })
+  it.each(['start', 'progress', 'cancel'])('retains the original %s failure diagnostics while showing one safe message', async action => {
+    vi.useFakeTimers()
+    const h = harness()
+    const error = Object.assign(new Error('technical failure'), { status: 502, data: { trace: 'response-context' }, cause: new Error('original cause') })
+    const notify = vi.spyOn(h.alertStore, 'error')
+    if (action === 'start') {
+      h.store.startWbSync.mockRejectedValueOnce(error)
+      await h.flow.start()
+    } else if (action === 'progress') {
+      h.store.getWbSync.mockRejectedValueOnce(error)
+      await h.flow.start()
+    } else {
+      h.store.getWbSync.mockResolvedValue({ ...complete, finished: false, result: null, percent: 0 })
+      await h.flow.start()
+      h.store.cancelWbSync.mockRejectedValueOnce(error)
+      await h.flow.cancel()
+    }
+    await flushPromises()
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB register synchronization' })
+    expect(notify).toHaveBeenCalledOnce()
+    expect(notify.mock.calls[0][0]).toBe('Результат синхронизации РВБ неизвестен. Проверьте результат операции')
+    if (action !== 'start') expect(h.wrapper.get('[role="alert"]').text()).toContain('Результат синхронизации РВБ неизвестен')
+    expect(h.wrapper.text()).not.toContain('technical failure')
+    expect(h.store.startWbSync).toHaveBeenCalledOnce()
+  })
   it.each([undefined, 408, 499, 502])('recovers ambiguous POST failures %s through GET without replaying POST', async status => {
     const h = harness(); h.store.startWbSync.mockRejectedValueOnce(failure(status))
     await h.flow.start(); await flushPromises()
@@ -149,6 +174,35 @@ describe('manual WB register synchronization', () => {
     h.alertStore.info('Следующее сообщение'); h.authStore.user.id = 99; await flushPromises()
     expect(h.alertStore.alert.message).toBe('Следующее сообщение')
     expect(h.flow.state.cancelling).toBe(false)
+  })
+  it('dismisses only the acknowledged unknown-result notification', async () => {
+    const h = harness(); h.store.startWbSync.mockResolvedValue({ ...complete, result: null })
+    await h.flow.start(); h.confirm.mockResolvedValue(true)
+    await h.flow.acknowledgeUnknown()
+    expect(h.alertStore.alert).toBeNull()
+    await h.flow.start(); h.alertStore.error('Другое сообщение')
+    await h.flow.acknowledgeUnknown()
+    expect(h.alertStore.alert.message).toBe('Другое сообщение')
+  })
+  it('does not publish an expired confirmation failure after navigation', async () => {
+    const h = harness(); h.store.startWbSync.mockResolvedValue({ ...complete, result: null })
+    await h.flow.start()
+    let reject
+    h.confirm.mockReturnValue(new Promise((_, no) => { reject = no }))
+    const pending = h.flow.acknowledgeUnknown()
+    h.registerId.value = 8; h.alertStore.error('Сообщение новой страницы')
+    const error = Error('confirmation failed'); reject(error); await pending
+    expect(h.alertStore.alert.message).toBe('Сообщение новой страницы')
+    expect(reportError).toHaveBeenCalledWith(error, { context: 'WB synchronization restart confirmation' })
+  })
+  it('dismisses its missing-result or storage error on disposal', async () => {
+    const h = harness(); h.store.startWbSync.mockResolvedValue({ ...complete, result: null })
+    await h.flow.start(); h.flow.stop()
+    expect(h.alertStore.alert).toBeNull()
+    const storage = { getItem: () => null, setItem: () => { throw Error('unavailable') } }
+    const other = harness({ storage }); await other.flow.start()
+    expect(other.alertStore.alert).not.toBeNull(); other.flow.stop()
+    expect(other.alertStore.alert).toBeNull()
   })
   it('unlocks only on a typed admission rejection and displays its Russian error', async () => {
     const h = harness(); h.store.startWbSync.mockRejectedValueOnce(failure(409, 'WbSyncReadOnly'))

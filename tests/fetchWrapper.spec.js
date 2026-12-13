@@ -132,7 +132,7 @@ describe('fetchWrapper', () => {
     ])(
       'preserves the Russian duplicate-header explanation in a resolved 422 result: %s',
       async (message) => {
-        const details = { success: false, errMsg: message, missingHeaders: [], missingColumns: [] }
+const details = { success: false, missingHeaders: [], missingColumns: [] }
         global.fetch = vi.fn().mockResolvedValue({
           ok: false,
           status: 422,
@@ -140,7 +140,10 @@ describe('fetchWrapper', () => {
           text: async () => JSON.stringify({ msg: message, errors: {}, details })
         })
 
-        await expect(fetchWrapper.postFile(`${baseUrl}/upload`, new FormData())).resolves.toEqual(details)
+        await expect(fetchWrapper.postFile(`${baseUrl}/upload`, new FormData())).resolves.toEqual({
+          ...details,
+          errMsg: message
+        })
       }
     )
 

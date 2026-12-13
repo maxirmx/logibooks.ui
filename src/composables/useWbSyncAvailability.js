@@ -11,7 +11,7 @@ import { CUSTOMS_PROCEDURE_EXPORT, normalizeCustomsProcedureCode } from '@/helpe
 
 export const WB_STATUS_ACTION_TEXT = 'Синхронизировать статус'
 
-export function useWbSyncAvailability({ register, registerId, ready, isAdmin }) {
+export function useWbSyncCompanyFlag({ register, registerId, ready }) {
   const companies = useCompaniesStore()
   const alerts = useAlertStore()
   const visible = ref(false)
@@ -22,11 +22,8 @@ export function useWbSyncAvailability({ register, registerId, ready, isAdmin }) 
   const scope = computed(() => {
     const current = toValue(register)
     const otherCompanyId = Number(current?.theOtherCompanyId)
-    if (!toValue(ready) || !toValue(isAdmin) || !current?.id ||
+    if (!toValue(ready) || !current?.id ||
         Number(current.id) !== Number(toValue(registerId)) ||
-        Number(current.companyId) !== WBR_COMPANY_ID ||
-        Number(current.registerType) !== WBRN_REGISTER_ID ||
-        normalizeCustomsProcedureCode(current.customsProcedureCode) !== CUSTOMS_PROCEDURE_EXPORT ||
         !Number.isInteger(otherCompanyId) || otherCompanyId <= 0) return null
     return String(current.id) + ':' + otherCompanyId
   })
@@ -61,4 +58,17 @@ export function useWbSyncAvailability({ register, registerId, ready, isAdmin }) 
   })
 
   return visible
+}
+
+export function useWbSyncAvailability({ register, registerId, ready, isAdmin, companyWbSync }) {
+  const eligible = computed(() => {
+    const current = toValue(register)
+    return Boolean(toValue(ready) && toValue(isAdmin) && current?.id &&
+      Number(current.id) === Number(toValue(registerId)) &&
+      Number(current.companyId) === WBR_COMPANY_ID &&
+      Number(current.registerType) === WBRN_REGISTER_ID &&
+      normalizeCustomsProcedureCode(current.customsProcedureCode) === CUSTOMS_PROCEDURE_EXPORT)
+  })
+  const companyEnabled = companyWbSync ?? useWbSyncCompanyFlag({ register, registerId, ready: eligible })
+  return computed(() => eligible.value && toValue(companyEnabled))
 }

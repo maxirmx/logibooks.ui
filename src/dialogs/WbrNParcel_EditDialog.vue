@@ -4,7 +4,7 @@
 // This file is a part of Logibooks ui application
 
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
-import { useWbSyncAvailability, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
+import { useWbSyncAvailability, useWbSyncCompanyFlag, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
 import FieldError from '@/components/FieldError.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
 import { reportFormError, reportError, getServerFieldErrors } from '@/helpers/error.helpers.js'
@@ -125,12 +125,19 @@ const { stopWords } = storeToRefs(stopWordsStore)
 const { orders: feacnOrders } = storeToRefs(feacnOrdersStore)
 const { prefixes: feacnPrefixes } = storeToRefs(feacnPrefixesStore)
 
+const wbSyncReady = computed(() => editorReady.value && Number(item.value?.id) === Number(currentParcelId.value) &&
+  Number(item.value?.registerId) === Number(props.registerId))
+const wbSyncCompanyEnabled = useWbSyncCompanyFlag({
+  register: registerItem,
+  registerId: () => props.registerId,
+  ready: wbSyncReady
+})
 const showWbStatusAction = useWbSyncAvailability({
   register: registerItem,
   registerId: () => props.registerId,
-  ready: () => editorReady.value && Number(item.value?.id) === Number(currentParcelId.value) &&
-    Number(item.value?.registerId) === Number(props.registerId),
-  isAdmin: () => authStore.isAdmin
+  ready: wbSyncReady,
+  isAdmin: () => authStore.isAdmin,
+  companyWbSync: wbSyncCompanyEnabled
 })
 
 function sendWbStatus() {
@@ -151,6 +158,7 @@ async function updateParcelWithLifecycleGuard(id, values) {
   try {
     const parcelUpdate = { ...values }
     delete parcelUpdate.dangerousGoods
+    delete parcelUpdate.trackingNumber
     await parcelsStore.update(id, parcelUpdate)
     return true
   } catch (error) {
@@ -845,6 +853,16 @@ function showHistory() {
         </div>
         <!-- DTag -->
         <DTagSection :item="item" />
+        <div v-if="wbSyncCompanyEnabled" class="form-section" data-testid="tracking-number-section">
+          <div class="form-row">
+            <div class="form-group">
+              <span class="label">{{ wbrnRegisterColumnTitles.trackingNumber }}:</span>
+              <div class="form-control input readonly-field text-pre-wrap text-break h-auto" id="trackingNumber" name="trackingNumber">
+                {{ item?.trackingNumber || '-' }}
+              </div>
+            </div>
+          </div>
+        </div>
       </template>
     </Form>
   </div>

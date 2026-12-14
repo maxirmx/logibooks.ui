@@ -156,13 +156,12 @@ async function loadHistory() {
     const results = await Promise.allSettled(neededDictionaries.value.map(([, [store]]) => store.ensureLoaded()))
     if (currentController.signal.aborted || !active || request !== latestLoadRequestId) return
     const failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
-    const unauthorized = failures.find(error => error?.status === 401)
-    for (const error of failures) {
-      if (error !== unauthorized) reportError(error, { context: 'Parcel history dictionary lookup' })
-    }
-    if (unauthorized) throw unauthorized
     if (failures.length) {
-      alertStore.error(failures[0], { fallback: 'Не удалось загрузить справочники. Показаны идентификаторы.' })
+      const primary = failures.find(error => error?.status === 401) ?? failures[0]
+      for (const error of failures) {
+        if (error !== primary) reportError(error, { context: 'Parcel history dictionary lookup' })
+      }
+      throw primary
     }
   } catch (error) {
     if (currentController.signal.aborted) {

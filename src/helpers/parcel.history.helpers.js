@@ -49,8 +49,9 @@ function formatAssociations(value, names) {
 function formatValue(field, value, lookups) {
   if (value === null || value === undefined || value === '') return 'не указано'
   if (field === 'StatusId') return lookups?.StatusId?.get(Number(value)) || 'Статус №' + value
-  if (field === 'CheckStatus' && /^-?\d+$/.test(value) && Number(value) === (Number(value) | 0)) {
-    return CheckStatusCode.fromInt(Number(value)).toString(true)
+  if (field === 'CheckStatus' && /^-?\d+$/.test(value)) {
+    const code = Number(value)
+    if (code >= -0x80000000 && code <= 0xffffffff) return CheckStatusCode.fromInt(code).toString(true)
   }
   if (['StopWordIds', 'FeacnPrefixIds', 'KeyWordIds'].includes(field)) {
     return formatAssociations(value, lookups?.[field])

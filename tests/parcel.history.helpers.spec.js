@@ -13,6 +13,10 @@ describe('parcel history navigation and labels', () => {
   })
 
   it('keeps unknown and malformed check codes readable', () => {
+    expect(formatParcelHistoryChange({ field: 'CheckStatus', oldValue: '-1', newValue: '4294967295' }))
+      .toBe('Статус проверки: Статус 0xFFFFFFFF → Статус 0xFFFFFFFF')
+    expect(formatParcelHistoryChange({ field: 'CheckStatus', oldValue: '-2147483649', newValue: '4294967296' }))
+      .toBe('Статус проверки: -2147483649 → 4294967296')
     expect(formatParcelHistoryChange({ field: 'CheckStatus', oldValue: 'bad', newValue: '65535' }))
       .toBe('Статус проверки: bad → Статус 0x0000FFFF')
   })

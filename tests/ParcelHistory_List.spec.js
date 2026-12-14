@@ -10,6 +10,9 @@ import { ru } from 'vuetify/locale'
 import { flushPromises, mount } from '@vue/test-utils'
 import ParcelHistoryView from '@/views/ParcelHistory_View.vue'
 import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
+import { useStopWordsStore } from '@/stores/stop.words.store.js'
+import { useKeyWordsStore } from '@/stores/key.words.store.js'
+import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
@@ -169,16 +172,28 @@ describe('parcel history page', () => {
     expect(wrapper.text()).toContain('Запреты по ТН ВЭД: нет → 8507, 8510, №6')
   })
 
-  it('presents a failed dictionary request once and skips unused dictionaries', async () => {
-    mocks.get.mockResolvedValueOnce(result([{ ...row(), changes: [{ field: 'StatusId', newValue: '1' }] }]))
-      .mockRejectedValueOnce(new Error('opaque dictionary failure'))
+  it.each([
+    ['StatusId', useParcelStatusesStore],
+    ['StopWordIds', useStopWordsStore],
+    ['KeyWordIds', useKeyWordsStore]
+  ])('observes an existing %s request and allows retry after failure', async (field, useStore) => {
+    const store = useStore()
+    const pending = Promise.withResolvers()
+    mocks.get.mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(result([{ ...row(), changes: [{ field, newValue: '[1]' }] }]))
+    const error = new Error('opaque dictionary failure')
+    const rejection = expect(store.getAll()).rejects.toBe(error)
     await render()
     expect(mocks.get).toHaveBeenCalledTimes(2)
+    pending.reject(error)
+    await rejection
+    await flushPromises()
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login')
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить справочники')
-    expect(wrapper.text()).toContain('Статус посылки: Статус №1')
-    expect(mocks.clearSession).not.toHaveBeenCalled()
-    expect(wrapper.text()).not.toContain('opaque dictionary failure')
+    mocks.get.mockResolvedValueOnce([])
+    await store.ensureLoaded()
+    await store.ensureLoaded()
+    expect(mocks.get).toHaveBeenCalledTimes(3)
   })
 
   it('uses the register-history columns and renders actor, both dates, origin and JSON changes', async () => {
@@ -399,11 +414,17 @@ describe('parcel history page', () => {
   it.each([
     ...[400, 401, 403, 404, 503, undefined].map(status => ['history', status]),
     ...[400, 401, 403, 404, 503, undefined].map(status => ['parcel number', status]),
+    ['dictionary', 503], ['dictionary', undefined],
     ['both requests', 404]
   ])('uses shared sign-in recovery for %s load failure %s', async (request, status) => {
     const error = Object.assign(new Error('opaque load failure'), { status })
-    if (request !== 'parcel number') mocks.get.mockRejectedValue(error)
-    if (request !== 'history') mocks.getParcelNumber.mockRejectedValue(error)
+    if (request === 'dictionary') {
+      mocks.get.mockResolvedValueOnce(result([{ ...row(), changes: [{ field: 'StatusId', newValue: '1' }] }]))
+        .mockRejectedValueOnce(error)
+    } else {
+      if (request !== 'parcel number') mocks.get.mockRejectedValue(error)
+      if (request !== 'history') mocks.getParcelNumber.mockRejectedValue(error)
+    }
     const loginVisible = ref(false)
     mocks.replace.mockImplementation(async path => {
       mocks.currentRoute.value = { path, fullPath: path }
@@ -425,7 +446,7 @@ describe('parcel history page', () => {
     expect(wrapper.text()).not.toContain('opaque load failure')
     expect(notify).toHaveBeenCalledOnce()
     expect(mocks.report).toHaveBeenCalledExactlyOnceWith(error, { context: 'Parcel history page load' })
-    expect(mocks.get).toHaveBeenCalledOnce()
+    expect(mocks.get).toHaveBeenCalledTimes(request === 'dictionary' ? 2 : 1)
     expect(mocks.getParcelNumber).toHaveBeenCalledOnce()
   })
 

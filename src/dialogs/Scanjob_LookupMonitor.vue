@@ -400,6 +400,12 @@ function changeSort(sort) {
   changeControls({ sortBy: column?.key ?? 'id', sortOrder: column?.order ?? 'asc', page: 1 })
 }
 
+function refreshLifecycle() {
+  // Coalesce bursts of changes and discard pages started before the latest transition.
+  version++
+  queueReload(0)
+}
+
 function queueReload(delay) {
   clearTimeout(timer)
   timer = null
@@ -472,6 +478,7 @@ async function loadPage(manualRefresh) {
         continue
       }
       const restoreSelection = !snapshot.value && props.selectedParcelId != null
+      if (snapshot.value?.status === 18 && refreshed.status === inProgressStatus) closed.value = false
       snapshot.value = refreshed
       pageCurrent.value = true
       if (controls.value.page !== refreshed.lookupPage.page) {
@@ -559,13 +566,16 @@ async function observe() {
           queueReload(150)
         }
       },
-      onClosed: jobId => {
+      onClosed: (jobId, status) => {
         if (active && jobId === props.scanjobId) {
           closed.value = true
+          version++
+          if (snapshot.value) snapshot.value = { ...snapshot.value, status, lookupRemainingCount: null }
           liveFailed.value = false
           invalidateFollow()
           void stopObserving()
-          queueReload(0)
+          // The shared monitor reloads a paused job after subscribing to lifecycle changes.
+          if (status !== 18 || !authStore.isWhManagerPlus) queueReload(0)
         }
       }
     })
@@ -694,7 +704,7 @@ async function downloadExcel() {
 }
 
 defineExpose({ snapshot, busy, blocking, closed, exporting, exportOptions, scanScopeVersion, liveReady, reconnecting: live.reconnecting,
-  followUser: live.followUser, clearFollowUser, queueFollowEvent, refreshAfterManualScan })
+  followUser: live.followUser, clearFollowUser, queueFollowEvent, refreshAfterManualScan, refreshLifecycle })
 </script>
 
 <template>

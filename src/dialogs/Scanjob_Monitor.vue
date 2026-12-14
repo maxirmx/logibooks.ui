@@ -20,6 +20,7 @@ import LocalLabelPrinting from '@/components/LocalLabelPrinting.vue'
 import { LABEL_PRINTING_KEY } from '@/helpers/label.printing.helpers.js'
 import ActionButton from '@/components/ActionButton.vue'
 import ActionButton2L from '@/components/ActionButton2L.vue'
+import ScanjobRestartButton from '@/components/ScanjobRestartButton.vue'
 import ScanjobMonitorModeToggle from '@/components/ScanjobMonitorModeToggle.vue'
 import RegisterBoxStickerExportButton from '@/components/RegisterBoxStickerExportButton.vue'
 import FieldError from '@/components/FieldError.vue'
@@ -62,6 +63,7 @@ const MODE_REGISTER = 'register'
 const MODE_BOX = 'box'
 const MONITOR_THROTTLE_MS = 150
 const SCAN_JOB_STATUS_IN_PROGRESS = 15
+const SCAN_JOB_STATUS_PAUSED = 18
 
 const scanJobsStore = useScanjobsStore()
 const authStore = useAuthStore()
@@ -102,6 +104,8 @@ const jumpInput = ref(null)
 const followInput = ref(null)
 const jumpValidation = ref({})
 const defectActionRunning = ref(false)
+const restarting = ref(false)
+const pausedConnectionFailed = ref(false)
 const scanjobLoaded = ref(false)
 const loadedScanjobId = ref(null)
 const jumpNumber = ref('')
@@ -171,12 +175,72 @@ const manualScan = useManualScan({
   target: computed(() => isLookupMode.value || isBoxMode.value ? PARCEL_SCAN : BOX_SCAN),
   registerId, job: manualScanJob,
   readOnly,
-  disabled: () => contentBlocking.value || defectActionRunning.value || Boolean(closedInfo.value),
+  disabled: () => restarting.value || contentBlocking.value || defectActionRunning.value || Boolean(closedInfo.value),
   scopeKey: () => isLookupMode.value ? lookupMonitor.value?.scanScopeVersion : `${props.scanjobId}:${monitorScopeKey(props.monitorScope)}`,
   refresh: () => isLookupMode.value ? lookupMonitor.value?.refreshAfterManualScan() : refreshCurrentScopeSnapshot()
 })
 const manualScanLocked = manualScan.locked
-const controlsBusy = computed(() => contentBlocking.value || manualScanLocked.value)
+const controlsBusy = computed(() => restarting.value || contentBlocking.value || manualScanLocked.value)
+const restartJob = computed(() => toolbarSnapshot.value?.scanJobId === props.scanjobId ? toolbarSnapshot.value : null)
+
+function markRestarted() {
+  if (restartJob.value) restartJob.value.status = 20
+  if (!isLookupMode.value) {
+    scopeVersion.value++
+    clearPendingSnapshot()
+    closedStatus.value = { scanJobId: props.scanjobId, status: 20 }
+  }
+}
+
+// A paused job no longer receives scan snapshots. Watch lifecycle changes until it resumes or completes.
+watch(() => authStore.isWhManagerPlus && restartJob.value?.operation === 30 &&
+    restartJob.value.status === SCAN_JOB_STATUS_PAUSED ? props.scanjobId : null,
+  (id, _, onCleanup) => {
+    if (!id) return
+    pausedConnectionFailed.value = false
+    const channel = scanJobsStore.createScanJobsListChannel()
+    let active = true
+    let revision = 0
+    const failed = error => {
+      if (active) {
+        if (restartJob.value) restartJob.value.lookupRemainingCount = null
+        alertStore.error(error, { fallback: 'Не удалось обновить приостановленное задание' })
+      } else reportError(error, { context: 'Obsolete paused scan job observation' })
+    }
+    const refresh = async () => {
+      if (!active) return
+      const request = ++revision
+      try {
+        if (isLookupMode.value) {
+          lookupMonitor.value.refreshLifecycle()
+          return
+        }
+        const snapshot = await scanJobsStore.loadMonitorSnapshot(id, getCurrentScope())
+        if (!active || request !== revision || props.scanjobId !== id) return
+        applySnapshot(snapshot, { immediate: true })
+        if (snapshot.status === SCAN_JOB_STATUS_IN_PROGRESS) await initializeMonitor()
+      } catch (error) {
+        if (request === revision) failed(error)
+        else reportError(error, { context: 'Obsolete paused scan job refresh' })
+      }
+    }
+    const connectionFailed = error => {
+      if (!active) return
+      active = false
+      pausedConnectionFailed.value = true
+      void recoverPageLoad(router, error, 'Не удалось подключить обновления приостановленного задания')
+    }
+    const started = channel.start({ onChanged: refresh, onClosed: connectionFailed })
+    started.then(refresh, connectionFailed)
+    onCleanup(() => {
+      active = false
+      started.then(channel.stop, channel.stop).catch(error => reportError(error, { context: 'Paused scan job cleanup' }))
+    })
+  }
+)
+function restartDestination(id) {
+  return scanjobMonitorLocation(id, isLookupMode.value ? scanjobMonitorMode.Lookup : scanjobMonitorMode.Boxes)
+}
 const followSelectionDisabled = computed(() => controlsBusy.value ||
   (followApplyLoading.value && !lookupMonitor.value?.reconnecting) ||
   followUsersLoading.value || !monitorDetailsLoaded.value)
@@ -459,8 +523,9 @@ function getCurrentScope() {
 }
 
 async function refreshCurrentScopeSnapshot() {
+  const version = scopeVersion.value
   const snapshot = await scanJobsStore.loadMonitorSnapshot(props.scanjobId, getCurrentScope())
-  applySnapshot(snapshot, { immediate: true, source: 'manual' })
+  applySnapshot(snapshot, { version, immediate: true, source: 'manual' })
 }
 
 async function runParcelAction(item, action, getErrorMessage) {
@@ -893,6 +958,7 @@ function applySnapshot(
   if (
     !isComponentMounted.value ||
     version !== scopeVersion.value ||
+    (source === 'live' && closedInfo.value) ||
     !snapshotMatchesScope(snapshot)
   ) {
     return
@@ -932,8 +998,13 @@ function handleMonitorClosed(scanJobId, status, version) {
     return
   }
 
+  scopeVersion.value++
+  switchingScope.value = false
   closedStatus.value = { scanJobId, status }
   clearPendingSnapshot()
+  if (visibleSnapshot.value) {
+    visibleSnapshot.value = { ...visibleSnapshot.value, status, lookupRemainingCount: null }
+  }
   clearFollowUserSubscription().catch((error) => {
     reportError(error, { context: 'scan job route follow-user cleanup' })
   })
@@ -1106,6 +1177,10 @@ watch(
     }
 
     if (Number(loadedScanjobId.value) !== Number(props.scanjobId)) {
+      restarting.value = false
+      pausedConnectionFailed.value = false
+      selectedParcelId.value = null
+      jumpNumber.value = ''
       scanjobLoaded.value = false
       monitorDetailsLoaded.value = false
       followUsersRequest++
@@ -1257,6 +1332,18 @@ defineExpose({
             aria-label="Выгрузить"
             :disabled="controlsBusy || lookupMonitor.exporting"
             :options="lookupMonitor.exportOptions"
+          />
+          <ScanjobRestartButton
+            :key="props.scanjobId"
+            :job-id="props.scanjobId"
+            :job="restartJob"
+            :remaining="toolbarSnapshot?.lookupRemainingCount"
+            :disabled="readOnly || controlsBusy || toolbarBusy || pausedConnectionFailed"
+            :destination="restartDestination"
+            @busy="restarting = $event"
+            @completed="markRestarted"
+            @read-only="restartJob && (restartJob.readOnly = true)"
+            @exhausted="restartJob && (restartJob.lookupRemainingCount = 0)"
           />
           <ActionButton
             :item="{}"

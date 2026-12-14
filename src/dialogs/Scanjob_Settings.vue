@@ -26,6 +26,7 @@ import { wbrRegisterColumnTitles } from '@/helpers/wbr.register.mapping.js'
 import { getCompanyDisplayName } from '@/helpers/register.display.helpers.js'
 import { formatRegisterInvoice } from '@/helpers/register.heading.helpers.js'
 import ActionButton from '@/components/ActionButton.vue'
+import ScanjobRestartButton from '@/components/ScanjobRestartButton.vue'
 import LookupParcelSelectionDialog from '@/dialogs/LookupParcelSelectionDialog.vue'
 import { useAppConfirm } from '@/composables/useAppConfirm.js'
 import { useScanjobFinishConfirmation } from '@/composables/useScanjobFinishConfirmation.js'
@@ -278,6 +279,31 @@ const statusDisplay = computed(() => {
 const canStart = computed(() => currentScanjob.value?.allowStart === true)
 const canPause = computed(() => currentScanjob.value?.allowPause === true)
 const canFinish = computed(() => currentScanjob.value?.allowFinish === true)
+const remaining = ref(null)
+watch([currentScanjob, lookupStatusId, isLookupOperation], async ([job, statusId, lookup], [previousJob], onCleanup) => {
+  remaining.value = null
+  if (!lookup || job?.operation !== 30 || !authStore.isWhManagerPlus || ![15, 18].includes(job.status)) return
+  // A new detail response carries a count. A change back to its original status still needs a fresh preview.
+  if (job.lookupParcelIds?.length || (job !== previousJob && statusId === job.lookupStatusId)) {
+    remaining.value = job.lookupRemainingCount
+    return
+  }
+  if (!(statusId > 0)) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const count = await scanJobsStore.previewLookupRemaining(job.id, statusId)
+    if (current) remaining.value = count
+  } catch (error) {
+    if (current) alertStore.error(error, { fallback: 'Не удалось определить количество посылок для поиска' })
+    else reportError(error, { context: 'Obsolete scan job restart preview' })
+  }
+})
+
+function markCompleted() {
+  status.value = 20
+  currentScanjob.value = { ...currentScanjob.value, status: 20, allowStart: false, allowPause: false, allowFinish: false }
+}
 const readOnly = computed(
   () => currentScanjob.value?.readOnly === true || currentRegister.value?.readOnly === true
 )
@@ -531,7 +557,11 @@ async function saveScanjobQuiet() {
       await scanJobsStore.create(payload)
     } else {
       await scanJobsStore.update(props.scanjobId, payload)
-      currentScanjob.value = { ...currentScanjob.value, ...payload, lookupParcelIds: payload.lookupParcelIds ?? [] }
+      currentScanjob.value = {
+        ...currentScanjob.value, ...payload,
+        lookupParcelIds: payload.lookupParcelIds ?? [],
+        lookupRemainingCount: remaining.value
+      }
     }
     return true
   } catch (error) {
@@ -648,8 +678,7 @@ async function finishScanjob() {
     await scanJobsStore.finish(props.scanjobId, choices)
     completed = true
     finishConfirmation.reset()
-    status.value = 20
-    currentScanjob.value = { ...currentScanjob.value, status: 20, allowStart: false, allowPause: false, allowFinish: false }
+    markCompleted()
     await refreshScanjobStatus()
   } catch (error) {
     if (completed) {
@@ -702,8 +731,21 @@ defineExpose({ onSubmit, cancel })
             tooltip-text="Завершить сканирование"
             data-testid="scanjob-finish-action"
             :disabled="readOnly || saving || loading || runningAction || !canFinish"
-            v-if="authStore.isShiftLeadPlus"
+            v-if="authStore.isWhManagerPlus"
             @click="finishScanjob"
+          />
+          <ScanjobRestartButton
+            v-if="isLookupOperation && currentScanjob"
+            :job-id="props.scanjobId"
+            :job="currentScanjob"
+            :remaining="remaining"
+            :disabled="readOnly || loading || settingsBusy || lookupSelectionRequired"
+            :before-restart="saveScanjobQuiet"
+            :destination="id => '/scanjob/edit/' + id"
+            @busy="runningAction = $event"
+            @completed="markCompleted"
+            @read-only="currentScanjob = { ...currentScanjob, readOnly: true }"
+            @exhausted="currentScanjob = { ...currentScanjob, lookupRemainingCount: 0 }"
           />
         </div>
         <div class="header-actions header-actions-group">
@@ -791,7 +833,7 @@ defineExpose({ onSubmit, cancel })
             class="form-control input"
             :class="{ 'is-invalid': errors.name }"
             placeholder="Название"
-            :readonly="readOnly"
+            :readonly="readOnly || settingsBusy"
             v-model="name"
             @input="nameManuallyEdited = true"
           />

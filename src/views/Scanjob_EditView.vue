@@ -15,6 +15,6 @@ const props = defineProps({
 
 <template>
   <Suspense>
-    <ScanjobsSettings :mode="'edit'" :scanjob-id="props.id" />
+    <ScanjobsSettings :key="props.id" :mode="'edit'" :scanjob-id="props.id" />
   </Suspense>
 </template>

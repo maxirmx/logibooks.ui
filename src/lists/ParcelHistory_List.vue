@@ -16,7 +16,6 @@ import { useListState } from '@/composables/useListState.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import { listField, pageField, pageSizeField, scalarField } from '@/helpers/list.state.helpers.js'
 import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
-import { runWithAlert } from '@/helpers/notification.helpers.js'
 import { buildParcelEditLocation, buildParcelListLocation, getCurrentInternalRoute, navigateParcel } from '@/helpers/parcel.navigation.helpers.js'
 import { formatParcelHistoryChange } from '@/helpers/parcel.history.helpers.js'
 import { formatDateTime } from '@/helpers/date.formatters.js'
@@ -195,14 +194,22 @@ function onPageSizeChange(value) {
   page.value = 1
 }
 
-function openParcels(item) {
+async function openParcels(item) {
   const location = buildParcelListLocation({
     registerId: item.registerId,
     parcelId: item.parcelId,
     mode: props.mode,
     returnUrl: getCurrentInternalRoute(router)
   })
-  return runWithAlert(() => navigateParcel(router, location), { fallback: 'Не удалось открыть список посылок' })
+  try {
+    await navigateParcel(router, location)
+  } catch (error) {
+    if (active) {
+      alertStore.error(error, { fallback: 'Не удалось открыть список посылок' })
+    } else {
+      reportError(error, { context: 'Parcel list navigation after history disposal' })
+    }
+  }
 }
 
 async function close() {

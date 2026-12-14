@@ -219,6 +219,22 @@ describe('parcel history page', () => {
     expect(cell.find('button').exists()).toBe(false)
   })
 
+  it('preserves the next page alert when deal number navigation rejects after unmount', async () => {
+    const navigation = Promise.withResolvers()
+    mocks.push.mockReturnValueOnce(navigation.promise)
+    await render()
+    await wrapper.get('[data-testid="origin-register"] button').trigger('click')
+    wrapper.unmount()
+    wrapper = null
+    const alerts = useAlertStore()
+    const id = alerts.error('Ошибка на новой странице')
+    const failure = new Error('navigation failed')
+    navigation.reject(failure)
+    await flushPromises()
+    expect(alerts.alert.id).toBe(id)
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(failure, { context: 'Parcel list navigation after history disposal' })
+  })
+
   it('reports failed deal number navigation once', async () => {
     mocks.push.mockRejectedValueOnce(new Error('navigation failed'))
     await render()

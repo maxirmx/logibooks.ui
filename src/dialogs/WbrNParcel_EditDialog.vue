@@ -10,7 +10,8 @@ import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
 import { reportFormError, reportError, getServerFieldErrors, getErrorMessage } from '@/helpers/error.helpers.js'
 import router from '@/router'
 import { LOGIN_REQUIRED_MESSAGE, recoverPageLoad } from '@/helpers/login.navigation.js'
-import { openParcelHistory } from '@/helpers/parcel.history.helpers.js'
+import { buildParcelHistoryLocation } from '@/helpers/parcel.history.helpers.js'
+import { APP_DIALOG_BUTTON_PROPS } from '@/helpers/dialog.helpers.js'
 import { Form, Field } from 'vee-validate'
 import * as Yup from 'yup'
 import { useParcelsStore } from '@/stores/parcels.store.js'
@@ -650,15 +651,28 @@ async function onLookup(values, setFieldValue) {
     }
   }
 }
-function showHistory() {
+async function showHistory() {
   if (!editorReady.value || !authStore.isAdmin) return
+  const parcelId = currentParcelId.value
   try {
-    openParcelHistory(router, {
-      registerId: props.registerId, parcelId: currentParcelId.value,
+    if (formRef.value?.meta?.dirty && !await confirm({
+      title: 'История посылки',
+      content: 'При переходе к истории несохранённые изменения будут потеряны.',
+      confirmationText: 'Перейти без сохранения',
+      cancellationText: 'Отмена',
+      confirmationButtonProps: APP_DIALOG_BUTTON_PROPS.destructive
+    })) return
+    if (!isComponentMounted.value || currentParcelId.value !== parcelId) return
+    await navigateParcel(router, buildParcelHistoryLocation({
+      registerId: props.registerId, parcelId,
       parcelNumber: item.value.shk,
       mode: props.mode, returnUrl: props.returnUrl, boxId: props.boxId
-    })
+    }))
   } catch (error) {
+    if (!isComponentMounted.value || currentParcelId.value !== parcelId) {
+      reportError(error, { context: 'Parcel history navigation after leaving the editor' })
+      return
+    }
     alertStore.error(error, { fallback: 'Не удалось открыть историю посылки' })
   }
 }
@@ -705,7 +719,7 @@ function showHistory() {
           <template #after-download>
             <div v-if="authStore.isAdmin && editorReady" class="header-actions header-actions-group">
               <ActionButton :item="item" icon="fa-solid fa-clock-rotate-left" icon-size="2x"
-                tooltip-text="История посылки" aria-label="История посылки (открыть в новой вкладке)"
+                tooltip-text="История посылки" aria-label="История посылки"
                 :disabled="isSubmitting || runningAction || loading"
                 data-testid="parcel-history-action" @click="showHistory" />
               <ActionButton v-if="showWbStatusAction" :item="item" icon="fa-solid fa-w" variant="magenta" icon-size="2x"

@@ -6,6 +6,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { apiUrl } from '@/helpers/config.js'
+import { createDictionaryLoader } from '@/helpers/dictionary.loader.js'
 
 const baseUrl = `${apiUrl}/parcelstatuses`
 
@@ -16,17 +17,14 @@ export const useParcelStatusesStore = defineStore('parcelStatuses', () => {
 
   const statusMap = ref(new Map())
 
-  async function getAll() {
-    loading.value = true
-    try {
-      const response = await fetchWrapper.get(baseUrl)
-      parcelStatuses.value = response || []
-      statusMap.value = new Map(parcelStatuses.value.map(status => [status.id, status]))
-      isInitialized = true
-    } finally {
-      loading.value = false
+  const { getAll, ensureLoaded } = createDictionaryLoader({
+    loading,
+    fetchRows: async () => fetchWrapper.get(baseUrl),
+    applyRows: rows => {
+      parcelStatuses.value = rows
+      statusMap.value = new Map(rows.map(status => [status.id, status]))
     }
-  }
+  })
 
   async function getById(id) {
     try {
@@ -66,23 +64,6 @@ export const useParcelStatusesStore = defineStore('parcelStatuses', () => {
   function getStatusTitle(id) {
     const status = getStatusById(id)
     return status ? status.title : `Статус ${id}`
-  }
-
-  // Auto-fetch statuses when store is initialized (only once)
-  let isInitialized = false
-  let loadPromise = null
-  
-  async function ensureLoaded() {
-    if (isInitialized) {
-      return
-    }
-
-    if (!loadPromise) {
-      loadPromise = getAll().finally(() => {
-        loadPromise = null
-      })
-    }
-    await loadPromise
   }
 
   return {

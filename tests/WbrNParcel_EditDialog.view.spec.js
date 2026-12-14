@@ -26,7 +26,6 @@ let formValues = {}
 
 const routerPush = vi.fn()
 const routerReplace = vi.fn()
-const routerResolve = vi.fn().mockReturnValue({ href: '/registers/12/parcels/3/history' })
 const handleFellowsClick = vi.fn()
 const validateParcelData = vi.fn().mockResolvedValue()
 const approveParcel = vi.fn().mockResolvedValue()
@@ -121,8 +120,7 @@ vi.mock('pinia', async () => {
 vi.mock('@/router', () => ({
   default: {
     push: routerPush,
-    replace: routerReplace,
-    resolve: routerResolve
+    replace: routerReplace
   }
 }))
 
@@ -552,21 +550,56 @@ describe('WbrNParcel_EditDialog.vue', () => {
     const button = wrapper.get('[data-testid="parcel-history-action"]')
     expect(button.attributes('icon')).toBe('fa-solid fa-clock-rotate-left')
     await button.trigger('click')
-    expect(routerResolve).toHaveBeenCalledWith({
+    expect(routerPush).toHaveBeenCalledExactlyOnceWith({
       name: 'История посылки', params: { registerId: 12, id: 3 },
       query: { mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: '8', parcelNumber: baseParcel.shk }
     })
-    expect(open).toHaveBeenCalledWith('/registers/12/parcels/3/history', '_blank', 'noopener,noreferrer')
+    expect(open).not.toHaveBeenCalled()
     expect(parcelUpdate).not.toHaveBeenCalled()
-    expect(routerPush).not.toHaveBeenCalled()
-    routerResolve.mockImplementationOnce(() => { throw new Error('navigation resolver failed') })
-    await button.trigger('click')
-    expect(alertError).toHaveBeenCalledWith(expect.any(Error), { fallback: 'Не удалось открыть историю посылки' })
     authIsAdmin.value = false
     await nextTick()
     expect(wrapper.find('[data-testid="parcel-history-action"]').exists()).toBe(false)
     wrapper.unmount()
     open.mockRestore()
+  })
+
+  it('shows a rejected history transition once and lets the user retry', async () => {
+    authIsAdmin.value = true
+    const { createPinia, setActivePinia } = await import('pinia')
+    const { useAlertStore } = await vi.importActual('@/stores/alert.store.js')
+    setActivePinia(createPinia())
+    const alerts = useAlertStore()
+    alertError.mockImplementationOnce((error, options) => {
+      alerts.error(error, options)
+      alertRef.value = alerts.alert
+    })
+    const wrapper = await mountDialog()
+    const button = wrapper.get('[data-testid="parcel-history-action"]')
+    routerPush.mockRejectedValueOnce(new Error('opaque navigation failure'))
+    await button.trigger('click')
+    await resolveAll()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось открыть историю посылки')
+    expect(alertError).toHaveBeenCalledOnce()
+    await button.trigger('click')
+    await resolveAll()
+    expect(routerPush).toHaveBeenCalledTimes(2)
+    expect(routerPush.mock.calls[1]).toEqual(routerPush.mock.calls[0])
+    wrapper.unmount()
+  })
+
+  it('reports a late history rejection without alerting the next page', async () => {
+    authIsAdmin.value = true
+    const wrapper = await mountDialog()
+    const navigation = Promise.withResolvers()
+    routerPush.mockReturnValueOnce(navigation.promise)
+    await wrapper.get('[data-testid="parcel-history-action"]').trigger('click')
+    wrapper.unmount()
+    const failure = new Error('navigation failed')
+    navigation.reject(failure)
+    await resolveAll()
+    expect(alertError).not.toHaveBeenCalled()
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(failure, { context: 'Parcel history navigation after leaving the editor' })
   })
 
   it('keeps the WB action hidden when the loaded parcel belongs to another register', async () => {

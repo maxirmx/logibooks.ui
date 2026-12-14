@@ -153,6 +153,28 @@ afterEach(async () => {
   await settle()
 })
 
+it('opens history directly for an unchanged WBRN parcel and protects unsaved edits', async () => {
+  registerType = WBRN_REGISTER_ID
+  useAuthStore().user = { roles: ['administrator'] }
+  const wrapper = mountEditor(WbrNEditor)
+  await settle()
+  const history = action(wrapper, 'История посылки')
+  await history.trigger('click')
+  await settle()
+  expect(confirm).not.toHaveBeenCalled()
+  expect(router.push).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'История посылки' }))
+  await input(wrapper).setValue('Черновик')
+  confirm.mockResolvedValueOnce(false)
+  await history.trigger('click')
+  await settle()
+  expect(router.push).toHaveBeenCalledOnce()
+  expect(input(wrapper).element.value).toBe('Черновик')
+  await history.trigger('click')
+  await settle()
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(router.push).toHaveBeenCalledTimes(2)
+})
+
 describe.each(editors)('%s editor with real forms and stores', (_name, component, type) => {
   it('saves before checking passport presence and keeps the editor open for retry and full validation', async () => {
     registerType = type

@@ -9,17 +9,21 @@ import router from '@/router'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
+import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
+import { useStopWordsStore } from '@/stores/stop.words.store.js'
+import { useKeyWordsStore } from '@/stores/key.words.store.js'
 import { useListState } from '@/composables/useListState.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import { listField, pageField, pageSizeField, scalarField } from '@/helpers/list.state.helpers.js'
 import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
-import { buildParcelEditLocation, navigateParcel } from '@/helpers/parcel.navigation.helpers.js'
+import { buildParcelEditLocation, buildParcelListLocation, getCurrentInternalRoute, navigateParcel } from '@/helpers/parcel.navigation.helpers.js'
 import { formatParcelHistoryChange } from '@/helpers/parcel.history.helpers.js'
 import { formatDateTime } from '@/helpers/date.formatters.js'
 import { reportError } from '@/helpers/error.helpers.js'
 import { recoverPageLoad } from '@/helpers/login.navigation.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
 import ActionButton from '@/components/ActionButton.vue'
+import ClickableCell from '@/components/ClickableCell.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import PaginationFooter from '@/components/PaginationFooter.vue'
 import ResponsiveFilterBar from '@/components/ResponsiveFilterBar.vue'
@@ -38,6 +42,23 @@ const authStore = useAuthStore()
 const alertStore = useAlertStore()
 const historyStore = useParcelHistoryStore()
 const { items, totalCount, userOptions, reasonOptions, loading } = storeToRefs(historyStore)
+const dictionaries = {
+  StatusId: [useParcelStatusesStore(), 'parcelStatuses', 'title'],
+  StopWordIds: [useStopWordsStore(), 'stopWords', 'word'],
+  KeyWordIds: [useKeyWordsStore(), 'keyWords', 'word']
+}
+const pageFields = computed(() => new Set(items.value.flatMap(item =>
+  (item.changes ?? []).map(change => change.field)
+)))
+const neededDictionaries = computed(() => Object.entries(dictionaries)
+  .filter(([field]) => pageFields.value.has(field)))
+const prefixCodes = ref(new Map())
+const lookups = computed(() => ({
+  FeacnPrefixIds: prefixCodes.value,
+  ...Object.fromEntries(neededDictionaries.value.map(
+    ([field, [store, collection, label]]) => [field, new Map(store[collection].map(row => [row.id, row[label]]))]
+  ))
+}))
 const canView = computed(() => Boolean(authStore.isAdmin))
 const fetchedParcelNumber = ref('')
 const providedParcelNumber = computed(() => props.parcelNumber?.trim() ? props.parcelNumber : null)
@@ -86,7 +107,7 @@ const headers = [
   { title: 'Дата и время', key: 'changedAt', sortable: true },
   { title: 'Пользователь', key: 'user', sortable: true },
   { title: 'Причина', key: 'reason', sortable: true },
-  { title: 'Реестр', key: 'registerId', sortable: false },
+  { title: 'Номер сделки', key: 'dealNumber', sortable: false },
   { title: 'Что изменилось', key: 'changes', sortable: false }
 ]
 
@@ -118,7 +139,7 @@ async function loadHistory() {
           parcelNumberLoadedFor = parcelId
         }
       })
-    await Promise.all([
+    const [, history] = await Promise.all([
       numberRequest,
       historyStore.getHistory(parcelId, {
         page: page.value,
@@ -130,7 +151,19 @@ async function loadHistory() {
         signal: currentController.signal
       })
     ])
-    if (active && request === latestLoadRequestId) historyDataLoaded.value = true
+    if (!active || request !== latestLoadRequestId) return
+    prefixCodes.value = new Map(Object.entries(history.feacnPrefixCodes ?? {}).map(([id, code]) => [Number(id), code]))
+    historyDataLoaded.value = true
+    const results = await Promise.allSettled(neededDictionaries.value.map(([, [store]]) => store.ensureLoaded()))
+    if (currentController.signal.aborted || !active || request !== latestLoadRequestId) return
+    const failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
+    if (failures.length) {
+      const primary = failures.find(error => error?.status === 401) ?? failures[0]
+      for (const error of failures) {
+        if (error !== primary) reportError(error, { context: 'Parcel history dictionary lookup' })
+      }
+      throw primary
+    }
   } catch (error) {
     if (currentController.signal.aborted) {
       // Changing filters, parcel or route deliberately cancels the superseded read.
@@ -159,6 +192,24 @@ function onReasonFilterChange(value) {
 function onPageSizeChange(value) {
   itemsPerPage.value = value
   page.value = 1
+}
+
+async function openParcels(item) {
+  const location = buildParcelListLocation({
+    registerId: item.registerId,
+    parcelId: item.parcelId,
+    mode: props.mode,
+    returnUrl: getCurrentInternalRoute(router)
+  })
+  try {
+    await navigateParcel(router, location)
+  } catch (error) {
+    if (active) {
+      alertStore.error(error, { fallback: 'Не удалось открыть список посылок' })
+    } else {
+      reportError(error, { context: 'Parcel list navigation after history disposal' })
+    }
+  }
 }
 
 async function close() {
@@ -293,10 +344,21 @@ onBeforeUnmount(() => {
           <template #[`item.user`]="{ item }">
             <UserDisplay :name="item.userName" :email="item.userEmail" />
           </template>
+          <template #[`item.dealNumber`]="{ item }">
+            <ClickableCell
+              v-if="item.dealNumber?.trim()"
+              tag="button"
+              type="button"
+              :item="item"
+              :display-value="item.dealNumber"
+              cell-class="truncated-cell clickable-cell open-parcels-link"
+              @click="openParcels"
+            />
+          </template>
           <template #[`item.changes`]="{ item }">
             <ul v-if="item.changes?.length" data-testid="parcel-history-changes">
               <li v-for="(change, index) in item.changes" :key="index">
-                {{ formatParcelHistoryChange(change) }}
+                {{ formatParcelHistoryChange(change, lookups) }}
               </li>
             </ul>
             <span v-else>Нет данных</span>

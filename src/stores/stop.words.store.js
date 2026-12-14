@@ -6,6 +6,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { apiUrl } from '@/helpers/config.js'
+import { createDictionaryLoader } from '@/helpers/dictionary.loader.js'
 
 const baseUrl = `${apiUrl}/stopwords`
 export const useStopWordsStore = defineStore('stopWords', () => {
@@ -13,27 +14,14 @@ export const useStopWordsStore = defineStore('stopWords', () => {
   const stopWord = ref({ loading: true })
   const loading = ref(false)
   const error = ref(null)
-  const isInitialized = ref(false)
-
-  async function getAll() {
-    loading.value = true
-    try {
-      const response = await fetchWrapper.get(baseUrl)
-      stopWords.value = response || []
-      isInitialized.value = true
-    } catch (err) {
-      error.value = err
-      throw err
-    } finally {
-      loading.value = false
+  const { getAll, ensureLoaded, isInitialized } = createDictionaryLoader({
+    loading,
+    error,
+    fetchRows: async () => fetchWrapper.get(baseUrl),
+    applyRows: rows => {
+      stopWords.value = rows
     }
-  }
-
-  async function ensureLoaded() {
-    if (!isInitialized.value && !loading.value) {
-      await getAll()
-    }
-  }
+  })
 
 
   async function getById(id, refresh = false) {

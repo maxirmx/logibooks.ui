@@ -118,6 +118,52 @@ describe('parcel.statuses.store.js', () => {
       mockGet.mockResolvedValue(mockParcelStatuses)
     })
 
+    it.each([true, false])('keeps the newest explicit refresh when older finishes first: %s', async olderFirst => {
+      await store.getAll()
+      const older = Promise.withResolvers()
+      const newer = Promise.withResolvers()
+      mockGet.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+      const first = store.getAll()
+      const second = store.getAll()
+      const joined = store.ensureLoaded()
+      if (olderFirst) {
+        older.resolve([])
+        await first
+        expect(store.loading).toBe(true)
+      }
+      newer.resolve([{ id: 1, title: 'Новый' }])
+      await Promise.all([second, joined])
+      if (!olderFirst) {
+        older.resolve([])
+        await first
+      }
+      expect(mockGet).toHaveBeenCalledTimes(3)
+      expect(store.getStatusTitle(1)).toBe('Новый')
+      expect(store.loading).toBe(false)
+    })
+
+    it.each([true, false])('follows a replacement refresh even when the initial read finishes first: %s', async olderFirst => {
+      const older = Promise.withResolvers()
+      const newer = Promise.withResolvers()
+      mockGet.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+      const reader = store.ensureLoaded()
+      const refresh = store.getAll()
+      if (olderFirst) {
+        older.resolve([])
+        const failure = new Error('refresh failed')
+        newer.reject(failure)
+        await expect(Promise.allSettled([reader, refresh])).resolves.toEqual([
+          { status: 'rejected', reason: failure }, { status: 'rejected', reason: failure }
+        ])
+      } else {
+        newer.resolve([{ id: 1, title: 'Новый' }])
+        await refresh
+        older.reject(new Error('obsolete'))
+        await expect(reader).resolves.toBeUndefined()
+        expect(store.getStatusTitle(1)).toBe('Новый')
+      }
+    })
+
     it('handles errors in concurrent calls', async () => {
       const error = new Error('Network error')
       mockGet.mockRejectedValue(error)

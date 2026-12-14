@@ -16,13 +16,15 @@ import { useListState } from '@/composables/useListState.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import { listField, pageField, pageSizeField, scalarField } from '@/helpers/list.state.helpers.js'
 import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
-import { buildParcelEditLocation, navigateParcel } from '@/helpers/parcel.navigation.helpers.js'
+import { runWithAlert } from '@/helpers/notification.helpers.js'
+import { buildParcelEditLocation, buildParcelListLocation, getCurrentInternalRoute, navigateParcel } from '@/helpers/parcel.navigation.helpers.js'
 import { formatParcelHistoryChange } from '@/helpers/parcel.history.helpers.js'
 import { formatDateTime } from '@/helpers/date.formatters.js'
 import { reportError } from '@/helpers/error.helpers.js'
 import { recoverPageLoad } from '@/helpers/login.navigation.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
 import ActionButton from '@/components/ActionButton.vue'
+import ClickableCell from '@/components/ClickableCell.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import PaginationFooter from '@/components/PaginationFooter.vue'
 import ResponsiveFilterBar from '@/components/ResponsiveFilterBar.vue'
@@ -106,7 +108,7 @@ const headers = [
   { title: 'Дата и время', key: 'changedAt', sortable: true },
   { title: 'Пользователь', key: 'user', sortable: true },
   { title: 'Причина', key: 'reason', sortable: true },
-  { title: 'Реестр', key: 'registerId', sortable: false },
+  { title: 'Номер сделки', key: 'dealNumber', sortable: false },
   { title: 'Что изменилось', key: 'changes', sortable: false }
 ]
 
@@ -191,6 +193,16 @@ function onReasonFilterChange(value) {
 function onPageSizeChange(value) {
   itemsPerPage.value = value
   page.value = 1
+}
+
+function openParcels(item) {
+  const location = buildParcelListLocation({
+    registerId: item.registerId,
+    parcelId: item.parcelId,
+    mode: props.mode,
+    returnUrl: getCurrentInternalRoute(router)
+  })
+  return runWithAlert(() => navigateParcel(router, location), { fallback: 'Не удалось открыть список посылок' })
 }
 
 async function close() {
@@ -324,6 +336,17 @@ onBeforeUnmount(() => {
           </template>
           <template #[`item.user`]="{ item }">
             <UserDisplay :name="item.userName" :email="item.userEmail" />
+          </template>
+          <template #[`item.dealNumber`]="{ item }">
+            <ClickableCell
+              v-if="item.dealNumber?.trim()"
+              tag="button"
+              type="button"
+              :item="item"
+              :display-value="item.dealNumber"
+              cell-class="truncated-cell clickable-cell open-parcels-link"
+              @click="openParcels"
+            />
           </template>
           <template #[`item.changes`]="{ item }">
             <ul v-if="item.changes?.length" data-testid="parcel-history-changes">

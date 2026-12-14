@@ -39,7 +39,7 @@ async function download() {
 }
 </script>
 <template>
-  <ActionButton v-if="auth.isWhManagerPlus && physical" :item="box" icon="fa-solid fa-share"
+  <ActionButton v-if="auth.isWhManagerPlus && physical" :item="box" icon="fa-solid fa-file-export"
     :tooltip-text="title" :aria-label="title" data-testid="box-export-stickers"
     :disabled="unavailable" @click="download" />
 </template>

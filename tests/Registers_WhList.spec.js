@@ -544,6 +544,19 @@ describe('Registers_WhList.vue', () => {
     expect(getAll).toHaveBeenCalledWith({ mode: OP_MODE_WAREHOUSE })
   })
 
+  it('allows only shift leads and administrators to edit a locked status in warehouse mode', async () => {
+    mockIsShiftLeadPlus.value = false
+    mockItems.value = [{ id: 1, statusId: 2, readOnly: true }]
+    const wrapper = createWrapper()
+    await flushPromises()
+    expect(wrapper.find('button.register-status-action-button').exists()).toBe(false)
+
+    mockIsShiftLeadPlus.value = true
+    await wrapper.vm.$nextTick()
+    await wrapper.get('button.register-status-action-button').trigger('click')
+    expect(wrapper.find('.register-status-inline-editor').exists()).toBe(true)
+  })
+
   it('applies inline register status changes in warehouse mode', async () => {
     mockItems.value = [{ id: 1, statusId: 2 }]
     registersStore.setRegisterStatus.mockResolvedValue()

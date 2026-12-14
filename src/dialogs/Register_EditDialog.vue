@@ -152,7 +152,7 @@ const readOnly = computed(() => {
 })
 // Status and save permissions belong to the saved register, even while previewing a new lock.
 const canChangeStatus = computed(
-  () => props.create || item.value?.readOnly !== true || unref(authStore.isAdmin)
+  () => props.create || item.value?.readOnly !== true || unref(authStore.isShiftLeadPlus)
 )
 
 const airportOptions = computed(() => (Array.isArray(airports.value) ? airports.value : []))
@@ -1354,8 +1354,7 @@ const loadReportFields = computed(() => {
       <PageAlertRegion />
       <div class="form-section" :inert="isSubmitting || undefined">
         <div v-if="readOnly" class="alert alert-warning register-read-only-notice">
-          Изменения запрещены. Реестр доступен только для просмотра. Возможно изменение статуса
-          пользователем с правами администратора.
+          Реестр доступен только для просмотра. Изменить статус может администратор или старший смены.
           Для редактирования информации сначала выберите статус, разрешающий изменения.
           Поля станут доступны сразу, без предварительного сохранения.
         </div>

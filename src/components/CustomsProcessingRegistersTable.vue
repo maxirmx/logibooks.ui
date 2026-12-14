@@ -40,7 +40,6 @@ const props = defineProps({
   runningAction: { type: Boolean, default: false },
   isShiftLeadPlus: { type: Boolean, default: false },
   isSrLogistPlus: { type: Boolean, default: false },
-  isAdministrator: { type: Boolean, default: false },
   openParcelStatusBulkDialog: { type: Function, default: () => {} },
   registerStatusOptions: { type: Array, default: () => [] },
   canChangeRegisterStatus: { type: Boolean, default: false },
@@ -395,7 +394,7 @@ function getRegisterStatusTitle(item) {
             :status="getRegisterStatus(item)"
             :title="getRegisterStatusTitle(item)"
             :status-options="registerStatusOptions"
-            :can-change="canChangeRegisterStatus && (!item.readOnly || isAdministrator)"
+            :can-change="canChangeRegisterStatus && (!item.readOnly || isShiftLeadPlus)"
             :edit-mode="isRegisterStatusEditMode(item.id)"
             :selected-status-id="getSelectedRegisterStatusId(item.id)"
             :disabled="runningAction || loading"

@@ -88,7 +88,8 @@ vi.mock('@/helpers/fetch.wrapper.js', () => ({
     get: vi.fn(),
     post: vi.fn(),
     put: vi.fn(),
-    delete: vi.fn()
+    delete: vi.fn(),
+    downloadFile: vi.fn()
   }
 }))
 
@@ -483,6 +484,20 @@ describe('scanjobs store', () => {
       boxes: [],
       box: null
     }
+
+    it('downloads the entire Lookup in the current order and propagates Excel failures', async () => {
+      const store = useScanjobsStore()
+      const query = { sortBy: 'shk', sortOrder: 'desc', parcelFilterId: 5, page: 2, pageSize: 50, productName: 'Книга' }
+      const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+      fetchWrapper.downloadFile.mockResolvedValueOnce(true)
+      await expect(store.downloadLookupExcel(42, query)).resolves.toBe(true)
+      expect(fetchWrapper.downloadFile).toHaveBeenCalledExactlyOnceWith(
+        `${apiUrl}/scanjobs/42/monitor/lookup.xlsx?sortBy=shk&sortOrder=desc&timeZone=${zone}`, 'lookup-42.xlsx')
+      const error = new Error('Export failed')
+      fetchWrapper.downloadFile.mockRejectedValueOnce(error)
+      await expect(store.downloadLookupExcel(42, query)).rejects.toBe(error)
+      expect(store.monitorError).toBeNull()
+    })
 
     it('loads filtered Lookup pages through the monitor endpoint and propagates failures', async () => {
       const store = useScanjobsStore()

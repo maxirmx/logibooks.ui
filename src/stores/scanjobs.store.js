@@ -441,6 +441,12 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     }
   }
 
+  function downloadLookupExcel(scanJobId, { sortBy, sortOrder }) {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Moscow'
+    const params = new URLSearchParams({ sortBy, sortOrder, timeZone })
+    return fetchWrapper.downloadFile(`${baseUrl}/${scanJobId}/monitor/lookup.xlsx?${params}`, `lookup-${scanJobId}.xlsx`)
+  }
+
   async function loadLookupMonitorPage(scanJobId, query) {
     const params = new URLSearchParams(query)
     params.set('area', scanjobMonitorArea.Lookup)
@@ -896,6 +902,7 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     getScanJobLabel,
     loadMonitorSnapshot,
     loadLookupMonitorPage,
+    downloadLookupExcel,
     createLookupMonitorChannel,
     resolveMonitorTarget,
     loadMonitorFollowUsers,

@@ -18,7 +18,7 @@ import { scanjobMonitorArea } from '@/helpers/scanjob.monitor.helpers.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { vuetifyStubs } from './helpers/test-utils.js'
 
-const api = vi.hoisted(() => ({ load: vi.fn(), createChannel: vi.fn(), start: vi.fn(), stop: vi.fn(),
+const api = vi.hoisted(() => ({ listStart: vi.fn(), listStop: vi.fn(), restart: vi.fn(), load: vi.fn(), createChannel: vi.fn(), start: vi.fn(), stop: vi.fn(),
   followUser: vi.fn(), clearFollowUser: vi.fn(), loadFollowUsers: vi.fn(), setFollowUser: vi.fn(), followUserId: null,
   loadRegister: vi.fn(), downloadExcel: vi.fn(), resolveTarget: vi.fn(), exportStickers: vi.fn(),
   scanParcel: vi.fn(), scanParcels: vi.fn(), confirm: vi.fn(), ensureOpsLoaded: vi.fn(),
@@ -43,6 +43,8 @@ vi.mock('@/stores/scanjobs.store.js', () => ({
     scanjobMonitorArea,
     ops: { constants: { inProgressStatus: 15, parcelOnlyType: 10, boxOnlyType: 20, lookupOperation: 30 } },
     ensureOpsLoaded: api.ensureOpsLoaded,
+    restart: api.restart,
+    createScanJobsListChannel: () => ({ start: api.listStart, stop: api.listStop }),
     scanParcel: api.scanParcel,
     scanParcels: api.scanParcels,
     loadLookupMonitorPage: api.load,
@@ -193,6 +195,8 @@ beforeEach(() => {
     fullPath: '/scanjobs/8/monitor/lookup?page=2&stickerPrefix=00&parcelFilterId=9' } }
   api.load.mockResolvedValue(lookupSnapshot())
   api.confirm.mockResolvedValue(true)
+  api.listStart.mockResolvedValue(true)
+  api.listStop.mockResolvedValue(true)
   api.beforeResolve.mockReturnValue(() => {})
   api.replace.mockImplementation(async location => {
     if (location === '/login') api.currentRoute.value = { path: '/login', fullPath: '/login' }
@@ -213,6 +217,87 @@ afterEach(() => {
 
 describe('Lookup monitor', () => {
   const exportSelector = 'button[aria-label="Выгрузить"]'
+
+  it('restarts in lookup mode, resets filters and ignores delayed events for the source', async () => {
+    api.load.mockImplementation(async id => lookupSnapshot({ scanJobId: id, lookupRemainingCount: 1,
+      lookupPage: { page: id === 8 ? 2 : 1, totalCount: 1, items: [] } }))
+    api.restart.mockResolvedValue(9)
+    const navigation = await openRoutedMonitor()
+    await flushPromises()
+    const old = handlers
+    expect(wrapper.findAll('.header-actions-bar button').slice(-2).map(button => button.attributes('aria-label')))
+      .toEqual(['Перезапуск', 'Закрыть'])
+    await wrapper.get('button[aria-label="Перезапуск"]').trigger('click')
+    await flushPromises()
+    expect(api.restart).toHaveBeenCalledExactlyOnceWith(8)
+    expect(navigation.currentRoute.value.fullPath).toBe('/scanjobs/9/monitor/lookup')
+    expect(api.stop).toHaveBeenCalled()
+    expect(api.start).toHaveBeenLastCalledWith(9, expect.anything())
+    old.onClosed(8, 20)
+    await flushPromises()
+    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(false)
+  })
+
+  it('coalesces overlapping paused lifecycle reads and ignores stale counts', async () => {
+    let finishRead
+    api.load.mockResolvedValueOnce(lookupSnapshot({ status: 18, lookupRemainingCount: 1 }))
+      .mockReturnValueOnce(new Promise(resolve => { finishRead = resolve }))
+      .mockResolvedValue(lookupSnapshot({ status: 20, lookupRemainingCount: 0 }))
+    openMonitor()
+    await flushPromises()
+    const { onChanged } = api.listStart.mock.lastCall[0]
+    await Promise.all([onChanged(), onChanged()])
+    expect(api.load).toHaveBeenCalledTimes(2)
+    finishRead(lookupSnapshot({ status: 18, lookupRemainingCount: 3 }))
+    await flushPromises()
+    expect(api.load).toHaveBeenCalledTimes(3)
+    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(true)
+    expect(api.listStop).toHaveBeenCalledOnce()
+  })
+
+  it('rechecks paused lookup counts and resumes observation after start', async () => {
+    api.load.mockResolvedValue(lookupSnapshot({ lookupRemainingCount: 1 }))
+    openMonitor()
+    await flushPromises()
+    api.load.mockResolvedValue(lookupSnapshot({ status: 18, lookupRemainingCount: 0 }))
+    handlers.onClosed(8, 18)
+    await flushPromises()
+    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(true)
+    api.load.mockResolvedValue(lookupSnapshot({ status: 15, lookupRemainingCount: 1 }))
+    await api.listStart.mock.lastCall[0].onChanged()
+    await flushPromises()
+    expect(api.start).toHaveBeenCalledTimes(2)
+    expect(api.listStop).toHaveBeenCalledOnce()
+    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(false)
+  })
+
+  it.each(['RegisterReadOnly', 'ScanJobNoRemainingTargets'])('locks lookup restart after %s', async code => {
+    api.load.mockResolvedValue(lookupSnapshot({ lookupRemainingCount: 1 }))
+    api.restart.mockRejectedValueOnce({ status: 409, data: { code, msg: 'Перезапуск невозможен' } })
+    openMonitor()
+    await flushPromises()
+    const action = wrapper.get('button[aria-label="Перезапуск"]')
+    await action.trigger('click')
+    await flushPromises()
+    expect(action.element.disabled).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Перезапуск невозможен')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.find('.read-only-notice').exists()).toBe(code === 'RegisterReadOnly')
+  })
+
+  it('disables restart when the final parcel is confirmed in a live lookup', async () => {
+    vi.useFakeTimers()
+    api.load.mockResolvedValue(lookupSnapshot({ lookupRemainingCount: 1 }))
+    openMonitor()
+    await flushPromises()
+    const action = wrapper.get('button[aria-label="Перезапуск"]')
+    expect(action.element.disabled).toBe(false)
+    api.load.mockResolvedValue(lookupSnapshot({ lookupRemainingCount: 0 }))
+    handlers.onSnapshot({ scanJobId: 8, area: scanjobMonitorArea.Lookup })
+    await vi.advanceTimersByTimeAsync(150)
+    await flushPromises()
+    expect(action.element.disabled).toBe(true)
+  })
 
   async function openExportMenu() {
     await wrapper.get(exportSelector).trigger('click')

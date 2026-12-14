@@ -75,6 +75,9 @@ const ensureRegisterOpsLoaded = vi.hoisted(() => vi.fn())
 const getAllCompanies = vi.hoisted(() => vi.fn())
 const alertError = vi.hoisted(() => vi.fn())
 const routerPush = vi.hoisted(() => vi.fn())
+const restart = vi.hoisted(() => vi.fn())
+const previewLookupRemaining = vi.hoisted(() => vi.fn())
+const replace = vi.hoisted(() => vi.fn())
 const routerBack = vi.hoisted(() => vi.fn())
 const confirmMock = vi.hoisted(() => vi.fn().mockResolvedValue(true))
 
@@ -107,6 +110,8 @@ vi.mock('@/stores/scanjobs.store.js', () => ({
     start,
     pause,
     finish,
+    restart,
+    previewLookupRemaining,
     getFinishOptions,
     getOpsLabel: (list, value) => {
       const match = list?.find((item) => Number(item.value) === Number(value))
@@ -164,8 +169,9 @@ vi.mock('@/stores/alert.store.js', async (importOriginal) => {
 vi.mock('@/stores/auth.store.js', () => ({
   useAuthStore: () => ({
     hasWhRole: true,
-    isAdmin: true,
-    isShiftLeadPlus: true
+    isAdmin: false,
+    isWhManagerPlus: true,
+    isShiftLeadPlus: false
   })
 }))
 
@@ -176,6 +182,7 @@ vi.mock('vuetify-use-dialog', () => ({
 vi.mock('@/router', () => ({
   default: {
     push: routerPush,
+    replace,
     back: routerBack
   }
 }))
@@ -597,6 +604,147 @@ describe('Scanjob_Settings.vue', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
+
+  describe('restart Lookup', () => {
+    const action = '[data-testid="scanjob-restart-action"]'
+    async function openEditor(overrides = {}) {
+      mockOps.value.types = [{ value: 30, name: 'Коробка/Посылка' }]
+      getById.mockResolvedValue({ ...mockScanjob, status: 18, type: 30, allowFinish: true, lookupRemainingCount: 2, ...overrides })
+      restart.mockResolvedValue(17)
+      const wrapper = mountComponent({ mode: 'edit', scanjobId: 11 })
+      await resolveAll()
+      return wrapper
+    }
+
+    it('places Restart after Finish for a warehouse manager and saves only after confirmation', async () => {
+      const wrapper = await openEditor()
+      const buttons = wrapper.findAll('.header-actions-bar button').map(b => b.attributes('data-testid'))
+      expect(buttons[buttons.indexOf('scanjob-finish-action') + 1]).toBe('scanjob-restart-action')
+      await wrapper.get('#name').setValue('Новый поиск')
+      confirmMock.mockResolvedValueOnce(false)
+      await wrapper.get(action).trigger('click')
+      await resolveAll()
+      expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ confirmationText: 'Перезапустить' }))
+      expect(update).not.toHaveBeenCalled()
+      expect(restart).not.toHaveBeenCalled()
+      await wrapper.get(action).trigger('click')
+      await resolveAll()
+      expect(update).toHaveBeenCalledWith(11, expect.objectContaining({ name: 'Новый поиск' }))
+      expect(update.mock.invocationCallOrder[0]).toBeLessThan(restart.mock.invocationCallOrder[0])
+      expect(restart).toHaveBeenCalledExactlyOnceWith(11)
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/scanjob/edit/17')
+      expect(finish).not.toHaveBeenCalled()
+    })
+
+    it.each([{ status: 10 }, { status: 20 }, { readOnly: true }, { lookupRemainingCount: 0 },
+      { lookupRemainingCount: undefined }])('disables unavailable jobs %o', async overrides => {
+      const wrapper = await openEditor(overrides)
+      expect(wrapper.get(action).element.disabled).toBe(true)
+    })
+
+    it('hides Restart on a non-lookup job', async () => {
+      const wrapper = await openEditor({ operation: 10 })
+      expect(wrapper.find(action).exists()).toBe(false)
+    })
+
+    it('keeps entered values after a failed save and retries before restarting', async () => {
+      const wrapper = await openEditor()
+      await wrapper.get('#name').setValue('Повторный поиск')
+      update.mockRejectedValueOnce(new Error('Ошибка сохранения задания'))
+      await wrapper.get(action).trigger('click')
+      await resolveAll()
+      expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка сохранения задания')
+      expect(restart).not.toHaveBeenCalled()
+      expect(replace).not.toHaveBeenCalled()
+      expect(wrapper.get('#name').element.value).toBe('Повторный поиск')
+      await wrapper.get(action).trigger('click')
+      await resolveAll()
+      expect(update).toHaveBeenCalledTimes(2)
+      expect(restart).toHaveBeenCalledExactlyOnceWith(11)
+    })
+
+    it('locks the name during saving and enforces a read-only rejection after the save', async () => {
+      const wrapper = await openEditor()
+      let saved
+      update.mockReturnValueOnce(new Promise(resolve => { saved = resolve }))
+      restart.mockRejectedValueOnce({ status: 409, data: { code: 'RegisterReadOnly', msg: 'Изменения запрещены' } })
+      await wrapper.get(action).trigger('click')
+      await resolveAll()
+      expect(wrapper.get('#name').element.readOnly).toBe(true)
+      saved(true)
+      await resolveAll()
+      expect(wrapper.get(action).element.disabled).toBe(true)
+      expect(wrapper.get('[data-testid="scanjob-save-action"]').element.disabled).toBe(true)
+      expect(wrapper.get('[role="alert"]').text()).toContain('Изменения запрещены')
+      expect(alertError).toHaveBeenCalledTimes(1)
+      expect(replace).not.toHaveBeenCalled()
+    })
+
+    it('disables a saved job exhausted during confirmation and presents the error once', async () => {
+      const wrapper = await openEditor()
+      restart.mockRejectedValueOnce({ status: 409, data: { code: 'ScanJobNoRemainingTargets', msg: 'Все посылки найдены' } })
+      await wrapper.get(action).trigger('click')
+      await resolveAll()
+      expect(update).toHaveBeenCalledTimes(1)
+      expect(replace).not.toHaveBeenCalled()
+      expect(wrapper.get(action).element.disabled).toBe(true)
+      expect(wrapper.get('[role="alert"]').text()).toContain('Все посылки найдены')
+      expect(alertError).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['preview', 'restart'])('keeps a late %s failure off the next page', async operation => {
+      const wrapper = await openEditor()
+      const error = new Error('Поздняя ошибка')
+      const pending = operation === 'preview' ? previewLookupRemaining : restart
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        let reject
+        pending.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+        if (operation === 'preview') await wrapper.get('#lookupStatusId').setValue('102')
+        else await wrapper.get(action).trigger('click')
+        await resolveAll()
+        wrapper.unmount()
+        reject(error)
+        await resolveAll()
+        expect(log).toHaveBeenCalledExactlyOnceWith(operation === 'preview'
+          ? '[Obsolete scan job restart preview]' : '[Restart on a previous scan job page]', error)
+        expect(alertError).not.toHaveBeenCalled()
+        expect(replace).not.toHaveBeenCalled()
+      } finally {
+        log.mockRestore()
+      }
+    })
+
+    it('previews a changed search status, ignores obsolete results and fails closed on preview errors', async () => {
+      const wrapper = await openEditor({ lookupRemainingCount: 0 })
+      const field = wrapper.get('#lookupStatusId')
+      let finishPreview
+      previewLookupRemaining.mockImplementationOnce(() => new Promise(resolve => { finishPreview = resolve }))
+      await field.setValue('102')
+      expect(wrapper.get(action).element.disabled).toBe(true)
+      previewLookupRemaining.mockResolvedValueOnce(0)
+      await field.setValue('101')
+      finishPreview(4)
+      await resolveAll()
+      expect(wrapper.get(action).element.disabled).toBe(true)
+      expect(previewLookupRemaining).toHaveBeenLastCalledWith(11, 101)
+      previewLookupRemaining.mockRejectedValueOnce(new Error('Ошибка проверки остатка'))
+      await field.setValue('102')
+      await resolveAll()
+      expect(wrapper.get('[role="alert"]').text()).toContain('Ошибка проверки остатка')
+      expect(wrapper.get(action).element.disabled).toBe(true)
+      await field.setValue('101')
+      previewLookupRemaining.mockResolvedValueOnce(1)
+      await field.setValue('102')
+      await resolveAll()
+      expect(previewLookupRemaining).toHaveBeenLastCalledWith(11, 102)
+      expect(wrapper.get(action).element.disabled).toBe(false)
+      await wrapper.get(action).trigger('click')
+      await resolveAll()
+      expect(update).toHaveBeenCalledWith(11, expect.objectContaining({ lookupStatusId: 102 }))
+      expect(restart).toHaveBeenCalledExactlyOnceWith(11)
+    })
+  })
 
   describe('independent completion workflow', () => {
     async function openEditor() {

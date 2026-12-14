@@ -337,6 +337,24 @@ describe('scanjobs store', () => {
   })
 
 
+  it('previews remaining targets without replacing the editor and restarts without a request body', async () => {
+    const store = useScanjobsStore()
+    const saved = { id: 8, lookupStatusId: 7 }
+    store.scanjob = saved
+    fetchWrapper.get.mockResolvedValueOnce({ lookupRemainingCount: 2 })
+    expect(await store.previewLookupRemaining(8, 12)).toBe(2)
+    expect(fetchWrapper.get).toHaveBeenCalledWith(`${apiUrl}/scanjobs/8?previewLookupStatusId=12`)
+    expect(store.scanjob).toEqual(saved)
+    fetchWrapper.post.mockResolvedValueOnce({ id: 9 })
+    expect(await store.restart(8)).toBe(9)
+    expect(fetchWrapper.post).toHaveBeenCalledExactlyOnceWith(`${apiUrl}/scanjobs/8/restart`)
+    const conflict = { status: 409, data: { code: 'ScanJobNoRemainingTargets' } }
+    fetchWrapper.post.mockRejectedValueOnce(conflict)
+    fetchWrapper.get.mockRejectedValueOnce(conflict)
+    await expect(store.restart(8)).rejects.toBe(conflict)
+    await expect(store.previewLookupRemaining(8, 12)).rejects.toBe(conflict)
+  })
+
   describe('completion options', () => {
     it.each([
       15

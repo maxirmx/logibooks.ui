@@ -13,6 +13,8 @@ import { getErrorMessage } from '@/helpers/error.helpers.js'
 import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 import { useLabelPrintingStore } from '@/stores/label.printing.store.js'
 
+const lifecycle = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }))
+const restart = vi.hoisted(() => vi.fn())
 const manualConfirm = vi.hoisted(() => vi.fn().mockResolvedValue(true))
 vi.mock('@/composables/useAppConfirm.js', () => ({ useAppConfirm: () => manualConfirm }))
 vi.mock('@/services/qz.printing.js', async (original) => {
@@ -29,6 +31,7 @@ const mockBack = vi.hoisted(() => vi.fn())
 const mockPush = vi.hoisted(() => vi.fn())
 const mockReplace = vi.hoisted(() => vi.fn())
 const clearSession = vi.hoisted(() => vi.fn())
+const setReturnUrl = vi.hoisted(() => vi.fn())
 const mockResolve = vi.hoisted(() => vi.fn())
 const mockCurrentRoute = vi.hoisted(() => ({
   value: { fullPath: '/scanjobs/42/monitor' }
@@ -353,6 +356,8 @@ vi.mock('@/stores/scanjobs.store.js', () => ({
       NotInRegister: 3
     },
     getById,
+    restart,
+    createScanJobsListChannel: () => lifecycle,
     scanParcel: manualScanParcel,
     scanParcels: manualScanParcels,
     scanBox: manualScanBox,
@@ -405,6 +410,7 @@ vi.mock('@/stores/auth.store.js', () => ({
     },
     setScanjobMonitorFollowUserId,
     clearSession,
+    set returnUrl(value) { setReturnUrl(value) },
     setScanjobMonitorMode,
     hasLogistRole,
     isAdmin,
@@ -520,6 +526,8 @@ describe('Scanjob_Monitor.vue', () => {
     vi.useRealTimers()
     vi.clearAllMocks()
     manualConfirm.mockReset().mockResolvedValue(true)
+    lifecycle.start.mockResolvedValue(true)
+    lifecycle.stop.mockResolvedValue(true)
     mockCurrentRoute.value = { fullPath: '/scanjobs/42/monitor' }
     mockResolve.mockReturnValue({ path: '/scanjobs/42/monitor/lookup' })
     mockAlert.value = null
@@ -562,6 +570,126 @@ describe('Scanjob_Monitor.vue', () => {
       const parsed = Number(userId)
       persistedFollowUserId.value = Number.isInteger(parsed) && parsed > 0 ? parsed : null
     })
+  })
+
+  it('restarts a paused lookup once from the button before Close and opens the new register monitor', async () => {
+    isWhManager.value = true
+    loadMonitorSnapshot.mockResolvedValue({ ...registerSnapshot, operation: 30, status: 15, type: 30, lookupRemainingCount: 3 })
+    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
+    await flushPromises()
+    loadMonitorSnapshot.mockResolvedValue({ ...registerSnapshot, operation: 30, status: 18, type: 30, lookupRemainingCount: 2 })
+    startMonitor.mock.lastCall[1].onClosed(42, 18)
+    await flushPromises()
+    const restartButton = wrapper.get('button[aria-label="Перезапуск"]')
+    expect(wrapper.findAll('.header-actions-bar button').slice(-2).map(b => b.attributes('aria-label')))
+      .toEqual(['Перезапуск', 'Закрыть'])
+    let finish
+    restart.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await restartButton.trigger('click')
+    await flushPromises()
+    expect(restartButton.element.disabled).toBe(true)
+    await restartButton.trigger('click')
+    expect(restart).toHaveBeenCalledExactlyOnceWith(42)
+    finish(43)
+    await flushPromises()
+    expect(mockReplace).toHaveBeenCalledExactlyOnceWith({ name: 'scanjob-monitor-register', params: { id: 43 } })
+    wrapper.unmount()
+  })
+
+  it('refreshes after a last-moment confirmation and follows changes while paused', async () => {
+    isWhManager.value = true
+    const job = { ...registerSnapshot, operation: 30, status: 15, type: 30, lookupRemainingCount: 1 }
+    loadMonitorSnapshot.mockResolvedValue(job)
+    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
+    await flushPromises()
+    const action = wrapper.get('button[aria-label="Перезапуск"]')
+    const { onSnapshot, onClosed } = startMonitor.mock.lastCall[1]
+    onSnapshot({ ...job, lookupRemainingCount: 0 })
+    loadMonitorSnapshot.mockResolvedValue({ ...job, status: 18, lookupRemainingCount: 0 })
+    onClosed(42, 18)
+    await flushPromises()
+    expect(action.element.disabled).toBe(true)
+    const { onChanged } = lifecycle.start.mock.lastCall[0]
+    loadMonitorSnapshot.mockResolvedValue({ ...job, status: 18 })
+    await onChanged()
+    await flushPromises()
+    expect(action.element.disabled).toBe(false)
+    loadMonitorSnapshot.mockResolvedValue({ ...job, status: 20 })
+    await onChanged()
+    await flushPromises()
+    expect(action.element.disabled).toBe(true)
+    expect(lifecycle.stop).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('keeps the original closed if navigation fails after restarting a paused lookup', async () => {
+    isWhManager.value = true
+    loadMonitorSnapshot.mockResolvedValue({ ...registerSnapshot, status: 18, type: 10, operation: 30, lookupRemainingCount: 2 })
+    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
+    await flushPromises()
+    const action = wrapper.get('button[aria-label="Перезапуск"]')
+    const error = new Error('Navigation failed')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockReplace.mockResolvedValueOnce(error)
+    restart.mockResolvedValueOnce(47)
+    await action.trigger('click')
+    await flushPromises()
+    expect(log).toHaveBeenCalledExactlyOnceWith('[Opening replacement scan job]', error)
+    log.mockRestore()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Задание №47 запущено')
+    expect(action.element.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('resumes live observation when the paused lookup starts again', async () => {
+    isWhManager.value = true
+    const job = { ...registerSnapshot, status: 18, type: 10, operation: 30, lookupRemainingCount: 2 }
+    mockScanjob.value = { ...mockScanjob.value, status: 18 }
+    getById.mockResolvedValueOnce(mockScanjob.value)
+    loadMonitorSnapshot.mockResolvedValue(job)
+    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
+    await flushPromises()
+    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(false)
+    loadMonitorSnapshot.mockResolvedValue({ ...job, status: 15, lookupRemainingCount: 2 })
+    await lifecycle.start.mock.lastCall[0].onChanged()
+    await flushPromises()
+    expect(startMonitor).toHaveBeenCalledOnce()
+    expect(lifecycle.stop).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('ignores failures of superseded and abandoned paused monitor requests', async () => {
+    isWhManager.value = true
+    let rejectFirst, rejectLast
+    loadMonitorSnapshot.mockResolvedValueOnce({ ...registerSnapshot, operation: 30, status: 18, type: 30, lookupRemainingCount: 1 })
+      .mockReturnValueOnce(new Promise((_, reject) => { rejectFirst = reject }))
+      .mockReturnValueOnce(new Promise((_, reject) => { rejectLast = reject }))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
+      await flushPromises()
+      const last = lifecycle.start.mock.lastCall[0].onChanged()
+      const error = new Error('Поздняя ошибка')
+      rejectFirst(error)
+      await flushPromises()
+      wrapper.unmount()
+      rejectLast(error)
+      await last
+      expect(alertError).not.toHaveBeenCalled()
+      expect(log.mock.calls).toEqual([
+        ['[Obsolete paused scan job refresh]', error], ['[Obsolete paused scan job observation]', error]
+      ])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('hides restart for operators on lookup jobs', async () => {
+    loadMonitorSnapshot.mockResolvedValue({ ...registerSnapshot, operation: 30, status: 15, type: 30, lookupRemainingCount: 3 })
+    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="scanjob-restart-action"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('switches a Lookup job from the header and saves the mode after navigation succeeds', async () => {
@@ -637,11 +765,22 @@ describe('Scanjob_Monitor.vue', () => {
     expect(wrapper.find('[data-testid="scanjob-monitor-follow-user-select"]').exists()).toBe(false)
   })
 
-  it.each(['snapshot', 'connection'])('returns to login on a terminal %s error', async source => {
+  it.each(['snapshot', 'connection', 'paused-start', 'paused-close', 'paused-refresh'])('returns to login on a terminal %s error', async source => {
     const error = new Error('Invalid monitor response')
     if (source === 'job') getById.mockRejectedValueOnce(error)
     if (source === 'scanner users') loadMonitorFollowUsers.mockRejectedValueOnce(error)
     if (source === 'snapshot') loadMonitorSnapshot.mockRejectedValueOnce(error)
+    let finishRefresh
+    if (source.startsWith('paused-')) {
+      isWhManager.value = true
+      const job = { ...registerSnapshot, operation: 30, type: 30, status: 18, lookupRemainingCount: 2 }
+      loadMonitorSnapshot.mockResolvedValueOnce(job)
+      if (source === 'paused-start') lifecycle.start.mockRejectedValueOnce(error)
+      else if (source === 'paused-refresh') loadMonitorSnapshot.mockRejectedValueOnce(error)
+      else loadMonitorSnapshot.mockReturnValueOnce(new Promise(resolve => {
+        finishRefresh = () => resolve({ ...job, lookupRemainingCount: 1 })
+      }))
+    }
     mockReplace.mockImplementationOnce(async () => {
       mockCurrentRoute.value = { path: '/login', fullPath: '/login' }
     })
@@ -661,6 +800,19 @@ describe('Scanjob_Monitor.vue', () => {
         onConnectionError(error)
         onConnectionError(error)
         await flushPromises()
+      }
+      if (source === 'paused-close') {
+        lifecycle.start.mock.lastCall[0].onClosed(error)
+        finishRefresh()
+        await flushPromises()
+      }
+      if (source.startsWith('paused-')) expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(true)
+      if (source === 'paused-refresh') {
+        expect(setReturnUrl).toHaveBeenCalledExactlyOnceWith('/scanjobs/42/monitor')
+        expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось обновить приостановленное задание')
+        await lifecycle.start.mock.lastCall[0].onChanged()
+        expect(loadMonitorSnapshot).toHaveBeenCalledTimes(2)
+        expect(alertError).toHaveBeenCalledOnce()
       }
       if (source === 'job') expect(wrapper.get('.primary-heading').text()).toBe('Коробки')
       expect(mockReplace).toHaveBeenCalledExactlyOnceWith('/login')
@@ -956,6 +1108,26 @@ describe('Scanjob_Monitor.vue', () => {
     }
     expect(print.mock.calls).toEqual([[{ parcelId: 70, template: 'WBRN' }], [{ parcelId: 70, template: 'TJ_EXPORT' }]])
     print.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('discards an old parcel refresh that resolves after completion', async () => {
+    isWhManager.value = true
+    let finish
+    const job = { ...boxSnapshot, status: 15, type: 30, operation: 30, lookupRemainingCount: 2 }
+    loadMonitorSnapshot.mockResolvedValueOnce(job).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = mount(ScanjobMonitor, {
+      props: { scanjobId: 42, monitorScope: box7MonitorScope },
+      global: { stubs: monitorGlobalStubs }
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="scanjob-set-defect-action"]').trigger('click')
+    await flushPromises()
+    expect(loadMonitorSnapshot).toHaveBeenCalledTimes(2)
+    startMonitor.mock.lastCall[1].onClosed(42, 20)
+    finish(job)
+    await flushPromises()
+    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(true)
     wrapper.unmount()
   })
 

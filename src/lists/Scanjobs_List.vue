@@ -378,7 +378,7 @@ defineExpose({
               tooltip-text="Завершить сканирование"
               @click="finishScanjob"
               :disabled="runningAction || loading || item.readOnly || item.allowFinish !== true"
-              v-if="authStore.isShiftLeadPlus"
+              v-if="authStore.isWhManagerPlus"
             />
             <ActionButton
               :item="item"

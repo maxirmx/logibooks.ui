@@ -1277,6 +1277,7 @@ describe('Scanjob_Monitor.vue', () => {
         global: { stubs: monitorGlobalStubs }
       })
       await flushPromises()
+      expect(wrapper.find('button[aria-label="Выгрузить"]').exists()).toBe(false)
       const close = wrapper.get('[data-testid="scanjob-monitor-close-action"]')
       await close.trigger('click')
       await flushPromises()

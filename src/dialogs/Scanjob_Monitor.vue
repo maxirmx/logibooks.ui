@@ -19,6 +19,7 @@ import { BOX_SCAN, PARCEL_SCAN } from '@/helpers/manual.scan.helpers.js'
 import LocalLabelPrinting from '@/components/LocalLabelPrinting.vue'
 import { LABEL_PRINTING_KEY } from '@/helpers/label.printing.helpers.js'
 import ActionButton from '@/components/ActionButton.vue'
+import ActionButton2L from '@/components/ActionButton2L.vue'
 import ScanjobMonitorModeToggle from '@/components/ScanjobMonitorModeToggle.vue'
 import RegisterBoxStickerExportButton from '@/components/RegisterBoxStickerExportButton.vue'
 import FieldError from '@/components/FieldError.vue'
@@ -127,7 +128,7 @@ const monitorJob = computed(() => isLookupMode.value ? lookupSnapshot.value : sc
 const toolbarSnapshot = computed(() => isLookupMode.value ? lookupSnapshot.value : visibleSnapshot.value)
 const isLoading = computed(() => isLookupMode.value ? lookupMonitor.value?.busy ?? true : monitorLoading.value || switchingScope.value)
 const contentBlocking = computed(() => isLookupMode.value ? lookupMonitor.value?.blocking ?? true : isLoading.value)
-const toolbarBusy = computed(() => isLoading.value || jumpLoading.value || followUsersLoading.value ||
+const toolbarBusy = computed(() => isLoading.value || lookupMonitor.value?.exporting || jumpLoading.value || followUsersLoading.value ||
   followApplyLoading.value || defectActionRunning.value || manualScan.busy.value || printingPanel.value?.operationInProgress)
 const printQueue = computed(() => printingPanel.value?.queueStatus ?? { queued: 0, paused: false })
 const boxes = computed(() => visibleSnapshot.value?.boxes ?? [])
@@ -1242,10 +1243,20 @@ defineExpose({
         </div>
         <div class="header-actions header-actions-group">
           <RegisterBoxStickerExportButton
-            v-if="isRegisterMode && toolbarSnapshot && !closedInfo && !monitorStatusOnly"
+            v-if="!isLookupMode && isRegisterMode && toolbarSnapshot && !closedInfo && !monitorStatusOnly"
             :key="props.scanjobId"
             :register-id="registerId"
             :disabled="controlsBusy"
+          />
+          <ActionButton2L
+            v-if="isLookupMode && lookupSnapshot"
+            :item="{}"
+            icon="fa-solid fa-file-export"
+            icon-size="2x"
+            tooltip-text="Выгрузить"
+            aria-label="Выгрузить"
+            :disabled="controlsBusy || lookupMonitor.exporting"
+            :options="lookupMonitor.exportOptions"
           />
           <ActionButton
             :item="{}"

@@ -20,7 +20,7 @@ import { vuetifyStubs } from './helpers/test-utils.js'
 
 const api = vi.hoisted(() => ({ load: vi.fn(), createChannel: vi.fn(), start: vi.fn(), stop: vi.fn(),
   followUser: vi.fn(), clearFollowUser: vi.fn(), loadFollowUsers: vi.fn(), setFollowUser: vi.fn(), followUserId: null,
-  loadRegister: vi.fn(), resolveTarget: vi.fn(), exportStickers: vi.fn(),
+  loadRegister: vi.fn(), downloadExcel: vi.fn(), resolveTarget: vi.fn(), exportStickers: vi.fn(),
   scanParcel: vi.fn(), scanParcels: vi.fn(), confirm: vi.fn(), ensureOpsLoaded: vi.fn(),
   isWhOperator: false, registerReadOnly: false,
   filters: vi.fn(), push: vi.fn(), replace: vi.fn(), back: vi.fn(),
@@ -46,6 +46,7 @@ vi.mock('@/stores/scanjobs.store.js', () => ({
     scanParcel: api.scanParcel,
     scanParcels: api.scanParcels,
     loadLookupMonitorPage: api.load,
+    downloadLookupExcel: api.downloadExcel,
     createLookupMonitorChannel: api.createChannel,
     loadMonitorFollowUsers: api.loadFollowUsers,
     resolveMonitorTarget: api.resolveTarget
@@ -59,7 +60,7 @@ vi.mock('@/stores/boxes.store.js', () => ({
   useBoxesStore: () => ({ downloadRegisterStickers: api.exportStickers })
 }))
 vi.mock('@/stores/auth.store.js', () => ({ useAuthStore: () => ({
-  hasLogistRole: api.canOpenParcel, isWhManagerPlus: true, isWhOperator: api.isWhOperator,
+  hasLogistRole: api.canOpenParcel, isWhManagerPlus: !api.isWhOperator, isWhOperator: api.isWhOperator,
   setScanjobMonitorMode: api.setScanjobMonitorMode,
   clearSession: api.clearSession, set returnUrl(value) { api.returnUrl = value },
   scanjobmonitor_follow_user_id: api.followUserId, setScanjobMonitorFollowUserId: api.setFollowUser
@@ -211,6 +212,93 @@ afterEach(() => {
 })
 
 describe('Lookup monitor', () => {
+  const exportSelector = 'button[aria-label="Выгрузить"]'
+
+  async function openExportMenu() {
+    await wrapper.get(exportSelector).trigger('click')
+    return wrapper.findAll('.action-button-2l__menu [role="menuitem"]')
+  }
+
+  it('exports from the header immediately before Close even for a completed read-only job without changing the view', async () => {
+    api.isWhOperator = true
+    api.canOpenParcel = false
+    api.registerReadOnly = true
+    api.load.mockResolvedValue(lookupSnapshot({ status: 20, readOnly: true }))
+    Object.assign(api.route.query, { sortBy: 'postingNumber', sortOrder: 'desc' })
+    let finish
+    api.downloadExcel.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    openMonitor()
+    await flushPromises()
+    const button = wrapper.get(exportSelector)
+    const buttons = wrapper.findAll('.header-actions-bar button').map(item => item.element)
+    const close = wrapper.get('button[data-testid="scanjob-monitor-close-action"]')
+    expect(buttons[buttons.indexOf(close.element) - 1]).toBe(button.element)
+    expect(button.get('font-awesome-icon-stub').attributes('icon')).toBe('fa-solid fa-file-export')
+    expect(button.element.closest('div').textContent).toContain('Выгрузить')
+    const options = await openExportMenu()
+    expect(options.map(option => option.text())).toEqual(['Посылки'])
+    expect(api.downloadExcel).not.toHaveBeenCalled()
+    await options[0].trigger('click')
+    expect(button.element.disabled).toBe(true)
+    await button.trigger('click')
+    expect(api.downloadExcel).toHaveBeenCalledExactlyOnceWith(8, { sortBy: 'postingNumber', sortOrder: 'desc' })
+    finish(true)
+    await flushPromises()
+    expect(button.element.disabled).toBe(false)
+    expect(api.load).toHaveBeenCalledOnce()
+    expect(api.replace).not.toHaveBeenCalled()
+    expect(api.route.query).toMatchObject({ page: '2', parcelFilterId: '9', stickerPrefix: '00' })
+  })
+
+  it('presents a download failure once, allows retry and ignores late alerts after closing', async () => {
+    const alerts = vi.spyOn(useAlertStore(), 'error')
+    const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new Error('Workbook failed')
+    api.downloadExcel.mockRejectedValueOnce(failure)
+    openMonitor()
+    await flushPromises()
+    const button = wrapper.get(exportSelector)
+    const [parcels] = await openExportMenu()
+    await parcels.trigger('click')
+    await flushPromises()
+    expect(alerts).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain('Не удалось выгрузить посылки для поиска в Excel')
+    expect(wrapper.text()).not.toContain(failure.message)
+    expect(button.element.disabled).toBe(false)
+    let reject
+    api.downloadExcel.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+    const [retry] = await openExportMenu()
+    await retry.trigger('click')
+    expect(api.downloadExcel).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+    wrapper = null
+    reject(failure)
+    await flushPromises()
+    expect(alerts).toHaveBeenCalledOnce()
+    expect(diagnostics).toHaveBeenCalledTimes(2)
+  })
+
+  it('locks the export menu during the register CSV download and shows a single error before retry', async () => {
+    const alerts = vi.spyOn(useAlertStore(), 'error')
+    let reject
+    api.exportStickers.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+    openMonitor()
+    await flushPromises()
+    const [, stickers] = await openExportMenu()
+    await stickers.trigger('click')
+    expect(wrapper.get(exportSelector).element.disabled).toBe(true)
+    reject(new Error('CSV failed'))
+    await flushPromises()
+    expect(alerts).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось выгрузить коды стикеров всей партии')
+    expect(wrapper.get(exportSelector).element.disabled).toBe(false)
+    const [, retry] = await openExportMenu()
+    await retry.trigger('click')
+    await flushPromises()
+    expect(api.exportStickers).toHaveBeenCalledTimes(2)
+    expect(api.downloadExcel).not.toHaveBeenCalled()
+  })
+
   it('switches back to boxes from the header and can close directly', async () => {
     openMonitor()
     await flushPromises()
@@ -224,7 +312,8 @@ describe('Lookup monitor', () => {
     expect(wrapper.getComponent(LocalLabelPrinting).props()).toMatchObject({ scanJobId: 8, active: true })
     expect(wrapper.get('button[data-testid="scanjob-monitor-jump-open"]').isVisible()).toBe(true)
     expect(wrapper.get('button[data-testid="scanjob-monitor-unregistered-action"]').isVisible()).toBe(true)
-    expect(wrapper.get('button[data-testid="register-export-stickers"]').isVisible()).toBe(true)
+    expect(wrapper.find('button[data-testid="register-export-stickers"]').exists()).toBe(false)
+    expect(wrapper.get(exportSelector).attributes('aria-haspopup')).toBe('menu')
     expect(wrapper.find('nav[aria-label="Режим монитора сканирования"]').exists()).toBe(false)
     api.replace.mockImplementationOnce(async location => {
       api.currentRoute.value = { ...location, fullPath: '/scanjobs/8/monitor' }
@@ -567,9 +656,13 @@ describe('Lookup monitor', () => {
     expect(api.resolveTarget).toHaveBeenCalledExactlyOnceWith(8, '000-ID')
     expect(api.push).toHaveBeenLastCalledWith({ name: 'scanjob-monitor-box', params: { id: 8, boxId: 7 },
       query: { returnUrl: api.currentRoute.value.fullPath, selectedParcelId: '313' } })
-    await wrapper.get('button[data-testid="register-export-stickers"]').trigger('click')
+    const options = await openExportMenu()
+    expect(options.map(option => option.text())).toEqual(['Посылки', 'Стикеры'])
+    await options[1].trigger('click')
     await flushPromises()
     expect(api.exportStickers).toHaveBeenCalledExactlyOnceWith(42)
+    expect(api.downloadExcel).not.toHaveBeenCalled()
+    expect(wrapper.get(exportSelector).attributes('aria-expanded')).toBe('false')
     expect(api.setScanjobMonitorMode).not.toHaveBeenCalled()
   })
 

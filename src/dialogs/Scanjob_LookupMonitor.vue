@@ -11,6 +11,7 @@ import ParcelScanAction from '@/components/ParcelScanAction.vue'
 import ParcelWhFilterSelectors from '@/components/ParcelWhFilterSelectors.vue'
 import ScanjobMonitorSummary from '@/components/ScanjobMonitorSummary.vue'
 import { useManualScanSelection } from '@/composables/useManualScanSelection.js'
+import { useStickerCsvDownload } from '@/composables/useStickerCsvDownload.js'
 import { OZON_COMPANY_ID } from '@/helpers/company.constants.js'
 import { reportError } from '@/helpers/error.helpers.js'
 import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
@@ -27,6 +28,7 @@ import {
 } from '@/helpers/scanjob.monitor.helpers.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useAuthStore } from '@/stores/auth.store.js'
+import { useBoxesStore } from '@/stores/boxes.store.js'
 import { useParcelFiltersStore } from '@/stores/parcel.filters.store.js'
 import { useScanjobsStore } from '@/stores/scanjobs.store.js'
 import '@/assets/styles/scanjob-monitor.css'
@@ -661,7 +663,37 @@ onUnmounted(() => {
   void stopObserving()
 })
 
-defineExpose({ snapshot, busy, blocking, closed, scanScopeVersion, liveReady, reconnecting: live.reconnecting,
+const boxesStore = useBoxesStore()
+const stickerExport = useStickerCsvDownload('Не удалось выгрузить коды стикеров всей партии. Повторите попытку.')
+const downloadingExcel = ref(false)
+const exporting = computed(() => downloadingExcel.value || stickerExport.busy.value)
+const exportOptions = computed(() => {
+  const options = [{ label: 'Посылки', action: downloadExcel }]
+  const registerId = snapshot.value?.registerId
+  if (authStore.isWhManagerPlus && registerId > 0 && !closed.value) {
+    options.push({
+      label: 'Стикеры',
+      action: () => stickerExport.download(() => boxesStore.downloadRegisterStickers(registerId))
+    })
+  }
+  return options
+})
+
+async function downloadExcel() {
+  if (exporting.value || !snapshot.value || blocking.value || manualScanLocked.value) return
+  downloadingExcel.value = true
+  try {
+    const { sortBy, sortOrder } = controls.value
+    await store.downloadLookupExcel(props.scanjobId, { sortBy, sortOrder })
+  } catch (error) {
+    if (active) alertStore.error(error, { fallback: 'Не удалось выгрузить посылки для поиска в Excel' })
+    reportError(error, { context: 'Exporting lookup monitor to Excel' })
+  } finally {
+    downloadingExcel.value = false
+  }
+}
+
+defineExpose({ snapshot, busy, blocking, closed, exporting, exportOptions, scanScopeVersion, liveReady, reconnecting: live.reconnecting,
   followUser: live.followUser, clearFollowUser, queueFollowEvent, refreshAfterManualScan })
 </script>
 

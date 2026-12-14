@@ -10,6 +10,9 @@ import { ru } from 'vuetify/locale'
 import { flushPromises, mount } from '@vue/test-utils'
 import ParcelHistoryView from '@/views/ParcelHistory_View.vue'
 import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
+import { useStopWordsStore } from '@/stores/stop.words.store.js'
+import { useKeyWordsStore } from '@/stores/key.words.store.js'
+import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
@@ -40,6 +43,8 @@ const wbReason = 'Передача статуса в ООО «РВБ»'
 const row = (id = 1, reason = wbReason) => ({
   id,
   registerId: 12,
+  parcelId: 3,
+  dealNumber: '0001-A',
   userId: 7,
   userName: 'Иванов Иван',
   userEmail: 'admin@example.test',
@@ -71,7 +76,7 @@ const Table = {
     noDataText: { type: String, default: ru.noDataText }
   },
   emits: ['update:page', 'update:itemsPerPage', 'update:sortBy'],
-  template: '<div><p v-if="!items.length">{{ noDataText }}</p><div v-for="item in items" :key="item.id"><span data-testid="changed-at"><slot name="item.changedAt" :item="item"/></span><slot name="item.user" :item="item"/><span>{{ item.reason }}</span><span data-testid="origin-register">{{ item.registerId }}</span><slot name="item.changes" :item="item"/></div><slot name="bottom"/></div>'
+  template: '<div><p v-if="!items.length">{{ noDataText }}</p><div v-for="item in items" :key="item.id"><span data-testid="changed-at"><slot name="item.changedAt" :item="item"/></span><slot name="item.user" :item="item"/><span>{{ item.reason }}</span><span data-testid="origin-register"><slot name="item.dealNumber" :item="item"/></span><slot name="item.changes" :item="item"/></div><slot name="bottom"/></div>'
 }
 const Select = {
   name: 'VSelect',
@@ -136,6 +141,111 @@ describe('parcel history page', () => {
 
   afterEach(() => wrapper?.unmount())
 
+  it('prioritizes an expired session even if another dictionary fails first', async () => {
+    const changes = [{ field: 'StatusId', newValue: '1' }, { field: 'StopWordIds', newValue: '[2]' }]
+    mocks.get.mockResolvedValueOnce(result([{ ...row(), changes }]))
+      .mockRejectedValueOnce(Object.assign(new Error('unavailable'), { status: 503 }))
+      .mockRejectedValueOnce(Object.assign(new Error('unauthorized'), { status: 401 }))
+    await render()
+    expect(mocks.clearSession).toHaveBeenCalledOnce()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+  })
+
+  it('resolves status and restriction dictionaries and retains missing IDs', async () => {
+    const changes = [
+      { field: 'StatusId', oldValue: '8', newValue: '1' },
+      { field: 'CheckStatus', oldValue: '0', newValue: '256' },
+      { field: 'StopWordIds', oldValue: '[]', newValue: '[2,9]' },
+      { field: 'KeyWordIds', oldValue: '[3]', newValue: '[]' },
+      { field: 'FeacnPrefixIds', oldValue: '[]', newValue: '[4,5,6]' }
+    ]
+    const responses = {
+      parcelstatuses: [{ id: 1, title: 'Выпущена' }],
+      stopwords: [{ id: 2, word: 'аккумулятор' }],
+      keywords: [{ id: 3, word: 'ключ' }]
+    }
+    const page = { ...result([{ ...row(), changes }]), feacnPrefixCodes: { 4: '8507', 5: '8510' } }
+    mocks.get.mockImplementation(async url => responses[url.split('/').pop()] ?? page)
+    await render()
+    expect(wrapper.text()).toContain('Статус посылки: Статус №8 → Выпущена')
+    expect(wrapper.text()).toContain('Статус проверки: Не проверено → Стоп слово')
+    expect(wrapper.text()).toContain('Стоп-слова и фразы: нет → аккумулятор, №9')
+    expect(wrapper.text()).toContain('Ключевые слова и фразы: ключ → нет')
+    expect(wrapper.text()).toContain('Запреты по ТН ВЭД: нет → 8507, 8510, №6')
+  })
+
+  it.each([
+    ['StatusId', useParcelStatusesStore],
+    ['StopWordIds', useStopWordsStore],
+    ['KeyWordIds', useKeyWordsStore]
+  ])('observes an existing %s request and allows retry after failure', async (field, useStore) => {
+    const store = useStore()
+    const pending = Promise.withResolvers()
+    mocks.get.mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(result([{ ...row(), changes: [{ field, newValue: '[1]' }] }]))
+    const error = new Error('opaque dictionary failure')
+    const rejection = expect(store.getAll()).rejects.toBe(error)
+    await render()
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+    pending.reject(error)
+    await rejection
+    await flushPromises()
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    mocks.get.mockResolvedValueOnce([])
+    await store.ensureLoaded()
+    await store.ensureLoaded()
+    expect(mocks.get).toHaveBeenCalledTimes(3)
+  })
+
+  it('opens the split row’s register and selects its parcel in the current mode', async () => {
+    mocks.get.mockResolvedValue(result([row(), { ...row(2), registerId: 27, parcelId: 91, dealNumber: '0027-B' }]))
+    await render()
+    expect(wrapper.findComponent(Table).props('headers')[3].title).toBe('Номер сделки')
+    const link = wrapper.findAll('[data-testid="origin-register"] button')[1]
+    expect(link.text()).toBe('0027-B')
+    await link.trigger('click')
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({
+      path: '/registers/27/parcels',
+      query: { mode: OP_MODE_WAREHOUSE, selectedParcelId: '91', returnUrl: mocks.currentRoute.value.fullPath }
+    })
+  })
+
+  it.each([undefined, null, '', ' '])('leaves the cell empty for a missing deal number (%s)', async dealNumber => {
+    mocks.get.mockResolvedValue(result([{ ...row(), dealNumber }]))
+    await render()
+    const cell = wrapper.get('[data-testid="origin-register"]')
+    expect(cell.text()).toBe('')
+    expect(cell.find('button').exists()).toBe(false)
+  })
+
+  it('preserves the next page alert when deal number navigation rejects after unmount', async () => {
+    const navigation = Promise.withResolvers()
+    mocks.push.mockReturnValueOnce(navigation.promise)
+    await render()
+    await wrapper.get('[data-testid="origin-register"] button').trigger('click')
+    wrapper.unmount()
+    wrapper = null
+    const alerts = useAlertStore()
+    const id = alerts.error('Ошибка на новой странице')
+    const failure = new Error('navigation failed')
+    navigation.reject(failure)
+    await flushPromises()
+    expect(alerts.alert.id).toBe(id)
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(failure, { context: 'Parcel list navigation after history disposal' })
+  })
+
+  it('reports failed deal number navigation once', async () => {
+    mocks.push.mockRejectedValueOnce(new Error('navigation failed'))
+    await render()
+    const link = wrapper.get('[data-testid="origin-register"] button')
+    expect(link.text()).toBe('0001-A')
+    await link.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Не удалось открыть список посылок')
+  })
+
   it('uses the register-history columns and renders actor, both dates, origin and JSON changes', async () => {
     mocks.get.mockResolvedValue(result([row(), {
       ...row(2, 'Будущее событие'),
@@ -155,10 +265,10 @@ describe('parcel history page', () => {
       .toBe(new Date(row().changedAt).toLocaleString('ru-RU'))
     expect(wrapper.findAll('[data-testid="parcel-history-changes"]')[0].text())
       .toContain('Дата и время статуса: ' + new Date('2026-12-11T10:00:00Z').toLocaleString('ru-RU'))
-    expect(wrapper.findAll('[data-testid="origin-register"]')[0].text()).toBe('12')
+    expect(wrapper.findAll('[data-testid="origin-register"]')[0].text()).toBe('0001-A')
     expect(wrapper.findComponent({ name: 'PaginationFooter' }).props('totalCount')).toBe(3)
     expect(wrapper.findComponent(Table).props('headers').map(header => header.key))
-      .toEqual(['changedAt', 'user', 'reason', 'registerId', 'changes'])
+      .toEqual(['changedAt', 'user', 'reason', 'dealNumber', 'changes'])
     const selects = wrapper.findAllComponents(Select)
     expect(selects[0].props('items').map(item => item.title)).toEqual([
       'Все пользователи',
@@ -354,11 +464,17 @@ describe('parcel history page', () => {
   it.each([
     ...[400, 401, 403, 404, 503, undefined].map(status => ['history', status]),
     ...[400, 401, 403, 404, 503, undefined].map(status => ['parcel number', status]),
+    ['dictionary', 503], ['dictionary', undefined],
     ['both requests', 404]
   ])('uses shared sign-in recovery for %s load failure %s', async (request, status) => {
     const error = Object.assign(new Error('opaque load failure'), { status })
-    if (request !== 'parcel number') mocks.get.mockRejectedValue(error)
-    if (request !== 'history') mocks.getParcelNumber.mockRejectedValue(error)
+    if (request === 'dictionary') {
+      mocks.get.mockResolvedValueOnce(result([{ ...row(), changes: [{ field: 'StatusId', newValue: '1' }] }]))
+        .mockRejectedValueOnce(error)
+    } else {
+      if (request !== 'parcel number') mocks.get.mockRejectedValue(error)
+      if (request !== 'history') mocks.getParcelNumber.mockRejectedValue(error)
+    }
     const loginVisible = ref(false)
     mocks.replace.mockImplementation(async path => {
       mocks.currentRoute.value = { path, fullPath: path }
@@ -380,7 +496,7 @@ describe('parcel history page', () => {
     expect(wrapper.text()).not.toContain('opaque load failure')
     expect(notify).toHaveBeenCalledOnce()
     expect(mocks.report).toHaveBeenCalledExactlyOnceWith(error, { context: 'Parcel history page load' })
-    expect(mocks.get).toHaveBeenCalledOnce()
+    expect(mocks.get).toHaveBeenCalledTimes(request === 'dictionary' ? 2 : 1)
     expect(mocks.getParcelNumber).toHaveBeenCalledOnce()
   })
 

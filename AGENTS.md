@@ -97,6 +97,10 @@ These instructions apply to the entire repository. Follow them for every new fea
 - Preserve each list's page-size options, labels, and loading or operation locks when adopting the shared footer.
 - Keep shared footer sizing in `PaginationFooter` and scope screen-specific footer rules to that screen. When changing footer layout, verify three-digit page-size values and narrow layouts in the browser.
 
+## Single-page navigation
+
+- Open internal application pages, including parcel history, in the current tab through Vue Router. Use the existing navigation helpers and preserve the caller's context. Do not use `window.open`, `target="_blank"`, or full-page reloads for internal routes.
+
 ## Parcel navigation context
 
 - Every route that opens parcel editing must carry an explicit operation `mode`: `modePaperwork` for customs/paperwork workflows or `modeWarehouse` for warehouse workflows.

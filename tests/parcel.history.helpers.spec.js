@@ -3,8 +3,8 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
-import { describe, expect, it, vi } from 'vitest'
-import { buildParcelHistoryLocation, openParcelHistory, formatParcelHistoryChange } from '@/helpers/parcel.history.helpers.js'
+import { describe, expect, it } from 'vitest'
+import { buildParcelHistoryLocation, formatParcelHistoryChange } from '@/helpers/parcel.history.helpers.js'
 import { OP_MODE_PAPERWORK, OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 
 describe('parcel history navigation and labels', () => {
@@ -37,15 +37,6 @@ describe('parcel history navigation and labels', () => {
   it.each([undefined, null, '', ' \t ', 17])('omits an unavailable parcel number %s', parcelNumber => {
     expect(buildParcelHistoryLocation({ registerId: 12, parcelId: 3, parcelNumber }).query)
       .toEqual({ mode: OP_MODE_PAPERWORK })
-  })
-
-  it('opens the resolved internal route in a separate tab', () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    const router = { resolve: vi.fn().mockReturnValue({ href: '/registers/12/parcels/3/history' }) }
-    openParcelHistory(router, { registerId: 12, parcelId: 3 })
-    expect(router.resolve).toHaveBeenCalledWith(buildParcelHistoryLocation({ registerId: 12, parcelId: 3 }))
-    expect(open).toHaveBeenCalledWith('/registers/12/parcels/3/history', '_blank', 'noopener,noreferrer')
-    open.mockRestore()
   })
 
   it.each([['TrackingNumber','0001','Трек-номер: 0001'], ['WbOutcome','accepted','Результат передачи: Передан'],

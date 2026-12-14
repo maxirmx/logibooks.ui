@@ -30,10 +30,6 @@ export function buildParcelHistoryLocation(context) {
   return location
 }
 
-export function openParcelHistory(router, context) {
-  window.open(router.resolve(buildParcelHistoryLocation(context)).href, '_blank', 'noopener,noreferrer')
-}
-
 function formatAssociations(value, names) {
   let ids
   try {

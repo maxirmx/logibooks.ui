@@ -201,11 +201,10 @@ watch(() => authStore.isWhManagerPlus && restartJob.value?.operation === 30 &&
     const channel = scanJobsStore.createScanJobsListChannel()
     let active = true
     let revision = 0
-    const failed = error => {
-      if (active) {
-        if (restartJob.value) restartJob.value.lookupRemainingCount = null
-        alertStore.error(error, { fallback: 'Не удалось обновить приостановленное задание' })
-      } else reportError(error, { context: 'Obsolete paused scan job observation' })
+    const recover = (error, fallback) => {
+      active = false
+      pausedConnectionFailed.value = true
+      return recoverPageLoad(router, error, fallback)
     }
     const refresh = async () => {
       if (!active) return
@@ -220,15 +219,13 @@ watch(() => authStore.isWhManagerPlus && restartJob.value?.operation === 30 &&
         applySnapshot(snapshot, { immediate: true })
         if (snapshot.status === SCAN_JOB_STATUS_IN_PROGRESS) await initializeMonitor()
       } catch (error) {
-        if (request === revision) failed(error)
-        else reportError(error, { context: 'Obsolete paused scan job refresh' })
+        if (request !== revision) reportError(error, { context: 'Obsolete paused scan job refresh' })
+        else if (!active) reportError(error, { context: 'Obsolete paused scan job observation' })
+        else await recover(error, 'Не удалось обновить приостановленное задание')
       }
     }
     const connectionFailed = error => {
-      if (!active) return
-      active = false
-      pausedConnectionFailed.value = true
-      void recoverPageLoad(router, error, 'Не удалось подключить обновления приостановленного задания')
+      if (active) void recover(error, 'Не удалось подключить обновления приостановленного задания')
     }
     const started = channel.start({ onChanged: refresh, onClosed: connectionFailed })
     started.then(refresh, connectionFailed)

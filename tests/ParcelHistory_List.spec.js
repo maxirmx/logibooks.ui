@@ -136,6 +136,51 @@ describe('parcel history page', () => {
 
   afterEach(() => wrapper?.unmount())
 
+  it('prioritizes an expired session even if another dictionary fails first', async () => {
+    const changes = [{ field: 'StatusId', newValue: '1' }, { field: 'StopWordIds', newValue: '[2]' }]
+    mocks.get.mockResolvedValueOnce(result([{ ...row(), changes }]))
+      .mockRejectedValueOnce(Object.assign(new Error('unavailable'), { status: 503 }))
+      .mockRejectedValueOnce(Object.assign(new Error('unauthorized'), { status: 401 }))
+    await render()
+    expect(mocks.clearSession).toHaveBeenCalledOnce()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+  })
+
+  it('resolves status and restriction dictionaries and retains missing IDs', async () => {
+    const changes = [
+      { field: 'StatusId', oldValue: '8', newValue: '1' },
+      { field: 'CheckStatus', oldValue: '0', newValue: '256' },
+      { field: 'StopWordIds', oldValue: '[]', newValue: '[2,9]' },
+      { field: 'KeyWordIds', oldValue: '[3]', newValue: '[]' },
+      { field: 'FeacnPrefixIds', oldValue: '[]', newValue: '[4,5,6]' }
+    ]
+    const responses = {
+      parcelstatuses: [{ id: 1, title: 'Выпущена' }],
+      stopwords: [{ id: 2, word: 'аккумулятор' }],
+      keywords: [{ id: 3, word: 'ключ' }]
+    }
+    const page = { ...result([{ ...row(), changes }]), feacnPrefixCodes: { 4: '8507', 5: '8510' } }
+    mocks.get.mockImplementation(async url => responses[url.split('/').pop()] ?? page)
+    await render()
+    expect(wrapper.text()).toContain('Статус посылки: Статус №8 → Выпущена')
+    expect(wrapper.text()).toContain('Статус проверки: Не проверено → Стоп слово')
+    expect(wrapper.text()).toContain('Стоп-слова и фразы: нет → аккумулятор, №9')
+    expect(wrapper.text()).toContain('Ключевые слова и фразы: ключ → нет')
+    expect(wrapper.text()).toContain('Запреты по ТН ВЭД: нет → 8507, 8510, №6')
+  })
+
+  it('presents a failed dictionary request once and skips unused dictionaries', async () => {
+    mocks.get.mockResolvedValueOnce(result([{ ...row(), changes: [{ field: 'StatusId', newValue: '1' }] }]))
+      .mockRejectedValueOnce(new Error('opaque dictionary failure'))
+    await render()
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось загрузить справочники')
+    expect(wrapper.text()).toContain('Статус посылки: Статус №1')
+    expect(mocks.clearSession).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('opaque dictionary failure')
+  })
+
   it('uses the register-history columns and renders actor, both dates, origin and JSON changes', async () => {
     mocks.get.mockResolvedValue(result([row(), {
       ...row(2, 'Будущее событие'),

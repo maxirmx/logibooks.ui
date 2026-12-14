@@ -9,6 +9,9 @@ import router from '@/router'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
+import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
+import { useStopWordsStore } from '@/stores/stop.words.store.js'
+import { useKeyWordsStore } from '@/stores/key.words.store.js'
 import { useListState } from '@/composables/useListState.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import { listField, pageField, pageSizeField, scalarField } from '@/helpers/list.state.helpers.js'
@@ -38,6 +41,23 @@ const authStore = useAuthStore()
 const alertStore = useAlertStore()
 const historyStore = useParcelHistoryStore()
 const { items, totalCount, userOptions, reasonOptions, loading } = storeToRefs(historyStore)
+const dictionaries = {
+  StatusId: [useParcelStatusesStore(), 'parcelStatuses', 'title'],
+  StopWordIds: [useStopWordsStore(), 'stopWords', 'word'],
+  KeyWordIds: [useKeyWordsStore(), 'keyWords', 'word']
+}
+const pageFields = computed(() => new Set(items.value.flatMap(item =>
+  (item.changes ?? []).map(change => change.field)
+)))
+const neededDictionaries = computed(() => Object.entries(dictionaries)
+  .filter(([field]) => pageFields.value.has(field)))
+const prefixCodes = ref(new Map())
+const lookups = computed(() => ({
+  FeacnPrefixIds: prefixCodes.value,
+  ...Object.fromEntries(neededDictionaries.value.map(
+    ([field, [store, collection, label]]) => [field, new Map(store[collection].map(row => [row.id, row[label]]))]
+  ))
+}))
 const canView = computed(() => Boolean(authStore.isAdmin))
 const fetchedParcelNumber = ref('')
 const providedParcelNumber = computed(() => props.parcelNumber?.trim() ? props.parcelNumber : null)
@@ -118,7 +138,7 @@ async function loadHistory() {
           parcelNumberLoadedFor = parcelId
         }
       })
-    await Promise.all([
+    const [, history] = await Promise.all([
       numberRequest,
       historyStore.getHistory(parcelId, {
         page: page.value,
@@ -130,7 +150,20 @@ async function loadHistory() {
         signal: currentController.signal
       })
     ])
-    if (active && request === latestLoadRequestId) historyDataLoaded.value = true
+    if (!active || request !== latestLoadRequestId) return
+    prefixCodes.value = new Map(Object.entries(history.feacnPrefixCodes ?? {}).map(([id, code]) => [Number(id), code]))
+    historyDataLoaded.value = true
+    const results = await Promise.allSettled(neededDictionaries.value.map(([, [store]]) => store.ensureLoaded()))
+    if (currentController.signal.aborted || !active || request !== latestLoadRequestId) return
+    const failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
+    const unauthorized = failures.find(error => error?.status === 401)
+    for (const error of failures) {
+      if (error !== unauthorized) reportError(error, { context: 'Parcel history dictionary lookup' })
+    }
+    if (unauthorized) throw unauthorized
+    if (failures.length) {
+      alertStore.error(failures[0], { fallback: 'Не удалось загрузить справочники. Показаны идентификаторы.' })
+    }
   } catch (error) {
     if (currentController.signal.aborted) {
       // Changing filters, parcel or route deliberately cancels the superseded read.
@@ -296,7 +329,7 @@ onBeforeUnmount(() => {
           <template #[`item.changes`]="{ item }">
             <ul v-if="item.changes?.length" data-testid="parcel-history-changes">
               <li v-for="(change, index) in item.changes" :key="index">
-                {{ formatParcelHistoryChange(change) }}
+                {{ formatParcelHistoryChange(change, lookups) }}
               </li>
             </ul>
             <span v-else>Нет данных</span>

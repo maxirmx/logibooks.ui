@@ -8,6 +8,15 @@ import { buildParcelHistoryLocation, openParcelHistory, formatParcelHistoryChang
 import { OP_MODE_PAPERWORK, OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 
 describe('parcel history navigation and labels', () => {
+  it.each(['broken', '{}', '[1,null]'])('preserves unreadable association data %s', newValue => {
+    expect(formatParcelHistoryChange({ field: 'KeyWordIds', newValue })).toBe('Ключевые слова и фразы: ' + newValue)
+  })
+
+  it('keeps unknown and malformed check codes readable', () => {
+    expect(formatParcelHistoryChange({ field: 'CheckStatus', oldValue: 'bad', newValue: '65535' }))
+      .toBe('Статус проверки: bad → Статус 0x0000FFFF')
+  })
+
   it('preserves safe editor context and normalizes unsafe inputs', () => {
     expect(buildParcelHistoryLocation({
       registerId: 12, parcelId: 3, parcelNumber: '00000-AbC',

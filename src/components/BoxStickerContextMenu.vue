@@ -67,7 +67,7 @@ defineExpose({ open })
       @keydown.esc.stop.prevent="closeWithFocus"
     >
       <v-list-item
-        title="Выгрузить коды стикеров в CSV"
+        title="Выгрузить коды стикеров"
         role="menuitem"
         data-testid="selected-boxes-export-stickers"
         :disabled="busy"

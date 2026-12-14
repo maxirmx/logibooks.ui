@@ -15,15 +15,15 @@ const props = defineProps({
 
 const auth = useAuthStore()
 const boxes = useBoxesStore()
-const label = 'Выгрузить коды стикеров всей партии'
-const { busy, download } = useStickerCsvDownload('Не удалось выгрузить коды стикеров всей партии. Повторите попытку.')
+const label = 'Выгрузить коды стикеров'
+const { busy, download } = useStickerCsvDownload('Не удалось выгрузить коды стикеров. Повторите попытку.')
 </script>
 
 <template>
   <ActionButton
     v-if="auth.isWhManagerPlus && registerId > 0"
     :item="{}"
-    icon="fa-solid fa-share"
+    icon="fa-solid fa-file-export"
     icon-size="2x"
     :tooltip-text="label"
     :aria-label="label"

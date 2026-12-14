@@ -99,7 +99,6 @@ import {
   faBoxesStacked,
   faMagnifyingGlassPlus,
   faPrint,
-  faShare,
   faRepeat,
   faArrowsUpToLine,
   faW
@@ -194,7 +193,6 @@ library.add(
   faBoxesStacked,
   faMagnifyingGlassPlus,
   faPrint,
-  faShare,
   faRepeat,
   faArrowsUpToLine
 )

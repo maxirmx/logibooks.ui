@@ -689,6 +689,22 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     return postScan(`${id}/parcels/scan-batch`, { ids: parcelIds })
   }
 
+  // A preview must not replace the saved job or disturb an open editor.
+  async function previewLookupRemaining(id, statusId) {
+    const job = await fetchWrapper.get(`${baseUrl}/${id}?previewLookupStatusId=${statusId}`)
+    return job.lookupRemainingCount
+  }
+
+  async function restart(id) {
+    try {
+      const result = await fetchWrapper.post(`${baseUrl}/${id}/restart`)
+      return result.id
+    } catch (err) {
+      await markScanJobReadOnly(id, err)
+      throw err
+    }
+  }
+
   async function getById(id) {
     loading.value = true
     error.value = null
@@ -895,6 +911,8 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     start,
     pause,
     finish,
+    restart,
+    previewLookupRemaining,
     getFinishOptions,
     getOps,
     ensureOpsLoaded,

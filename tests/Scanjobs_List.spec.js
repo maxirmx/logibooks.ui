@@ -246,7 +246,7 @@ vi.mock('@/stores/alert.store.js', () => ({
 vi.mock('@/stores/auth.store.js', () => ({
   useAuthStore: () => ({
     isAdmin: mockIsAdmin.value,
-    isShiftLeadPlus: true,
+    isShiftLeadPlus: false,
     isWhManagerPlus: true,
     hasWhRole: true,
     isSrLogistPlus: true,

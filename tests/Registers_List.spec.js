@@ -580,6 +580,19 @@ describe('Registers_List.vue', () => {
       }
     })
 
+    it('allows only shift leads and administrators to edit a locked status in paperwork mode', async () => {
+      mockIsSrLogistPlus.value = true
+      mockItems.value = [{ id: 7, statusId: 2, readOnly: true }]
+      const wrapper = mount(RegistersList, { global: { stubs: vuetifyStubs } })
+      await flushPromises()
+      expect(wrapper.find('button.register-status-action-button').exists()).toBe(false)
+
+      mockIsShiftLeadPlus.value = true
+      await wrapper.vm.$nextTick()
+      await wrapper.get('button.register-status-action-button').trigger('click')
+      expect(wrapper.find('.register-status-inline-editor').exists()).toBe(true)
+    })
+
     it('applies inline register status changes in paperwork mode', async () => {
       mockIsSrLogistPlus.value = true
       setRegisterStatusFn.mockResolvedValue()

@@ -180,6 +180,9 @@ const registerStatusesStore = createMockStore({
 const mockIsAdmin = ref(true)
 const mockIsShiftLead = ref(false)
 const authStore = {
+  get isShiftLeadPlus() {
+    return mockIsAdmin.value || mockIsShiftLead.value
+  },
   get isAdmin() {
     return mockIsAdmin.value
   },
@@ -541,12 +544,25 @@ describe('Register_EditDialog', () => {
 
     })
 
-    it('retains the unsaved unlock and corrections after a rejection and retries the same update', async () => {
+    it('keeps status and save disabled without permission to unlock the register', async () => {
+      mockIsAdmin.value = false
+      await mountForm({ values: { readOnly: true, statusId: 3 }, waitForReady: false })
+      expect(wrapper.getComponent({ name: 'RegisterStatusSelect' }).props('disabled')).toBe(true)
+      expect(wrapper.get('.header-actions button').element.disabled).toBe(true)
+      expect(wrapper.get('#dealNumber').element.matches(':disabled')).toBe(true)
+    })
+
+    it.each(['administrator', 'shift lead'])('retains the unlock and corrections for a %s after rejection and retries the same update', async (role) => {
+      mockIsAdmin.value = role === 'administrator'
+      mockIsShiftLead.value = role === 'shift lead'
       const message = 'Не удалось сохранить изменения реестра'
       update.mockRejectedValueOnce(new Error(message))
       const publishError = vi.spyOn(useAlertStore(), 'error')
       await mountForm({ values: { readOnly: true, statusId: 3 } })
       const statusSelect = wrapper.findComponent({ name: 'RegisterStatusSelect' })
+      expect(statusSelect.props('disabled')).toBe(false)
+      expect(wrapper.get('.register-read-only-notice').text()).toContain('администратор или старший смены')
+      expect(wrapper.get('#dealNumber').element.matches(':disabled')).toBe(true)
       statusSelect.vm.$emit('update:modelValue', 2)
       await nextTick()
       await wrapper.get('#departureAirportId').setValue('1')

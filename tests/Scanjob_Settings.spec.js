@@ -680,6 +680,27 @@ describe('Scanjob_Settings.vue', () => {
       expect(replace).not.toHaveBeenCalled()
     })
 
+    it('reports an unexpected restart failure once and allows retry', async () => {
+      const wrapper = await openEditor()
+      const error = new Error('Unexpected server failure')
+      restart.mockRejectedValueOnce(error)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        await wrapper.get(action).trigger('click')
+        await resolveAll()
+        expect(log).toHaveBeenCalledExactlyOnceWith('[Restarting scan job]', error)
+        expect(alertError).toHaveBeenCalledOnce()
+        expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось перезапустить задание на сканирование')
+        expect(replace).not.toHaveBeenCalled()
+        await wrapper.get(action).trigger('click')
+        await resolveAll()
+        expect(restart).toHaveBeenCalledTimes(2)
+        expect(replace).toHaveBeenCalledExactlyOnceWith('/scanjob/edit/17')
+      } finally {
+        log.mockRestore()
+      }
+    })
+
     it('disables a saved job exhausted during confirmation and presents the error once', async () => {
       const wrapper = await openEditor()
       restart.mockRejectedValueOnce({ status: 409, data: { code: 'ScanJobNoRemainingTargets', msg: 'Все посылки найдены' } })

@@ -995,12 +995,6 @@ describe('Register_EditDialog', () => {
     await expect(
       dialog.vm.schema.validate({ inspectionsCount: 1.5, theOtherCountryCode: 840 })
     ).rejects.toThrow('Количество досмотренных посылок')
-    await expect(
-      dialog.vm.schema.validate({ decDate: '2026-02-30', theOtherCountryCode: 840 })
-    ).rejects.toThrow('Укажите корректную дату подачи ДТЭГ')
-    await expect(
-      dialog.vm.schema.validate({ releaseDate: 'not-a-date', theOtherCountryCode: 840 })
-    ).rejects.toThrow('Укажите корректную дату выпуска')
 
     await dialog.vm.onSubmit(
       {
@@ -1045,6 +1039,20 @@ describe('Register_EditDialog', () => {
       await resolveAll()
       return wrapper
     }
+
+    it.each([
+      ['do1ReportDate', 'Укажите корректную дату отчёта ДО1'],
+      ['decDate', 'Укажите корректную дату подачи ДТЭГ'],
+      ['releaseDate', 'Укажите корректную дату выпуска']
+    ])('validates optional calendar dates for %s', async (field, message) => {
+      const wrapper = await openRegisterEditor()
+      const { schema } = wrapper.findComponent(RegisterEditDialog).vm
+      const validate = (value) => schema.validateAt(field, { [field]: value })
+      await expect(validate('')).resolves.toBeNull()
+      await expect(validate('2028-02-29')).resolves.toBe('2028-02-29')
+      await expect(validate('2026-02-29')).rejects.toThrow(message)
+      await expect(validate('not-a-date')).rejects.toThrow(message)
+    })
 
     it.each([1, 10, 31, 60])('hides and omits ДО1 for procedure %i', async (customsProcedureCode) => {
       const pending = createDeferred()

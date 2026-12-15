@@ -622,9 +622,12 @@ function isValidIsoCalendarDate(value) {
   return day >= 1 && day <= daysInMonth[month - 1]
 }
 
-const optionalCalendarDate = Yup.string()
-  .transform((value, originalValue) => (originalValue === '' ? null : value))
-  .nullable()
+function optionalCalendarDateSchema(message) {
+  return Yup.string()
+    .transform((value, originalValue) => (originalValue === '' ? null : value))
+    .nullable()
+    .test('valid-calendar-date', message, isValidIsoCalendarDate)
+}
 
 function aviaAirportSchema(message) {
   return Yup.number()
@@ -641,7 +644,7 @@ const schema = Yup.object().shape({
   dealNumber: Yup.string().nullable(),
   customerOrderNumber: Yup.string().trim().nullable(),
   do1ReportNumber: Yup.string().trim().nullable(),
-  do1ReportDate: optionalCalendarDate.test('valid-do1-date', 'Укажите корректную дату отчёта ДО1', isValidIsoCalendarDate),
+  do1ReportDate: optionalCalendarDateSchema('Укажите корректную дату отчёта ДО1'),
   statusId: Yup.number().nullable(),
   invoiceDate: Yup.date().nullable(),
   warehouseArrivalDate: Yup.date().nullable(),
@@ -707,8 +710,8 @@ const schema = Yup.object().shape({
     .integer('Количество досмотренных посылок должно быть целым неотрицательным числом')
     .min(0, 'Количество досмотренных посылок должно быть целым неотрицательным числом'),
   withTransit: Yup.boolean().default(false),
-  decDate: optionalCalendarDate.test('valid-dec-date', 'Укажите корректную дату подачи ДТЭГ', isValidIsoCalendarDate),
-  releaseDate: optionalCalendarDate.test('valid-release-date', 'Укажите корректную дату выпуска', isValidIsoCalendarDate),
+  decDate: optionalCalendarDateSchema('Укажите корректную дату подачи ДТЭГ'),
+  releaseDate: optionalCalendarDateSchema('Укажите корректную дату выпуска'),
   lookupByArticle: Yup.boolean().default(false),
   checkForDuplicates: Yup.boolean().default(true)
 })

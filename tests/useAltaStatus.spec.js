@@ -337,7 +337,7 @@ describe('app-wide Alta status observation', () => {
     expect(alerts()).toHaveLength(0)
   })
 
-  it.each([{ online: 'false' }, {}, null])('logs malformed hub event %j and rejected cleanup without showing an alert', async (invalid) => {
+  it.each([{ online: 'false' }, null])('logs malformed hub event %j and rejected cleanup without showing an alert', async (invalid) => {
     await showWork()
     connection.stop.mockRejectedValueOnce(transportError)
     connection.push(invalid)

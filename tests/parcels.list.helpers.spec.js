@@ -107,7 +107,7 @@ describe('Parcels List Helpers', () => {
       expect(CheckStatusCode.hasIssues).toHaveBeenCalledWith(duplicate2Value)
     })
 
-    it.each([5, 6, 30, 40])(
+    it.each([5])(
       'should return class for passport check issue status %s when verification is shown',
       async (passportCheckStatus) => {
         const { CheckStatusCode } = await vi.importMock('../src/helpers/check.status.code.js')

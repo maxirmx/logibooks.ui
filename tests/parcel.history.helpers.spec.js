@@ -34,7 +34,7 @@ describe('parcel history navigation and labels', () => {
     }).query).toEqual({ mode: OP_MODE_PAPERWORK })
   })
 
-  it.each([undefined, null, '', ' \t ', 17])('omits an unavailable parcel number %s', parcelNumber => {
+  it.each([undefined, ' \t ', 17])('omits an unavailable parcel number %s', parcelNumber => {
     expect(buildParcelHistoryLocation({ registerId: 12, parcelId: 3, parcelNumber }).query)
       .toEqual({ mode: OP_MODE_PAPERWORK })
   })

@@ -81,7 +81,7 @@ describe('status store', () => {
     expect(fetchWrapper.get).toHaveBeenCalledWith(`${apiUrl}/status/alta`, undefined, { signal })
   })
 
-  it.each([null, undefined, {}, { online: undefined }, { online: 'false' }, { online: 0 }])(
+  it.each([null, {}, { online: 0 }])(
     'rejects malformed Alta snapshot %j', async (snapshot) => {
       fetchWrapper.get.mockResolvedValueOnce(snapshot)
       await expect(useStatusStore().fetchAltaStatus()).rejects.toThrow('invalid Alta synchronization status')

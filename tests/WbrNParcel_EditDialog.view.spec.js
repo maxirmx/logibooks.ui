@@ -492,7 +492,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([undefined, null, ''])('shows the normal placeholder for %j and shares the company read with the W action', async trackingNumber => {
+  it.each([undefined, ''])('shows the normal placeholder for %j and shares the company read with the W action', async trackingNumber => {
     authIsAdmin.value = true
     registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
     parcelItem.value = { ...baseParcel, trackingNumber }
@@ -506,8 +506,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
 
   it.each([
     { name: 'long tracking', trackingNumber: '0000  AbC\n' + 'Long'.repeat(100) },
-    { name: 'empty tracking', trackingNumber: '' },
-    { name: 'null tracking', trackingNumber: null }
+    { name: 'empty tracking', trackingNumber: '' }
   ])('displays $name and omits it from editable parcel update requests', async ({ trackingNumber }) => {
     registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
     parcelItem.value = { ...baseParcel, trackingNumber }

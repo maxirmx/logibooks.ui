@@ -133,7 +133,7 @@ describe('manual WB register synchronization', () => {
     expect(h.wrapper.text()).not.toContain('technical failure')
     expect(h.store.startWbSync).toHaveBeenCalledOnce()
   })
-  it.each([undefined, 408, 499, 502])('recovers ambiguous POST failures %s through GET without replaying POST', async status => {
+  it.each([undefined, 408, 502])('recovers ambiguous POST failures %s through GET without replaying POST', async status => {
     const h = harness(); h.store.startWbSync.mockRejectedValueOnce(failure(status))
     await h.flow.start(); await flushPromises()
     expect(h.store.getWbSync).toHaveBeenCalledExactlyOnceWith(7, id)

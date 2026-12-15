@@ -61,7 +61,8 @@ async function restart() {
       alerts.error(`Задание №${newId} запущено, но открыть его не удалось`)
     } else {
       if (error?.data?.code === 'ScanJobNoRemainingTargets') emit('exhausted')
-      if (error?.data?.code === 'RegisterReadOnly') emit('read-only')
+      else if (error?.data?.code === 'RegisterReadOnly') emit('read-only')
+      else reportError(error, { context: 'Restarting scan job' })
       alerts.error(error, { fallback: 'Не удалось перезапустить задание на сканирование' })
     }
   } finally {

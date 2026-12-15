@@ -38,7 +38,7 @@ import AirportSelectField from '@/components/AirportSelectField.vue'
 import { OP_MODE_PAPERWORK, getRegisterNouns } from '@/helpers/op.mode.js'
 import { formatDate, formatTime } from '@/helpers/date.formatters.js'
 import { formatWeight } from '@/helpers/number.formatters.js'
-import { CUSTOMS_PROCEDURE_RETURN } from '@/helpers/customs.procedure.helpers.js'
+import { CUSTOMS_PROCEDURE_RETURN, isImportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
 import RegisterStatusSelect from '@/components/RegisterStatusSelect.vue'
 import { rememberRegisterUploadDraft, getRegisterUploadDraft, clearRegisterUploadDraft } from '@/helpers/register.upload.recovery.js'
 
@@ -622,6 +622,13 @@ function isValidIsoCalendarDate(value) {
   return day >= 1 && day <= daysInMonth[month - 1]
 }
 
+function optionalCalendarDateSchema(message) {
+  return Yup.string()
+    .transform((value, originalValue) => (originalValue === '' ? null : value))
+    .nullable()
+    .test('valid-calendar-date', message, isValidIsoCalendarDate)
+}
+
 function aviaAirportSchema(message) {
   return Yup.number()
     .transform(parseNumberOrZero)
@@ -636,6 +643,8 @@ function aviaAirportSchema(message) {
 const schema = Yup.object().shape({
   dealNumber: Yup.string().nullable(),
   customerOrderNumber: Yup.string().trim().nullable(),
+  do1ReportNumber: Yup.string().trim().nullable(),
+  do1ReportDate: optionalCalendarDateSchema('Укажите корректную дату отчёта ДО1'),
   statusId: Yup.number().nullable(),
   invoiceDate: Yup.date().nullable(),
   warehouseArrivalDate: Yup.date().nullable(),
@@ -701,14 +710,8 @@ const schema = Yup.object().shape({
     .integer('Количество досмотренных посылок должно быть целым неотрицательным числом')
     .min(0, 'Количество досмотренных посылок должно быть целым неотрицательным числом'),
   withTransit: Yup.boolean().default(false),
-  decDate: Yup.string()
-    .transform((value, originalValue) => (originalValue === '' ? null : value))
-    .nullable()
-    .test('valid-dec-date', 'Укажите корректную дату подачи ДТЭГ', isValidIsoCalendarDate),
-  releaseDate: Yup.string()
-    .transform((value, originalValue) => (originalValue === '' ? null : value))
-    .nullable()
-    .test('valid-release-date', 'Укажите корректную дату выпуска', isValidIsoCalendarDate),
+  decDate: optionalCalendarDateSchema('Укажите корректную дату подачи ДТЭГ'),
+  releaseDate: optionalCalendarDateSchema('Укажите корректную дату выпуска'),
   lookupByArticle: Yup.boolean().default(false),
   checkForDuplicates: Yup.boolean().default(true)
 })
@@ -951,6 +954,11 @@ function parseRealWeightPayloadValue(value) {
   return parseDecimal(value, null)
 }
 
+function getOptionalNumber(formValues, propertyName) {
+  const value = String(formValues[propertyName] ?? item.value?.[propertyName] ?? '').trim()
+  return props.create && value === '' ? null : value
+}
+
 function getNullableEditDate(formValues, propertyName) {
   const value = Object.prototype.hasOwnProperty.call(formValues, propertyName)
     ? formValues[propertyName]
@@ -966,10 +974,7 @@ function prepareRegisterPayload(formValues) {
   if (props.create || (formValues.altaDatabaseName ?? '') === (item.value?.altaDatabaseName ?? '')) {
     delete payload.altaDatabaseName
   }
-  const customerOrderNumber = String(
-    formValues.customerOrderNumber ?? item.value?.customerOrderNumber ?? ''
-  ).trim()
-  payload.customerOrderNumber = props.create && customerOrderNumber === '' ? null : customerOrderNumber
+  payload.customerOrderNumber = getOptionalNumber(formValues, 'customerOrderNumber')
 
   const selectedTransportationTypeId = parseNumber(
     getFieldOrItemValue(formValues.transportationTypeCode, item.value?.transportationTypeCode),
@@ -1006,6 +1011,13 @@ function prepareRegisterPayload(formValues) {
     getFieldOrItemValue(formValues.statusId, item.value?.statusId),
     null
   )
+  if (isImportCustomsProcedure(payload.customsProcedureCode)) {
+    payload.do1ReportNumber = getOptionalNumber(formValues, 'do1ReportNumber')
+    payload.do1ReportDate = getNullableEditDate(formValues, 'do1ReportDate')
+  } else {
+    delete payload.do1ReportNumber
+    delete payload.do1ReportDate
+  }
   payload.warehouseArrivalDate =
     formValues.warehouseArrivalDate ?? item.value?.warehouseArrivalDate ?? null
   payload.realWeightKg = parseRealWeightPayloadValue(formValues.realWeightKg)
@@ -1614,6 +1626,31 @@ const loadReportFields = computed(() => {
                   @input="(event) => handleWarehouseArrivalDateInput(event, handleChange)"
                 />
               </Field>
+            </div>
+          </div>
+
+          <div v-if="isImportCustomsProcedure(selectedCustomsProcedureCode)" class="form-row">
+            <div class="form-group">
+              <label for="do1ReportNumber" class="label">Номер ДО1:</label>
+              <Field
+                name="do1ReportNumber"
+                id="do1ReportNumber"
+                type="text"
+                class="form-control input"
+                :class="{ 'is-invalid': errors.do1ReportNumber }"
+              />
+              <FieldError name="do1ReportNumber" :errors="errors" />
+            </div>
+            <div class="form-group">
+              <label for="do1ReportDate" class="label">Дата ДО1:</label>
+              <Field
+                name="do1ReportDate"
+                id="do1ReportDate"
+                type="date"
+                class="form-control input"
+                :class="{ 'is-invalid': errors.do1ReportDate }"
+              />
+              <FieldError name="do1ReportDate" :errors="errors" />
             </div>
           </div>
 

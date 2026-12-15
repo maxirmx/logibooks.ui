@@ -9,10 +9,11 @@ import { formatRegisterInvoice } from '@/helpers/register.heading.helpers.js'
 
 const props = defineProps({
   item: { type: Object, required: true },
-  getTransportationDocument: { type: Function, required: true }
+  getTransportationDocument: { type: Function, default: undefined },
+  formattedInvoice: { type: String, default: undefined }
 })
 
-const invoiceText = computed(() => formatRegisterInvoice(props.item, props.getTransportationDocument))
+const invoiceText = computed(() => props.formattedInvoice ?? formatRegisterInvoice(props.item, props.getTransportationDocument))
 </script>
 
 <template>

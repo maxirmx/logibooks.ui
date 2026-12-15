@@ -315,6 +315,9 @@ function getUserName() {
               {{ warehouseRegisterNouns.plural }}
             </RouterLink>
           </v-list-item>
+          <v-list-item v-if="authStore.isAdmin">
+            <RouterLink to="/inventory" class="link">Инвентаризация</RouterLink>
+          </v-list-item>
           <v-list-item>
             <RouterLink to="/scanjobs" class="link">Сканирования</RouterLink>
           </v-list-item>

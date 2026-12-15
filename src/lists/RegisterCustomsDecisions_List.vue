@@ -259,7 +259,7 @@ function closeDecisions() {
         <ActionButton
           v-if="hasExpandableGoods(item)"
           :item="item.id"
-          icon="fa-solid fa-boxes-stacked"
+          :icon="expandedDecisionId === item.id ? 'fa-solid fa-caret-down' : 'fa-solid fa-caret-right'"
           tooltip-text="Товары"
           aria-label="Товары"
           :aria-expanded="expandedDecisionId === item.id"

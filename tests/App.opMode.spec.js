@@ -14,7 +14,7 @@ import { useStatusStore } from '@/stores/status.store.js'
 import { createVuetify } from 'vuetify'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
-import { roleAdmin, roleLogist, roleWhOperator } from '@/helpers/user.roles.js'
+import { roleAdmin, roleLogist, roleWhOperator, roleWhManager, roleShiftLead } from '@/helpers/user.roles.js'
 
 const altaOnline = ref(null)
 vi.mock('@/composables/useAltaStatus.js', () => ({ useAltaStatus: () => altaOnline }))
@@ -69,6 +69,7 @@ const router = createRouter({
     { path: '/parcelsevents', component: { template: '<div>Parcel Events</div>' } },
     { path: '/registersevents', component: { template: '<div>Register Events</div>' } },
     { path: '/scanjobs', component: { template: '<div>Scanjobs</div>' } },
+    { path: '/inventory', component: { template: '<div>Inventory</div>' } },
     { path: '/warehouses', component: { template: '<div>Warehouses</div>' } },
     { path: '/registerstatuses', component: { template: '<div>Register Statuses</div>' } },
     { path: '/hotkeyactionschemes', component: { template: '<div>Hotkey Action Schemes</div>' } },
@@ -158,6 +159,18 @@ describe('App navigation for registers', () => {
       expect(indicator.classes()).toContain(color)
       expect(indicator.attributes('aria-label')).toBe(label)
       expect(tooltip.getAttribute('data-tooltip')).toBe(label)
+    }
+    wrapper.unmount()
+  })
+
+  it('restricts the inventory link to administrators even inside the warehouse menu', async () => {
+    const wrapper = mountApp()
+    expect(wrapper.get('a[href="/inventory"]').text()).toBe('Инвентаризация')
+    for (const roles of [[roleWhOperator, roleLogist], [roleShiftLead], [roleWhManager], [roleWhOperator]]) {
+      authStore.user.roles = roles
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('a[href="/inventory"]').exists()).toBe(false)
+      expect(wrapper.find('a[href="/scanjobs"]').exists()).toBe(true)
     }
     wrapper.unmount()
   })

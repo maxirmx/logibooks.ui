@@ -106,6 +106,12 @@ const router = createRouter({
       meta: { reqWhRole: true }
     },
     {
+      path: '/inventory',
+      name: 'Инвентаризация',
+      component: () => import('@/lists/Inventory_List.vue'),
+      meta: { reqAdmin: true }
+    },
+    {
       path: '/scanjobs',
       name: 'Задания на сканирование',
       component: () => import('@/views/Scanjobs_View.vue'),
@@ -632,7 +638,7 @@ const router = createRouter({
         const rawMode = route.query.mode
         const queryMode = typeof rawMode === 'string' ? rawMode : undefined
         const mode = validModes.includes(queryMode) ? queryMode : OP_MODE_PAPERWORK
-        return { id: Number(route.params.id), mode }
+        return { id: Number(route.params.id), mode, returnUrl: normalizeInternalReturnUrl(route.query.returnUrl) }
       },
       meta: { reqLogistOrSrLogist: true, hideSidebar: true }
     },

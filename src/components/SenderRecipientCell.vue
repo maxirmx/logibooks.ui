@@ -8,11 +8,13 @@ import { getCompanyDisplayName } from '@/helpers/register.display.helpers.js'
 
 const props = defineProps({
   item: { type: Object, required: true },
-  companies: { type: Array, default: () => [] }
+  companies: { type: Array, default: () => [] },
+  sender: { type: String, default: undefined },
+  recipient: { type: String, default: undefined }
 })
 
-const senderName = computed(() => getCompanyDisplayName(props.companies, props.item?.senderId))
-const recipientName = computed(() => getCompanyDisplayName(props.companies, props.item?.recipientId))
+const senderName = computed(() => props.sender || getCompanyDisplayName(props.companies, props.item?.senderId))
+const recipientName = computed(() => props.recipient || getCompanyDisplayName(props.companies, props.item?.recipientId))
 </script>
 
 <template>

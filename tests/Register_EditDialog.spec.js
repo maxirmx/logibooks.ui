@@ -9,6 +9,7 @@ import { ref, nextTick } from 'vue'
 import * as Yup from 'yup'
 import { createPinia, setActivePinia } from 'pinia'
 import RegisterEditDialog from '@/dialogs/Register_EditDialog.vue'
+import RegisterEditView from '@/views/Register_EditView.vue'
 import { rememberRegisterUploadDraft, getRegisterUploadDraft, clearRegisterUploadDraft } from '@/helpers/register.upload.recovery.js'
 import { defaultGlobalStubs, createMockStore } from './helpers/test-utils.js'
 import router from '@/router'
@@ -1925,6 +1926,20 @@ describe('Register_EditDialog', () => {
       expect(mockItem.value.senderId).toBe(companyId)
       wrapper.unmount()
     })
+  })
+
+  it.each(['save', 'cancel'])('returns a batch opened from inventory to that report on %s', async action => {
+    const wrapper = mount(RegisterEditView, {
+      props: { id: 1, mode: 'modeWarehouse', returnUrl: '/inventory?view=all#batch' },
+      global: { stubs: { ...defaultGlobalStubs, Form: FormStub, Field: FieldStub, ErrorDialog: ErrorDialogStub } }
+    })
+    await resolveAll()
+    const dialog = wrapper.getComponent(RegisterEditDialog)
+    if (action === 'save') await dialog.vm.onSubmit({ invoiceNumber: 'entered' })
+    else await dialog.vm.cancelEditing()
+    expect(update).toHaveBeenCalledTimes(action === 'save' ? 1 : 0)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/inventory?view=all#batch')
+    wrapper.unmount()
   })
 
   describe('restriction confirmation during save', () => {

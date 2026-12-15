@@ -93,6 +93,16 @@ describe('router guards', () => {
     expect(router.currentRoute.value.path).toBe('/login')
   })
 
+  it('passes safe inventory return URLs to the register editor with its usual access guard', () => {
+    const route = router.resolve('/register/edit/8?mode=modeWarehouse&returnUrl=%2Finventory')
+    const props = route.matched.at(-1).props.default
+    expect(route.meta.reqLogistOrSrLogist).toBe(true)
+    expect(props(route)).toEqual({ id: 8, mode: OP_MODE_WAREHOUSE, returnUrl: '/inventory' })
+    expect(props({ ...route, query: { returnUrl: '//outside.test' } })).toEqual({
+      id: 8, mode: OP_MODE_PAPERWORK, returnUrl: null
+    })
+  })
+
   it('loads the decisions view for the current report and keeps its role guard', async () => {
     authStore.user = { id: 1 }
     authStore.isSrLogistPlus = true
@@ -121,6 +131,18 @@ describe('router guards', () => {
     authStore.isSrLogistPlus = false
     await router.push('/registers/12/customs-decisions')
     expect(router.currentRoute.value.path).toBe('/login')
+  })
+
+  it('guards direct inventory navigation even with warehouse access', async () => {
+    authStore.user = { id: 1 }
+    authStore.hasWhRole = true
+    authStore.isAdmin = false
+    await router.push('/inventory')
+    expect(router.currentRoute.value.path).toBe('/login')
+    authStore.isAdmin = true
+    await router.push('/inventory')
+    expect(router.currentRoute.value.path).toBe('/inventory')
+    expect(router.currentRoute.value.meta.reqAdmin).toBe(true)
   })
 
   it('requires a warehouse role for print settings and preserves its return route', async () => {

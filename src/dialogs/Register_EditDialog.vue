@@ -49,7 +49,8 @@ const DEFAULT_INCOTERMS_CODE = 2 // CPT
 const props = defineProps({
   id: { type: Number, required: false },
   create: { type: Boolean, default: false },
-  mode: { type: String, default: OP_MODE_PAPERWORK }
+  mode: { type: String, default: OP_MODE_PAPERWORK },
+  returnUrl: { type: String, default: null }
 })
 
 const alertStore = useAlertStore()
@@ -73,6 +74,7 @@ const { warehouses } = storeToRefs(warehousesStore)
 const registerStatusesStore = useRegisterStatusesStore()
 
 const returnUrl = computed(() => {
+  if (props.returnUrl) return props.returnUrl
   return props.mode ? `/registers?mode=${props.mode}` : '/registers'
 })
 

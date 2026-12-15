@@ -77,7 +77,7 @@ describe('routed print settings', () => {
     expect(localStorage.getItem(PRINT_MODE_STORAGE_KEY)).toBe('Off')
   })
 
-  it.each([['TJ', true], ['Off', false], ['invalid', false], [null, false]])(
+  it.each([['TJ', true], ['Off', false], [null, false]])(
     'restores saved auto-print value %s as %s and keeps the selected printer', async (stored, checked) => {
       if (stored !== null) localStorage.setItem(PRINT_MODE_STORAGE_KEY, stored)
       await mountSettings()

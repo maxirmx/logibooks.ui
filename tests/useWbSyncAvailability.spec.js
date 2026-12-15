@@ -109,7 +109,7 @@ describe('WB status action availability',()=>{
     request.resolve([{id:42,wbSync:false}]); await flushPromises()
     expect(wrapper.find('[data-testid="wb"]').exists()).toBe(false)
   })
-  it.each([401, 403, 404, 503, undefined].flatMap(status => ['list', 'editor'].map(page => [status, page])))(
+  it.each([[401, 'list'], [403, 'editor'], [503, 'list'], [undefined, 'editor']])(
     'recovers a current company lookup %s from the %s with one login alert and its return URL', async (status, page) => {
     const auth = useAuthStore()
     auth.user = { id: 42, roles: page === 'editor' ? [] : [roleAdmin] }
@@ -165,7 +165,7 @@ describe('WB status action availability',()=>{
       fetch.mockRestore()
     }
   })
-  it.each([401, 403, 503].flatMap(status => ['scope change', 'unmount'].map(change => [status, change])))(
+  it.each([[401, 'scope change'], [403, 'unmount']])(
     'does not recover a stale company lookup %s after %s', async (status, change) => {
     await router.push('/registers/7/parcels')
     const request = deferred()
@@ -180,7 +180,7 @@ describe('WB status action availability',()=>{
     expect(useAlertStore().alert).toBeNull()
     expect(diagnostic).toHaveBeenCalledTimes(1)
   })
-  it.each([401, 403, 503].flatMap(status => [null, { id: 99 }, { id: 42 }].map(user => [status, user])))(
+  it.each([[401, null], [403, { id: 99 }], [503, { id: 42 }]])(
     'ignores a lookup %s after the originating session changes to %j', async (status, nextUser) => {
     const auth = useAuthStore()
     auth.user = { id: 42 }

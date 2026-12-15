@@ -126,6 +126,8 @@ const fieldLabels = {
   TheOtherCompanyId: 'Контрагент',
   InvoiceNumber: 'Номер ТСД',
   InvoiceDate: 'Дата ТСД',
+  DO1ReportNumber: 'Номер ДО1',
+  DO1ReportDate: 'Дата ДО1',
   TheOtherCountryCode: 'Страна',
   DepartureAirportId: 'Аэропорт отправления',
   ArrivalAirportId: 'Аэропорт прибытия',

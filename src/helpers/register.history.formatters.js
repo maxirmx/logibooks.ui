@@ -103,11 +103,17 @@ export function formatRegisterHistoryValue(
       return resolveReference(value, getWarehouseName, 'Неизвестный склад')
     case 'DTime':
       return formatDateTime(value)
+    case 'DO1ReportNumber':
+      return value
     case 'InvoiceDate':
+    case 'DO1ReportDate':
     case 'WarehouseArrivalDate':
     case 'DecDate':
     case 'ReleaseDate':
-      return formatDate(value)
+      // DateOnly values are calendar dates, independent of the browser time zone.
+      return /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? value.split('-').reverse().join('.')
+        : formatDate(value)
     default:
       if (value === 'True' || value === 'true') return 'Да'
       if (value === 'False' || value === 'false') return 'Нет'

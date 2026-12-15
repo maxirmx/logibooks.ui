@@ -1034,8 +1034,8 @@ describe('Register_EditDialog', () => {
     )
   })
 
-  describe('Alta integration with real form controls', () => {
-    async function openAltaEditor(saved = {}, create = false) {
+  describe('register information with real form controls', () => {
+    async function openRegisterEditor(saved = {}, create = false) {
       mockItem.value = { ...baseRegisterItem, ...saved }
       mockOps.value.altaDatabaseNames = ['Alta-East', 'Alta-West']
       const wrapper = mount({
@@ -1046,8 +1046,65 @@ describe('Register_EditDialog', () => {
       return wrapper
     }
 
+    it.each([1, 10, 31, 60])('hides and omits ДО1 for procedure %i', async (customsProcedureCode) => {
+      const pending = createDeferred()
+      airportsStore.getAll.mockReturnValueOnce(pending.promise)
+      const saved = { customsProcedureCode, warehouseId: 10, do1ReportNumber: '001', do1ReportDate: '2026-12-01' }
+      const wrapper = await openRegisterEditor(saved)
+      expect(wrapper.find('#do1ReportNumber').exists()).toBe(false)
+      expect(wrapper.find('#do1ReportDate').exists()).toBe(false)
+      pending.resolve()
+      await resolveAll()
+      expect(wrapper.find('#do1ReportNumber').exists()).toBe(false)
+      expect(wrapper.find('#do1ReportDate').exists()).toBe(false)
+      const payload = wrapper.findComponent(RegisterEditDialog).vm.prepareRegisterPayload(saved)
+      expect(payload.customsProcedureCode).toBe(customsProcedureCode)
+      expect(payload).not.toHaveProperty('do1ReportNumber')
+      expect(payload).not.toHaveProperty('do1ReportDate')
+    })
+
+    it('shows ДО1 only for ordinary import and preserves calendar dates and leading zeros', async () => {
+      const wrapper = await openRegisterEditor({
+        customsProcedureCode: CUSTOMS_PROCEDURE_IMPORT,
+        do1ReportNumber: '001',
+        do1ReportDate: '2026-12-01'
+      })
+      const number = wrapper.get('#do1ReportNumber')
+      const date = wrapper.get('#do1ReportDate')
+      expect(number.element.value).toBe('001')
+      expect(date.element.value).toBe('2026-12-01')
+      const message = 'Проверьте номер отчёта ДО1'
+      update.mockRejectedValueOnce(Object.assign(new Error(message), { status: 400, data: {
+        msg: 'Ошибка проверки данных', errors: { do1ReportNumber: [message] }
+      } }))
+      await number.setValue(' 002/A ')
+      await date.setValue('2026-12-02')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({
+        do1ReportNumber: '002/A', do1ReportDate: '2026-12-02'
+      })))
+      await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe(message))
+      expect(router.push).not.toHaveBeenCalled()
+      expect(number.element.value).toBe(' 002/A ')
+      expect(date.element.value).toBe('2026-12-02')
+      await number.setValue('')
+      await date.setValue('')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith(1, expect.objectContaining({
+        do1ReportNumber: '', do1ReportDate: null
+      })))
+      await vi.waitFor(() => expect(router.push).toHaveBeenCalledTimes(1))
+      const dialog = wrapper.findComponent(RegisterEditDialog)
+      await wrapper.get('#customsProcedureCode').setValue(String(CUSTOMS_PROCEDURE_EXPORT))
+      expect(wrapper.find('#do1ReportNumber').exists()).toBe(false)
+      expect(wrapper.find('#do1ReportDate').exists()).toBe(false)
+      const payload = dialog.vm.prepareRegisterPayload({ do1ReportNumber: '001', do1ReportDate: '2026-12-01' })
+      expect(payload).not.toHaveProperty('do1ReportNumber')
+      expect(payload).not.toHaveProperty('do1ReportDate')
+    })
+
     it('reveals a rejected selection, preserves edits and retries with a new database', async () => {
-      const wrapper = await openAltaEditor({ altaDatabaseName: 'Retired' })
+      const wrapper = await openRegisterEditor({ altaDatabaseName: 'Retired' })
       const toggle = wrapper.get('[data-testid="register-alta-toggle"]')
       await toggle.trigger('click')
       const select = wrapper.get('#altaDatabaseName')

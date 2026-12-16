@@ -290,6 +290,44 @@ const details = { success: false, missingHeaders: [], missingColumns: [] }
       expect(final.blob).toHaveBeenCalledTimes(status === 200 ? 1 : 0)
     })
 
+    it('waits for the progress decision before the next GET and handles an immediately cancelled job', async () => {
+      let resume
+      const decision = new Promise(resolve => { resume = resolve })
+      global.fetch = vi.fn().mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ handleId: 'job' }) })
+        .mockResolvedValueOnce({ ok: true, status: 204 })
+      const work = fetchWrapper.downloadFile(baseUrl + '/xml-archives/job', 'archive.zip', {
+        pollAccepted: true, pollIntervalMs: 0, onProgress: () => decision
+      })
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+      resume()
+      await expect(work).resolves.toBe(false)
+      global.fetch = vi.fn().mockResolvedValueOnce({ ok: true, status: 204 })
+      await expect(fetchWrapper.downloadFile(baseUrl + '/xml-archives/job', 'archive.zip', { pollAccepted: true })).resolves.toBe(false)
+      expect(URL.createObjectURL).not.toHaveBeenCalled()
+    })
+
+    it.each(['transport', 'body', 'unavailable'])('retries the first handle status request until cancellation cleanup finishes (%s)', async failure => {
+      const statusUrl = baseUrl + '/xml-archives/job-1'
+      const firstPoll = Promise.withResolvers()
+      let cancelling = false
+      global.fetch = vi.fn().mockImplementationOnce(() => firstPoll.promise)
+        .mockResolvedValueOnce({ ok: true, status: 204 })
+      const retryPoll = vi.fn(error => cancelling && (!error.status || error.status === 503 || error.cause instanceof TypeError))
+      const work = fetchWrapper.downloadFile(statusUrl, 'archive.zip', {
+        pollAccepted: true, pollIntervalMs: 1, retryPoll
+      })
+      expect(global.fetch).toHaveBeenCalledOnce()
+      cancelling = true
+      if (failure === 'transport') firstPoll.reject(new TypeError('Failed to fetch'))
+      else if (failure === 'body') firstPoll.resolve({ ok: true, status: 202, json: async () => { throw new TypeError('Failed to read body') } })
+      else firstPoll.resolve({ ok: false, status: 503, text: async () => JSON.stringify({ msg: 'Сервер временно недоступен' }) })
+      await expect(work).resolves.toBe(false)
+      expect(retryPoll).toHaveBeenCalledOnce()
+      expect(global.fetch.mock.calls.map(([url]) => url)).toEqual([statusUrl, statusUrl])
+      expect(global.document.createElement).not.toHaveBeenCalled()
+    })
+
     it('keeps polling the same handle after status failures during cancellation', async () => {
       const startUrl = baseUrl + '/generate'
       const statusUrl = baseUrl + '/xml-archives/job-1'

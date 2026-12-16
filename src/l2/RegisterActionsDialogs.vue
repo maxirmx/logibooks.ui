@@ -64,5 +64,8 @@ const onValidationDialogUpdate = (value) => {
     :cancel-disabled="xmlDialog?.cancelDisabled"
     :cancelling="xmlDialog?.cancelling"
     @cancel="cancelXmlArchive"
+    @confirm="xmlDialog?.confirm()"
+    @decline="xmlDialog?.decline()"
+    @close="xmlDialog?.close()"
   />
 </template>

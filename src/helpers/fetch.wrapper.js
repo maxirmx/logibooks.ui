@@ -367,7 +367,7 @@ async function downloadFile(fileUrl, defaultFilename, options = {}) {
   }
   const fetchBlob = requestBlob(method)
   const pollIntervalMs = Math.max(0, Number(options.pollIntervalMs ?? 1000) || 0)
-  let pollUrl = null
+  let pollUrl = options.pollAccepted === true && !options.getPollUrl ? fileUrl : null
   let polling = false
   let response
   for (;;) {
@@ -382,6 +382,7 @@ async function downloadFile(fileUrl, defaultFilename, options = {}) {
     } catch (error) {
       // A transient status failure cannot tell us whether cancellation finished. Check the same handle again.
       if (!pollUrl || !options.retryPoll?.(error)) throw error
+      polling = true
       continue
     }
 
@@ -404,12 +405,12 @@ async function downloadFile(fileUrl, defaultFilename, options = {}) {
     }
 
     if (typeof options.onProgress === 'function') {
-      options.onProgress(progress)
+      if (await options.onProgress(progress) === false) return false
     }
     polling = true
   }
 
-  if (pollUrl && response.status === 204) return false
+  if (options.pollAccepted === true && response.status === 204) return false
 
   let filename = defaultFilename
   const disposition = response.headers.get('Content-Disposition')

@@ -66,6 +66,7 @@ const actionStub = {
 }
 const stubs = {
   ActionButton: actionStub,
+  VDialog: { props: ['modelValue'], template: '<div v-if="modelValue" role="dialog"><slot /></div>' },
   VTooltip: { template: '<span><slot name="activator" :props="{}" /><slot /></span>' },
   'font-awesome-icon': true,
   FeacnCodeSearch: true,
@@ -124,6 +125,38 @@ it.each([
   expect(transport.put).not.toHaveBeenCalled()
   expect(transport.downloadFile).not.toHaveBeenCalled()
   expect(confirm).not.toHaveBeenCalled()
+})
+
+it.each(editors)('shows a blocking exclusion dialog in the %s editor and allows retry after closing', async (_name, Editor, type) => {
+  registerType = type
+  const message = 'Посылка была исключена из таможенного оформления'
+  const failure = Object.assign(new Error(message), {
+    status: 409, data: { msg: message, code: 'ParcelExcludedFromCustomsClearance', errors: {} }
+  })
+  transport.downloadFile.mockRejectedValueOnce(failure).mockResolvedValueOnce(true)
+  const wrapper = mountEditor(Editor)
+  await settle()
+  await input(wrapper).setValue('Изменённый товар')
+  await action(wrapper, 'Сохранить и выгрузить XML накладную').trigger('click')
+  await settle()
+
+  const dialog = wrapper.findComponent({ name: 'ErrorDialog' })
+  expect(dialog.props('show')).toBe(true)
+  expect(wrapper.findComponent({ name: 'ParcelHeaderActionsBar' }).props('disabled')).toBe(true)
+  expect(wrapper.get('[role="dialog"]').text()).toContain(message)
+  expect(useAlertStore().alert).toBeNull()
+  expect(router.push).not.toHaveBeenCalled()
+  expect(input(wrapper).element.value).toBe('Изменённый товар')
+  const close = wrapper.get('[data-testid="error-dialog-close"]').element
+  expect(close.textContent).toContain('Закрыть')
+  close.click()
+  await settle()
+  expect(wrapper.findComponent({ name: 'ErrorDialog' }).exists()).toBe(false)
+  expect(wrapper.findComponent({ name: 'ParcelHeaderActionsBar' }).props('disabled')).toBe(false)
+  await action(wrapper, 'Сохранить и выгрузить XML накладную').trigger('click')
+  await settle()
+  expect(transport.downloadFile).toHaveBeenCalledTimes(2)
+  expect(router.push).not.toHaveBeenCalled()
 })
 
 beforeEach(() => {
@@ -276,7 +309,7 @@ describe.each(editors)('%s editor with real forms and stores', (_name, component
     await settle()
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(transport.downloadFile).toHaveBeenCalledExactlyOnceWith(
-      'http://test/api/parcels/3/generate?applyWeightCorrection=true', expect.any(String)
+      'http://test/api/parcels/3/generate?applyWeightCorrection=true', expect.any(String), { method: 'POST' }
     )
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(input(wrapper).element.value).toBe('Draft for XML')

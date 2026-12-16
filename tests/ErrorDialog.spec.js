@@ -3,7 +3,7 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ErrorDialog from '@/l2/ErrorDialog.vue'
 
@@ -28,8 +28,11 @@ const stubs = {
   'v-btn': VButtonStub
 }
 
+const wrappers = []
+afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
+
 function mountDialog(props = {}) {
-  return mount(ErrorDialog, {
+  const wrapper = mount(ErrorDialog, {
     props: {
       show: true,
       title: 'Ошибка загрузки файла реестра',
@@ -38,9 +41,21 @@ function mountDialog(props = {}) {
     },
     global: { stubs }
   })
+  wrappers.push(wrapper)
+  return wrapper
 }
 
 describe('ErrorDialog', () => {
+  it.each(['Enter', 'Escape'])('dismisses an initially visible dialog with %s and cleans up its listener', key => {
+    const close = vi.fn()
+    const wrapper = mountDialog({ onClose: close })
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+    expect(close).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
   it('uses a compact responsive layout and shows the summary with import details', () => {
     const wrapper = mountDialog({
       missingHeaders: ['Неизвестный столбец'],

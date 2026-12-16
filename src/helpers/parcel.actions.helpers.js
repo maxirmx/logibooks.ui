@@ -119,7 +119,7 @@ export async function approveParcel(
  * @param {string|Function} params.filenameOrGenerator - Either a filename string or a function that returns filename
  * @returns {Promise<boolean>}
  */
-export async function generateXml(item, parcelsStore, filenameOrGenerator, { confirm = null, register = null } = {}) {
+export async function generateXml(item, parcelsStore, filenameOrGenerator, { confirm = null, register = null, errorDialog = null } = {}) {
   const alertStore = useAlertStore()
   if (register?.readOnly === true || item.value?.readOnly === true) return false
   if (register?.derivedTotalsPending === true) {
@@ -147,6 +147,10 @@ export async function generateXml(item, parcelsStore, filenameOrGenerator, { con
     return true
   } catch (error) {
     parcelsStore.error = getErrorMessage(error, 'Ошибка при генерации XML')
+    if (error?.data?.code === 'ParcelExcludedFromCustomsClearance' && errorDialog) {
+      errorDialog.value = parcelsStore.error
+      return false
+    }
     reportError(error, { context: 'parcel XML generation' })
     alertStore.error(error, { fallback: 'Ошибка при генерации XML' })
     return false

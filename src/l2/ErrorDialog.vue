@@ -48,7 +48,7 @@ watch(() => props.show, (newValue) => {
   } else {
     document.removeEventListener('keydown', handleKeydown)
   }
-})
+}, { immediate: true })
 
 // Cleanup on unmount
 onUnmounted(() => {

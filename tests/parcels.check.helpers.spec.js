@@ -68,6 +68,20 @@ describe('parcels.check.helpers', () => {
 
   describe('Status Check Functions', () => {
     describe('getCheckStatusClass', () => {
+      it.each([
+        [SWCheckStatus.Approved, 'is-approved'],
+        [SWCheckStatus.ApprovedInherited, 'is-approved-with-inheritance'],
+        [SWCheckStatus.ApprovedWithExcise, 'is-approved-with-excise'],
+        [SWCheckStatus.ApprovedWithNotification, 'is-approved-with-notification']
+      ])('prioritizes TN VED issues over SW approval %i', (sw, approvedClass) => {
+        const clean = CheckStatusCode.fromParts(FCCheckStatus.NoIssues, sw)
+        expect(getCheckStatusClass(clean.value)).toBe(approvedClass)
+        expect(clean.toString()).toContain('Ок ТН ВЭД')
+        const restricted = CheckStatusCode.withFC(clean, FCCheckStatus.IssueFeacnCode)
+        expect(getCheckStatusClass(restricted.value)).toBe('has-issues')
+        expect(restricted.toString()).toBe(clean.toString().replace('Ок ТН ВЭД', 'Стоп ТН ВЭД'))
+      })
+
       it('returns "is-approved-with-excise" for approved with excise status', () => {
         expect(getCheckStatusClass(CheckStatusCode.ApprovedWithExcise.value)).toBe(
           'is-approved-with-excise'

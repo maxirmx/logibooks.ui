@@ -33,6 +33,7 @@ import { CheckStatusCode } from '@/helpers/check.status.code.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
 import OzonFormField from '@/components/OzonFormField.vue'
 import ParcelHeaderActionsBar from '@/components/ParcelHeaderActionsBar.vue'
+import ErrorDialog from '@/l2/ErrorDialog.vue'
 import PassportNumberWithActions from '@/components/PassportNumberWithActions.vue'
 import ParcelWeightAutoField from '@/components/ParcelWeightAutoField.vue'
 import ParcelStatusSection from '@/components/ParcelStatusSection.vue'
@@ -120,6 +121,7 @@ const { phase: initializationPhase, ready: editorReady } = useParcelEditorState(
 })
 
 const confirm = useAppConfirm()
+const xmlGenerationError = ref('')
 const { imageOverlayOpen, imageUrl, imageLoading, openImageOverlay, closeImageOverlay } =
   useParcelImageOverlay(parcelsStore, alertStore)
 
@@ -533,7 +535,7 @@ async function generateXml(values) {
       item,
       parcelsStore,
       String(item.value?.postingNumber || '').padStart(20, '0'),
-      { confirm, register: registerItem.value }
+      { confirm, register: registerItem.value, errorDialog: xmlGenerationError, isComponentMounted }
     )
     if (!generated) return false
     await parcelsStore.getById(currentParcelId.value)
@@ -603,7 +605,7 @@ async function onLookup(values, setFieldValue) {
         </h1>
         <!-- Action buttons moved inside Form scope -->
         <ParcelHeaderActionsBar
-          :disabled="isSubmitting || runningAction || loading"
+          :disabled="isSubmitting || runningAction || loading || !!xmlGenerationError"
           :mutation-disabled="!editorReady || readOnly"
           :actions-disabled="!editorReady || markedByPartnerActionsDisabled"
           :download-disabled="
@@ -871,6 +873,7 @@ async function onLookup(values, setFieldValue) {
     :loading="imageLoading"
     @close="closeImageOverlay"
   />
+  <ErrorDialog v-if="xmlGenerationError" :show="true" :message="xmlGenerationError" @close="xmlGenerationError = ''" />
 </template>
 
 <style scoped>

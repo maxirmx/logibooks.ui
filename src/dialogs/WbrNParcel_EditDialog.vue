@@ -44,6 +44,7 @@ import {
 import WbrNFormField from '@/components/WbrNFormField.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import ParcelHeaderActionsBar from '@/components/ParcelHeaderActionsBar.vue'
+import ErrorDialog from '@/l2/ErrorDialog.vue'
 import PassportNumberWithActions from '@/components/PassportNumberWithActions.vue'
 import ParcelWeightAutoField from '@/components/ParcelWeightAutoField.vue'
 import ParcelStatusSection from '@/components/ParcelStatusSection.vue'
@@ -120,6 +121,7 @@ const { phase: initializationPhase, ready: editorReady } = useParcelEditorState(
 })
 
 const confirm = useAppConfirm()
+const xmlGenerationError = ref('')
 const { imageOverlayOpen, imageUrl, imageLoading, openImageOverlay, closeImageOverlay } =
   useParcelImageOverlay(parcelsStore, alertStore)
 
@@ -596,6 +598,8 @@ async function generateXml(values) {
 
     const generated = await generateXmlHelper(item, parcelsStore, String(item.value?.shk || '').padStart(20, '0'), {
       confirm,
+      errorDialog: xmlGenerationError,
+      isComponentMounted,
       register: registersStore.item
     })
     if (!generated) return false
@@ -695,7 +699,7 @@ async function showHistory() {
         </h1>
         <!-- Action buttons moved inside Form scope -->
         <ParcelHeaderActionsBar
-          :disabled="isSubmitting || runningAction || loading"
+          :disabled="isSubmitting || runningAction || loading || !!xmlGenerationError"
           :actions-disabled="!editorReady || markedByPartnerActionsDisabled"
           :mutation-disabled="!editorReady || readOnly"
           :download-disabled="
@@ -944,6 +948,7 @@ async function showHistory() {
     :loading="imageLoading"
     @close="closeImageOverlay"
   />
+  <ErrorDialog v-if="xmlGenerationError" :show="true" :message="xmlGenerationError" @close="xmlGenerationError = ''" />
 </template>
 
 <style scoped>

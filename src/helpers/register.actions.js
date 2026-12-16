@@ -14,7 +14,7 @@ import {
   getWeightCorrection,
   WEIGHT_CORRECTION_CHOICE
 } from '@/helpers/weight.correction.helpers.js'
-import { reportError } from '@/helpers/error.helpers.js'
+import { getErrorMessage, reportError } from '@/helpers/error.helpers.js'
 import {
   buildFinishPassportCheckWarning,
   buildRestartPassportCheckWarning
@@ -569,12 +569,16 @@ export function useRegisterHeaderActions({
   }
 
   async function cancelXmlArchive() {
-    const run = xmlRun.value
+    return cancelXmlArchiveRun(xmlRun.value)
+  }
+
+  async function cancelXmlArchiveRun(run) {
     if (!run?.handleId || !ownsXmlRun(run) || xmlDialog.cancelling) return
 
     xmlDialog.cancelling = true
     try {
       await registersStore.cancelXmlArchive(run.handleId)
+      return true
     } catch (error) {
       if (ownsXmlRun(run)) {
         xmlDialog.cancelling = run.serverCancelling
@@ -582,11 +586,65 @@ export function useRegisterHeaderActions({
       } else {
         reportError(error, { context: 'XML archive cancellation after navigation' })
       }
+      return false
     }
+  }
+
+  xmlDialog.confirm = async () => {
+    const run = xmlRun.value
+    if (!run?.waitingConfirmation || !ownsXmlRun(run) || run.deciding || run.acknowledge) return
+    run.deciding = true
+    run.confirmationError = null
+    xmlDialog.cancelDisabled = true
+    try {
+      await registersStore.continueXmlArchive(run.registerId, run.handleId)
+      if (!ownsXmlRun(run) || run.acknowledge) return
+      run.confirmed = true
+      actionDialogState.mode = 'progress'
+      run.waitingConfirmation = false
+    } catch (error) {
+      if (!ownsXmlRun(run) || run.acknowledge) return
+      if (error?.status === 403 || error?.status === 404) {
+        run.pendingContinuationError = null
+        return
+      }
+      if (error?.status >= 400 && error.status < 500 && error?.data?.code) {
+        run.confirmationError = error
+        await cancelXmlArchiveRun(run)
+      } else {
+        // Polling reconciles lost responses. Access loss ends this client's flow;
+        // it must not cancel an operation another authorized holder can continue.
+        run.pendingContinuationError = error
+      }
+    } finally {
+      run.deciding = false
+      if (ownsXmlRun(run)) xmlDialog.cancelDisabled = !run.handleId
+    }
+  }
+
+  xmlDialog.decline = async () => {
+    const run = xmlRun.value
+    if (!run?.waitingConfirmation || !ownsXmlRun(run) || run.deciding || run.acknowledge) return
+    run.deciding = true
+    if (await cancelXmlArchiveRun(run)) {
+      if (!ownsXmlRun(run) || run.acknowledge) return
+      actionDialogState.mode = 'progress'
+      run.waitingConfirmation = false
+    } else {
+      run.deciding = false
+    }
+  }
+
+  xmlDialog.close = () => {
+    const run = xmlRun.value
+    if (!run?.acknowledge || !ownsXmlRun(run)) return
+    hideActionDialog()
+    run.acknowledge()
   }
 
   function releaseXmlRun(run) {
     if (xmlRun.value !== run) return
+    run.acknowledge?.()
     xmlRun.value = null
     if (run.cancelAlertId != null) alertStore.dismiss(run.cancelAlertId)
     Object.assign(xmlDialog, { cancellable: false, cancelDisabled: true, cancelling: false })
@@ -621,30 +679,62 @@ export function useRegisterHeaderActions({
       showActionDialog(operation)
       const downloaded = await action(register, applyWeightCorrection, {
         isCancelling: () => ownsRun() && xmlDialog.cancelling,
-        onProgress: ({ handleId, total, processed, cancelling }) => {
-          if (!ownsRun()) return
+        onProgress: async ({ handleId, total, processed, cancelling, stage, percent, message }) => {
+          if (!ownsRun()) return false
           if (cancelling === true) {
             run.serverCancelling = true
             xmlDialog.cancelling = true
           }
           const previousHandle = run.handleId
           run.handleId = handleId
-          xmlDialog.cancelDisabled = !handleId
+          xmlDialog.cancelDisabled = !handleId || !!run.deciding
+          actionDialogState.stage = stage ?? ''
+          if (Number.isFinite(percent)) actionDialogState.percent = Math.max(actionDialogState.percent ?? 0, percent)
+          if (stage === 'awaitingConfirmation' && !run.confirmed && !run.serverCancelling && !xmlDialog.cancelling) {
+            if (run.pendingContinuationError) {
+              run.cancelAlertId = alertStore.error(run.pendingContinuationError, { fallback: 'Не удалось получить подтверждение продолжения выгрузки. Повторите попытку.' })
+              run.pendingContinuationError = null
+            }
+            actionDialogState.mode = 'confirmation'
+            actionDialogState.message = message
+            run.waitingConfirmation = true
+            return
+          }
+          if (stage && stage !== 'awaitingConfirmation') {
+            run.pendingContinuationError = null
+            if (run.waitingConfirmation) run.confirmed = true
+            run.waitingConfirmation = false
+            actionDialogState.mode = 'progress'
+          }
+          if (Number.isFinite(percent)) return
           if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(processed) || processed < 0) return
-          const percent = Math.min(99, Math.floor(processed / total * 100))
+          const legacyPercent = Math.min(99, Math.floor(processed / total * 100))
           actionDialogState.percent = handleId === previousHandle
-            ? Math.max(actionDialogState.percent ?? 0, percent)
-            : percent
+            ? Math.max(actionDialogState.percent ?? 0, legacyPercent)
+            : legacyPercent
         }
       })
-      if (downloaded !== false && ownsRun()) {
-        if (actionDialogState.percent !== null) actionDialogState.percent = 100
+      if (run.confirmationError) throw run.confirmationError
+      if (ownsRun()) {
+        if (downloaded !== false && actionDialogState.percent !== null) actionDialogState.percent = 100
         refreshingRegister = true
         await registersStore.refreshDerived(run.registerId)
       }
     } catch (error) {
-      if (ownsRun()) alertStore.error(error, { fallback: refreshingRegister ? 'Не удалось обновить данные реестра' : 'Не удалось сформировать XML архив' })
-      else reportError(error, { context: 'XML archive download after navigation' })
+      if (ownsRun() && (run.confirmationError === error || error?.data?.code?.startsWith('RegisterXml'))) {
+        const acknowledgement = new Promise(resolve => { run.acknowledge = resolve })
+        actionDialogState.mode = 'error'
+        actionDialogState.message = getErrorMessage(error, 'Не удалось сформировать XML архив')
+        try { await registersStore.refreshDerived(run.registerId) }
+        catch (refreshError) { reportError(refreshError, { context: 'Register refresh after XML preflight failure' }) }
+        if (ownsRun()) await acknowledgement
+      } else if (ownsRun()) {
+        if (error?.data?.details?.finished === true) {
+          try { await registersStore.refreshDerived(run.registerId) }
+          catch (refreshError) { reportError(refreshError, { context: 'Register refresh after XML generation failure' }) }
+        }
+        alertStore.error(error, { fallback: refreshingRegister ? 'Не удалось обновить данные реестра' : 'Не удалось сформировать XML архив' })
+      } else reportError(error, { context: 'XML archive download after navigation' })
     } finally {
       releaseXmlRun(run)
     }

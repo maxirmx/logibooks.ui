@@ -32,6 +32,9 @@ export function createActionDialogState() {
     show: false,
     operation: null,
     title: '',
+    mode: 'progress',
+    message: '',
+    stage: '',
     percent: null
   })
 }
@@ -45,6 +48,9 @@ export function useActionDialog({
   function showActionDialog(operation, customTitle) {
     actionDialogState.operation = operation ?? null
     actionDialogState.title = customTitle ?? titles?.[operation] ?? DEFAULT_TITLE
+    actionDialogState.mode = 'progress'
+    actionDialogState.message = ''
+    actionDialogState.stage = ''
     actionDialogState.percent = null
     actionDialogState.show = true
   }

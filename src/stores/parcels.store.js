@@ -623,7 +623,7 @@ export const useParcelsStore = defineStore('parcels', () => {
         filename = `IndPost_${filename}.xml`
       }
       const query = applyWeightCorrection === true ? '?applyWeightCorrection=true' : ''
-      return await fetchWrapper.downloadFile(`${baseUrl}/${id}/generate${query}`, filename)
+      return await fetchWrapper.downloadFile(`${baseUrl}/${id}/generate${query}`, filename, { method: 'POST' })
     } catch (err) {
       error.value = err?.message || 'Ошибка при выгрузке накладной для посылки'
       throw err

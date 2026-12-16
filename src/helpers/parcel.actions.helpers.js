@@ -119,13 +119,19 @@ export async function approveParcel(
  * @param {string|Function} params.filenameOrGenerator - Either a filename string or a function that returns filename
  * @returns {Promise<boolean>}
  */
-export async function generateXml(item, parcelsStore, filenameOrGenerator, { confirm = null, register = null } = {}) {
+export async function generateXml(
+  item,
+  parcelsStore,
+  filenameOrGenerator,
+  { confirm = null, register = null, errorDialog = null, isComponentMounted } = {}
+) {
   const alertStore = useAlertStore()
   if (register?.readOnly === true || item.value?.readOnly === true) return false
   if (register?.derivedTotalsPending === true) {
     alertStore.warning('Итоги реестра пересчитываются. Повторите выгрузку XML после завершения пересчёта.')
     return false
   }
+  let parcelId
   try {
     let applyWeightCorrection = false
     if (confirm && register) {
@@ -143,10 +149,23 @@ export async function generateXml(item, parcelsStore, filenameOrGenerator, { con
     }
 
     // Then generate XML
-    await parcelsStore.generate(item.value.id, filename, applyWeightCorrection)
+    parcelId = item.value.id
+    await parcelsStore.generate(parcelId, filename, applyWeightCorrection)
     return true
   } catch (error) {
-    parcelsStore.error = getErrorMessage(error, 'Ошибка при генерации XML')
+    const message = getErrorMessage(error, 'Ошибка при генерации XML')
+    parcelsStore.error = message
+    if (error?.data?.code === 'ParcelExcludedFromCustomsClearance' && errorDialog) {
+      // Core saves the FEACN result but the exclusion response omits CheckStatus.
+      const isCurrentParcel = () => isComponentMounted?.value !== false && item.value?.id === parcelId
+      if (!isCurrentParcel()) return false
+      const refreshed = await refreshParcelAfterMutation(parcelsStore, parcelId, alertStore, {
+        errorAlreadyReported: true
+      })
+      if (!isCurrentParcel()) return false
+      errorDialog.value = refreshed ? message : `${message}. Не удалось обновить статус проверки посылки.`
+      return false
+    }
     reportError(error, { context: 'parcel XML generation' })
     alertStore.error(error, { fallback: 'Ошибка при генерации XML' })
     return false

@@ -133,6 +133,47 @@ describe('parcel actions helpers', () => {
       expect(mockParcelsStore.generate).toHaveBeenCalledWith(123, 'generated-filename', false)
     })
 
+    it.each([true, false])('handles an exclusion failure once with dialog availability %s', async available => {
+      const message = 'Посылка была исключена из таможенного оформления'
+      const failure = Object.assign(new Error(message), { data: { code: 'ParcelExcludedFromCustomsClearance' } })
+      mockParcelsStore.generate.mockRejectedValueOnce(failure)
+      const errorDialog = available ? { value: '' } : null
+
+      await expect(generateXml(mockItem, mockParcelsStore, 'test-file', { errorDialog })).resolves.toBe(false)
+
+      expect(mockParcelsStore.error).toBe(message)
+      if (available) {
+        expect(mockParcelsStore.getById).toHaveBeenCalledExactlyOnceWith(parcelId)
+        expect(errorDialog.value).toBe(message)
+        expect(alertErrorMock).not.toHaveBeenCalled()
+        expect(console.error).not.toHaveBeenCalled()
+      } else {
+        expect(mockParcelsStore.getById).not.toHaveBeenCalled()
+        expect(alertErrorMock).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Ошибка при генерации XML' })
+      }
+    })
+
+    it.each(['generating', 'unmounting', 'refreshing'])('ignores a stale exclusion while %s', async phase => {
+      const errorDialog = { value: '' }
+      const isComponentMounted = { value: true }
+      mockParcelsStore.generate.mockImplementationOnce(async () => {
+        if (phase === 'generating') mockItem.value = { id: 456 }
+        if (phase === 'unmounting') isComponentMounted.value = false
+        throw Object.assign(new Error('Посылка была исключена из таможенного оформления'), {
+          data: { code: 'ParcelExcludedFromCustomsClearance' }
+        })
+      })
+      mockParcelsStore.getById.mockImplementationOnce(async () => {
+        mockItem.value = { id: 456 }
+      })
+
+      await expect(generateXml(mockItem, mockParcelsStore, 'test-file', { errorDialog, isComponentMounted })).resolves.toBe(false)
+
+      expect(mockParcelsStore.getById).toHaveBeenCalledTimes(phase === 'refreshing' ? 1 : 0)
+      expect(errorDialog.value).toBe('')
+      expect(alertErrorMock).not.toHaveBeenCalled()
+    })
+
     it('consumes a rejected correction confirmation and presents one normalized error', async () => {
       const failure = new Error('Unexpected confirmation failure')
       await expect(generateXml(mockItem, mockParcelsStore, 'test-file', {

@@ -451,7 +451,8 @@ describe('parcels store', () => {
       await expect(store.generate(123)).rejects.toThrow('Generation failed')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
         `${apiUrl}/parcels/123/generate`,
-        'IndPost_123.xml'
+        'IndPost_123.xml',
+        { method: 'POST' }
       )
     })
   })

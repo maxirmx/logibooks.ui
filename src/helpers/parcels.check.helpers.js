@@ -143,14 +143,6 @@ export function getCheckStatusClass(checkStatus) {
     return 'not-checked'
   }
 
-  if (checkStatus === CheckStatusCode.ApprovedWithExcise.value) {
-    return 'is-approved-with-excise'
-  }
-
-  if (checkStatus === CheckStatusCode.ApprovedWithNotification.value) {
-    return 'is-approved-with-notification'
-  }
-
   if (checkStatus === CheckStatusCode.Duplicate2.value) {
     return 'is-duplicate2'
   }
@@ -163,11 +155,20 @@ export function getCheckStatusClass(checkStatus) {
     return 'has-issues'
   }
 
-  if (CheckStatusCode.getSW(checkStatus) === SWCheckStatus.ApprovedInherited) {
+  const sw = CheckStatusCode.getSW(checkStatus)
+  if (sw === SWCheckStatus.ApprovedWithExcise) {
+    return 'is-approved-with-excise'
+  }
+
+  if (sw === SWCheckStatus.ApprovedWithNotification) {
+    return 'is-approved-with-notification'
+  }
+
+  if (sw === SWCheckStatus.ApprovedInherited) {
     return 'is-approved-with-inheritance'
   }
 
-  if (CheckStatusCode.getSW(checkStatus) === SWCheckStatus.Approved) {
+  if (sw === SWCheckStatus.Approved) {
     return 'is-approved'
   }
 

@@ -585,7 +585,7 @@ async function onBack(values) {
 
 // Generate XML for this parcel
 async function generateXml(values) {
-  if (!editorReady.value) return
+  if (!editorReady.value || readOnly.value) return
   if (!isComponentMounted.value || runningAction.value || currentParcelId.value != values.id) return
   runningAction.value = true
   try {
@@ -737,7 +737,7 @@ async function showHistory() {
       <div v-if="initializationPhase === 'loading'" role="status">Загрузка...</div>
       <template v-if="editorReady">
         <div v-if="readOnly" class="alert alert-warning read-only-notice">
-          Изменения запрещены. Посылка доступна только для просмотра.
+          Изменения запрещены. Посылка доступна только для просмотра. Генерация XML накладных IndPost недоступна.
         </div>
 
         <!-- Order Identification & Status Section -->

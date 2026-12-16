@@ -581,10 +581,11 @@ describe('RegisterHeaderActionsBar', () => {
     expect(wrapper.emitted('update-weights-from-file')).toBeUndefined()
   })
 
-  it('disables mutations but keeps downloads and documents available in read-only mode', async () => {
+  it('disables mutations and XML but keeps other downloads available in read-only mode', async () => {
     const wrapper = mount(RegisterHeaderActionsBar, {
       props: {
         ...baseProps,
+        item: { ...baseProps.item, readOnly: true },
         mutationDisabled: true,
         showPassportCheck: true
       },
@@ -611,15 +612,17 @@ describe('RegisterHeaderActionsBar', () => {
     const xmlMenu = findActionMenuByTooltip(wrapper, 'Выгрузить XML накладные')
     const documentMenu = findActionMenuByTooltip(wrapper, 'Сформировать документы')
     const downloadButton = findActionButtonByTooltip(wrapper, 'Экспортировать реестр')
-    expect(xmlMenu.props('disabled')).toBe(false)
+    expect(xmlMenu.props('disabled')).toBe(true)
     expect(documentMenu.props('disabled')).toBe(false)
     expect(downloadButton.props('disabled')).toBe(false)
 
     findActionButtonByTooltip(wrapper, 'Рассчитать сборы и пошлины').vm.$emit('click')
     expect(wrapper.emitted('calculate-customs-charges')).toBeUndefined()
 
-    await xmlMenu.props('options')[0].action()
-    expect(wrapper.emitted('export-excise')).toHaveLength(1)
+    for (const option of xmlMenu.props('options')) await option.action()
+    for (const event of ['export-excise', 'export-notifications', 'export-ordinary']) {
+      expect(wrapper.emitted(event)).toBeUndefined()
+    }
     downloadButton.vm.$emit('click')
     expect(wrapper.emitted('download')).toHaveLength(1)
   })

@@ -115,6 +115,15 @@ describe('parcel actions helpers', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
     })
     afterEach(() => vi.restoreAllMocks())
+    it.each(['register', 'parcel'])('blocks XML for a read-only %s before confirmation', async source => {
+      const confirm = vi.fn()
+      const register = { readOnly: source === 'register' }
+      mockItem.value.readOnly = source === 'parcel'
+      await expect(generateXml(mockItem, mockParcelsStore, 'test-file', { confirm, register })).resolves.toBe(false)
+      expect(confirm).not.toHaveBeenCalled()
+      expect(mockParcelsStore.generate).not.toHaveBeenCalled()
+    })
+
     it('should generate XML with filename generator function', async () => {
       const filenameGenerator = vi.fn().mockReturnValue('generated-filename')
 

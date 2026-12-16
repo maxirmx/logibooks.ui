@@ -95,7 +95,7 @@ function emitLookup() {
 }
 
 function emitDownload() {
-  if (props.disabled || props.actionsDisabled || props.downloadDisabled) return
+  if (props.disabled || props.actionsDisabled || props.mutationDisabled || props.downloadDisabled) return
   emit('download')
 }
 
@@ -170,7 +170,7 @@ function handleKeydown(e) {
         icon="fa-solid fa-upload"
         :iconSize="iconSize"
         tooltip-text="Сохранить и выгрузить XML накладную"
-        :disabled="disabled || actionsDisabled || downloadDisabled"
+        :disabled="disabled || actionsDisabled || mutationDisabled || downloadDisabled"
         @click="emitDownload"
       />
     </div>

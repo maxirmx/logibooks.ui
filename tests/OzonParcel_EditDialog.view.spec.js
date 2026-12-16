@@ -293,7 +293,7 @@ describe('OzonParcel_EditDialog image overlay', () => {
     )
   })
 
-  it('keeps read-only navigation and downloads while blocking all mutations', async () => {
+  it('keeps read-only navigation while blocking XML and mutations', async () => {
     const setExciseField = vi.fn()
     const statusSectionStub = {
       emits: ['validate-sw', 'approve', 'approve-excise'],
@@ -434,7 +434,7 @@ describe('OzonParcel_EditDialog image overlay', () => {
     expect(parcelsMock.validate).not.toHaveBeenCalled()
     expect(parcelsMock.approve).not.toHaveBeenCalled()
     expect(parcelsMock.lookupFeacnCode).not.toHaveBeenCalled()
-    expect(parcelsMock.generate).toHaveBeenCalled()
+    expect(parcelsMock.generate).not.toHaveBeenCalled()
     expect(routerMocks.push).toHaveBeenCalled()
   })
 })

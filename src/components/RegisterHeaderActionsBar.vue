@@ -219,6 +219,7 @@ function run(evt, ...args) {
     (['reconcile-register', 'split-register'].includes(evt) && (!reconciliationEligible.value || props.item?.readOnly === true)) ||
     (evt === 'split-register' && !splitEligible.value) ||
     props.disabled ||
+    (props.item?.readOnly === true && xmlExportEvents.includes(evt)) ||
     (derivedTotalsPending.value && derivedOutputEvents.has(evt)) ||
     props.loading ||
     (props.mutationDisabled && mutationEvents.has(evt)) ||
@@ -348,7 +349,7 @@ function openCmrSettings() {
         icon="fa-solid fa-upload"
         tooltip-text="Выгрузить XML накладные"
         :iconSize="iconSize"
-        :disabled="disabled || derivedTotalsPending"
+        :disabled="disabled || item?.readOnly === true || derivedTotalsPending"
         :options="[
           {
             label: 'С акцизом',

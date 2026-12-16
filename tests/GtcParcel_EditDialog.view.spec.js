@@ -232,7 +232,7 @@ describe('GtcParcel_EditDialog passport verification', () => {
     expect(fieldByName('patronymic').attributes('data-disabled')).toBe('undefined')
   })
 
-  it('allows navigation and downloads but blocks mutations for read-only parcels', async () => {
+  it('allows navigation but blocks XML and mutations for read-only parcels', async () => {
     const setExciseField = vi.fn()
     const statusSectionStub = {
       emits: ['validate-sw', 'approve', 'approve-excise', 'approve-notification'],
@@ -371,7 +371,7 @@ describe('GtcParcel_EditDialog passport verification', () => {
     expect(parcelsMock.validate).not.toHaveBeenCalled()
     expect(parcelsMock.approve).not.toHaveBeenCalled()
     expect(parcelsMock.lookupFeacnCode).not.toHaveBeenCalled()
-    expect(parcelsMock.generate).toHaveBeenCalled()
+    expect(parcelsMock.generate).not.toHaveBeenCalled()
     expect(routerMocks.push).toHaveBeenCalled()
   })
 })

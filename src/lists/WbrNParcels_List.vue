@@ -676,7 +676,7 @@ function getGenericTemplateHeaders() {
     </div>
     <RegisterReconciliationDialogs :state="reconciliationState" @cancel="reconciliation.cancel" @close-error="reconciliationState.error.show = false" @summary-visible="reconciliationState.summaryVisible = $event" />
     <div v-if="registersStore.item?.readOnly" class="alert alert-warning read-only-notice">
-      Изменения запрещены. Просмотр, фильтрация и скачивание документов доступны.
+      Изменения запрещены. Генерация XML накладных IndPost недоступна. Просмотр, фильтрация и скачивание других документов доступны.
     </div>
 
     <ParcelFilterSelectors

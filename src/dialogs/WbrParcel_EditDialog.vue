@@ -506,6 +506,7 @@ async function generateXml(values) {
     const generated = await generateXmlHelper(item, parcelsStore, String(item.value?.shk || '').padStart(20, '0'), {
       confirm,
       errorDialog: xmlGenerationError,
+      isComponentMounted,
       register: registersStore.item
     })
     if (!generated) return false

@@ -17,7 +17,7 @@ import GtcEditor from '@/dialogs/GtcParcel_EditDialog.vue'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useAuthStore } from '@/stores/auth.store.js'
-import { CheckStatusCode } from '@/helpers/check.status.code.js'
+import { CheckStatusCode, FCCheckStatus, SWCheckStatus } from '@/helpers/check.status.code.js'
 import { DEC_REPORT_UPLOADED_EVENT } from '@/helpers/dec.report.events.js'
 import { OZON_COMPANY_ID, WBR_COMPANY_ID, WBRN_REGISTER_ID, GTC_COMPANY_ID } from '@/helpers/company.constants.js'
 import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
@@ -127,23 +127,40 @@ it.each([
   expect(confirm).not.toHaveBeenCalled()
 })
 
-it.each(editors)('shows a blocking exclusion dialog in the %s editor and allows retry after closing', async (_name, Editor, type) => {
-  registerType = type
-  const message = 'Посылка была исключена из таможенного оформления'
-  const failure = Object.assign(new Error(message), {
-    status: 409, data: { msg: message, code: 'ParcelExcludedFromCustomsClearance', errors: {} }
+const exclusionMessage = 'Посылка была исключена из таможенного оформления'
+function excludeParcelOnDownload() {
+  const failure = Object.assign(new Error(exclusionMessage), {
+    status: 409, data: { msg: exclusionMessage, code: 'ParcelExcludedFromCustomsClearance', errors: {} }
   })
-  transport.downloadFile.mockRejectedValueOnce(failure).mockResolvedValueOnce(true)
+  const refresh = deferred()
+  transport.downloadFile.mockImplementationOnce(async () => {
+    parcelRequests.push(refresh)
+    throw failure
+  }).mockResolvedValueOnce(true)
+  return refresh
+}
+
+it.each(editors)('refreshes CheckStatus before the %s exclusion dialog and allows retry after clearing the restriction', async (_name, Editor, type) => {
+  registerType = type
+  const refresh = excludeParcelOnDownload()
   const wrapper = mountEditor(Editor)
   await settle()
   await input(wrapper).setValue('Изменённый товар')
   await action(wrapper, 'Сохранить и выгрузить XML накладную').trigger('click')
   await settle()
 
+  expect(transport.downloadFile).toHaveBeenCalledOnce()
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  const checkStatus = CheckStatusCode.compose(FCCheckStatus.IssueFeacnCode, SWCheckStatus.NoIssues)
+  refresh.resolve(parcel(3, { checkStatus }))
+  await settle()
+
+  expect(wrapper.get('#checkStatus').text()).toContain('Стоп ТН ВЭД')
+  expect(useParcelsStore().item.checkStatus).toBe(checkStatus)
   const dialog = wrapper.findComponent({ name: 'ErrorDialog' })
   expect(dialog.props('show')).toBe(true)
   expect(wrapper.findComponent({ name: 'ParcelHeaderActionsBar' }).props('disabled')).toBe(true)
-  expect(wrapper.get('[role="dialog"]').text()).toContain(message)
+  expect(wrapper.get('[role="dialog"]').text()).toContain(exclusionMessage)
   expect(useAlertStore().alert).toBeNull()
   expect(router.push).not.toHaveBeenCalled()
   expect(input(wrapper).element.value).toBe('Изменённый товар')
@@ -153,9 +170,34 @@ it.each(editors)('shows a blocking exclusion dialog in the %s editor and allows 
   await settle()
   expect(wrapper.findComponent({ name: 'ErrorDialog' }).exists()).toBe(false)
   expect(wrapper.findComponent({ name: 'ParcelHeaderActionsBar' }).props('disabled')).toBe(false)
+  expect(action(wrapper, 'Сохранить и выгрузить XML накладную').attributes('disabled')).toBeDefined()
+  await action(wrapper, 'Очистить статус').trigger('click')
+  await settle()
   await action(wrapper, 'Сохранить и выгрузить XML накладную').trigger('click')
   await settle()
   expect(transport.downloadFile).toHaveBeenCalledTimes(2)
+  expect(router.push).not.toHaveBeenCalled()
+})
+
+it('keeps the exclusion and failed status refresh in one dialog without losing the draft', async () => {
+  const refresh = excludeParcelOnDownload()
+  const report = vi.spyOn(errorHelpers, 'reportError').mockImplementation(() => {})
+  const wrapper = mountEditor(OzonEditor)
+  await settle()
+  await input(wrapper).setValue('Изменённый товар')
+  await action(wrapper, 'Сохранить и выгрузить XML накладную').trigger('click')
+  await settle()
+  const failure = new Error('Failed to fetch')
+  refresh.reject(failure)
+  await settle()
+
+  expect(report).toHaveBeenCalledExactlyOnceWith(failure, { context: 'Failed to refresh parcel after an action failure' })
+  report.mockRestore()
+  expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(
+    `${exclusionMessage}. Не удалось обновить статус проверки посылки.`
+  )
+  expect(useAlertStore().alert).toBeNull()
+  expect(input(wrapper).element.value).toBe('Изменённый товар')
   expect(router.push).not.toHaveBeenCalled()
 })
 

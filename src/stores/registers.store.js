@@ -830,10 +830,9 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  function xmlArchiveDownloadOptions(id, { onProgress, isCancelling } = {}) {
+  function xmlArchiveDownloadOptions({ onProgress, isCancelling } = {}) {
     return {
       pollAccepted: true,
-      getPollUrl: handleId => `${baseUrl}/${id}/xml-archives/${encodeURIComponent(handleId)}`,
       ...(onProgress ? { onProgress } : {}),
       ...(isCancelling ? {
         retryPoll: error => isCancelling() && (
@@ -842,6 +841,19 @@ export const useRegistersStore = defineStore('registers', () => {
         )
       } : {})
     }
+  }
+
+  async function downloadXmlArchive(id, endpoint, filename, applyWeightCorrection, tracking) {
+    const started = await fetchWrapper.post(buildXmlRequestUrl(id, endpoint, applyWeightCorrection), {})
+    if (!started?.handleId) throw new Error('Сервер не вернул идентификатор формирования XML архива')
+    if (await tracking?.onProgress?.(started) === false) return false
+    return fetchWrapper.downloadFile(
+      baseUrl + '/' + id + '/xml-archives/' + encodeURIComponent(started.handleId),
+      filename, xmlArchiveDownloadOptions(tracking))
+  }
+
+  function continueXmlArchive(id, handleId) {
+    return fetchWrapper.post(baseUrl + '/' + id + '/xml-archives/' + encodeURIComponent(handleId) + '/continue', {})
   }
 
   function cancelXmlArchive(handleId) {
@@ -858,11 +870,7 @@ export const useRegistersStore = defineStore('registers', () => {
       } else {
         filename = `IndPost_${id}-акциз.zip`
       }
-      return await fetchWrapper.downloadFile(
-        buildXmlRequestUrl(id, 'generate-excise', applyWeightCorrection),
-        filename,
-        xmlArchiveDownloadOptions(id, tracking)
-      )
+      return await downloadXmlArchive(id, 'generate-excise', filename, applyWeightCorrection, tracking)
     } catch (err) {
       error.value = err
       throw err
@@ -881,11 +889,7 @@ export const useRegistersStore = defineStore('registers', () => {
       } else {
         filename = `IndPost_${id}-нотификации.zip`
       }
-      return await fetchWrapper.downloadFile(
-        buildXmlRequestUrl(id, 'generate-notifications', applyWeightCorrection),
-        filename,
-        xmlArchiveDownloadOptions(id, tracking)
-      )
+      return await downloadXmlArchive(id, 'generate-notifications', filename, applyWeightCorrection, tracking)
     } catch (err) {
       error.value = err
       throw err
@@ -904,11 +908,7 @@ export const useRegistersStore = defineStore('registers', () => {
       } else {
         filename = `IndPost_${id}-без-акциза-и-нотификаций.zip`
       }
-      return await fetchWrapper.downloadFile(
-        buildXmlRequestUrl(id, 'generate-ordinary', applyWeightCorrection),
-        filename,
-        xmlArchiveDownloadOptions(id, tracking)
-      )
+      return await downloadXmlArchive(id, 'generate-ordinary', filename, applyWeightCorrection, tracking)
     } catch (err) {
       error.value = err
       throw err
@@ -1388,6 +1388,7 @@ export const useRegistersStore = defineStore('registers', () => {
     generateNotifications,
     generateOrdinary,
     cancelXmlArchive,
+    continueXmlArchive,
     downloadInvoiceFile,
     downloadTajikistanManifestFile,
     downloadDo1File,

@@ -333,11 +333,16 @@ describe('useRegisterHeaderActions', () => {
       await nextTick()
       const update = registersStore.generateNotifications.mock.calls[0][3].onProgress
       expect(wrapper.find('[data-indeterminate="true"]').exists()).toBe(true)
-      update({ handleId: 'archive', total: 0, processed: 1 })
+      update({ handleId: 'archive', stage: 'checking', total: 0, processed: 1 })
+      await nextTick()
+      expect(wrapper.get('.app-dialog-frame__title-text').text()).toBe('Проверка кодов ТН ВЭД')
+      expect(wrapper.get('[role="dialog"]').text()).not.toContain('Подготовка файлов')
+      expect(wrapper.findAll('p')).toHaveLength(0)
       expect(actions.actionDialog.percent).toBeNull()
-      update({ handleId: 'archive', total: 3, processed: 2 })
+      update({ handleId: 'archive', stage: 'generating', total: 3, processed: 2 })
       await nextTick()
       expect(wrapper.get('[role="dialog"]').text()).toContain('66%')
+      expect(wrapper.get('.app-dialog-frame__title-text').text()).toBe('Формирование XML архива')
       update({ handleId: 'archive', total: 3, processed: 1 })
       expect(actions.actionDialog.percent).toBe(66)
       update({ handleId: 'archive', total: 3, processed: 3 })
@@ -948,6 +953,371 @@ describe('useRegisterHeaderActions', () => {
     expect(alertStore.error).toHaveBeenCalledTimes(1)
     expect(actions.actionDialog.show).toBe(false)
   })
+  it.each([['confirmation', 'Enter', 'confirm'], ['confirmation', 'Escape', 'decline'], ['error', 'Enter', 'close'], ['error', 'Escape', 'close']])('handles %s keyboard acknowledgement with %s', async (mode, key, expected) => {
+      const state = reactive({ show: true, mode, message: 'Сообщение', percent: 50 })
+      const wrapper = mount(ActionDialog, { props: { actionDialog: state }, global: { stubs: vuetifyStubs } })
+      try {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', cancelable: true }))
+        expect(wrapper.emitted(expected)).toBeUndefined()
+        document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+        expect(wrapper.emitted(expected)).toHaveLength(1)
+        state.show = false; await nextTick()
+        document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+        expect(wrapper.emitted(expected)).toHaveLength(1)
+      } finally { wrapper.unmount() }
+    })
+
+  it.each(['confirm', 'decline'])('preserves native Enter activation for the focused %s button', async action => {
+    const state = reactive({ show: true, mode: 'confirmation', message: 'Продолжить выгрузку?', percent: 50 })
+    const wrapper = mount(ActionDialog, { props: { actionDialog: state }, global: { stubs: { ...vuetifyStubs,
+      'v-btn': { props: ['disabled'], emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' }
+    } }, attachTo: document.body })
+    try {
+      const button = wrapper.get('[data-testid="operation-' + action + '"]')
+      button.element.focus()
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      button.element.dispatchEvent(enter)
+      expect(enter.defaultPrevented).toBe(false)
+      expect(wrapper.emitted('confirm')).toBeUndefined()
+      expect(wrapper.emitted('decline')).toBeUndefined()
+      // jsdom does not synthesize the native keyboard click.
+      await button.trigger('click')
+      expect(wrapper.emitted(action)).toHaveLength(1)
+      expect(wrapper.emitted(action === 'confirm' ? 'decline' : 'confirm')).toBeUndefined()
+    } finally { wrapper.unmount() }
+  })
+
+  it.each(['click', 'Enter', 'Escape'])('closes a blocking error immediately during refresh via %s', async key => {
+    const refresh = createDeferred()
+    registersStore.refreshDerived.mockReturnValueOnce(refresh.promise)
+    registersStore.generateOrdinary.mockRejectedValueOnce(Object.assign(new Error('Все посылки были исключены из таможенного оформления'), {
+      data: { code: 'RegisterXmlAllExcluded' }
+    }))
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const wrapper = mount(RegisterActionsDialogs, {
+      props: { actionDialog: actions.actionDialog, xmlDialog: actions.xmlDialog,
+        validationState: actions.validationState, progressPercent: actions.progressPercent, cancelValidation: actions.cancelValidation,
+        cancelXmlArchive: actions.cancelXmlArchive },
+      global: { stubs: { ...vuetifyStubs,
+        'v-dialog': { props: ['modelValue'], template: '<section v-if="modelValue" role="dialog"><slot /></section>' },
+        'v-btn': { props: ['disabled'], emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' }
+      } }
+    })
+    try {
+      const work = actions.exportAllXmlOrdinary()
+      await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
+      expect(wrapper.get('[data-testid="operation-message"]').text()).toContain('Все посылки')
+      if (key === 'click') await wrapper.get('[data-testid="operation-close"]').trigger('click')
+      else document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+      await nextTick()
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(runningAction.value).toBe(true)
+      refresh.resolve()
+      await work
+      expect(runningAction.value).toBe(false)
+      expect(registersStore.refreshDerived).toHaveBeenCalledTimes(1)
+      expect(alertStore.error).not.toHaveBeenCalled()
+    } finally { refresh.resolve(); wrapper.unmount(); actions.stop() }
+  })
+
+  it.each([['confirm', false], ['confirm', true], ['decline', false]])('keeps terminal error acknowledgeable after delayed %s, rejection=%s', async (action, rejected) => {
+    const completed = createDeferred(), decision = createDeferred()
+    registersStore.continueXmlArchive = vi.fn().mockReturnValueOnce(decision.promise)
+    if (action === 'decline') registersStore.cancelXmlArchive.mockReturnValueOnce(decision.promise)
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const wrapper = mount(RegisterActionsDialogs, {
+      props: { actionDialog: actions.actionDialog, xmlDialog: actions.xmlDialog,
+        validationState: actions.validationState, progressPercent: actions.progressPercent, cancelValidation: actions.cancelValidation,
+        cancelXmlArchive: actions.cancelXmlArchive },
+      global: { stubs: { ...vuetifyStubs,
+        'v-dialog': { props: ['modelValue'], template: '<section v-if="modelValue" role="dialog"><slot /></section>' },
+        'v-btn': { props: ['disabled'], emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' }
+      } }
+    })
+    try {
+      const work = actions.exportAllXmlOrdinary()
+      await nextTick()
+      await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+      const deciding = actions.xmlDialog[action]()
+      completed.reject(Object.assign(new Error('Данные реестра изменились. Запустите выгрузку заново.'), { data: { code: 'RegisterXmlChanged' } }))
+      await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
+      expect(wrapper.get('[data-testid="operation-message"]').text()).toContain('Запустите выгрузку заново')
+      if (rejected) decision.reject(new Error('Decision response failed'))
+      else decision.resolve({})
+      await deciding
+      await nextTick()
+      expect(actions.actionDialog.mode).toBe('error')
+      expect(wrapper.get('[data-testid="operation-message"]').text()).toContain('Запустите выгрузку заново')
+      await actions.xmlDialog[action]()
+      expect(registersStore.continueXmlArchive).toHaveBeenCalledTimes(action === 'confirm' ? 1 : 0)
+      expect(registersStore.cancelXmlArchive).toHaveBeenCalledTimes(action === 'decline' ? 1 : 0)
+      await wrapper.get('[data-testid="operation-close"]').trigger('click')
+      await work
+      expect(runningAction.value).toBe(false)
+      expect(registersStore.refreshDerived).toHaveBeenCalledTimes(1)
+      expect(alertStore.error).not.toHaveBeenCalled()
+    } finally { decision.resolve({}); completed.resolve(false); wrapper.unmount(); actions.stop() }
+  })
+
+  it.each(['yes', 'no', 'rejected', 'readonly'])('mutates the same XML dialog for partial exclusion and handles %s', async decision => {
+    const completed = createDeferred()
+    registersStore.continueXmlArchive = vi.fn().mockResolvedValue({})
+    const failure = Object.assign(new Error('Данные реестра изменились. Запустите выгрузку заново.'), { status: 409, data: { code: 'RegisterXmlChanged' } })
+    if (decision === 'readonly') failure.data.code = 'RegisterReadOnly'
+    if (decision === 'rejected' || decision === 'readonly') registersStore.continueXmlArchive.mockRejectedValueOnce(failure)
+    registersStore.generateOrdinary.mockImplementationOnce(async (_id, _name, _weight, tracking) => {
+      await tracking.onProgress({ handleId: 'job', stage: 'checking', percent: 30, total: 10, processed: 6 })
+      await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50, excluded: 1,
+        message: '1 посылка была исключена из таможенного оформления. Продолжить выгрузку?' })
+      return completed.promise
+    })
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const wrapper = mount(RegisterActionsDialogs, {
+      props: { actionDialog: actions.actionDialog, xmlDialog: actions.xmlDialog,
+        validationState: actions.validationState, progressPercent: actions.progressPercent, cancelValidation: actions.cancelValidation,
+        cancelXmlArchive: actions.cancelXmlArchive },
+      global: { stubs: { ...vuetifyStubs,
+        'v-dialog': { props: ['modelValue'], template: '<section v-if="modelValue" role="dialog"><slot /></section>' },
+        'v-btn': { props: ['disabled'], emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' },
+        'v-progress-circular': { template: '<span><slot /></span>' } } }
+    })
+    try {
+      const work = actions.exportAllXmlOrdinary()
+      await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
+      const dialog = wrapper.get('[role="dialog"]').element
+      expect(wrapper.get('[data-testid="operation-message"]').text()).toContain('1 посылка была исключена')
+      expect(actions.actionDialog.percent).toBe(50)
+      expect(actions.generalActionsDisabled.value).toBe(true)
+      await wrapper.findAll('button').find(button => button.text() === (decision === 'no' ? 'Нет' : 'Да')).trigger('click')
+      await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
+      completed.resolve(decision === 'yes')
+      await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
+      if (decision === 'rejected' || decision === 'readonly') {
+        expect(wrapper.get('[role="dialog"]').element).toBe(dialog)
+        expect(wrapper.get('[data-testid="operation-message"]').text()).toContain('Запустите выгрузку заново')
+        await wrapper.findAll('button').find(button => button.text() === 'Закрыть').trigger('click')
+      }
+      await work
+      expect(registersStore.continueXmlArchive).toHaveBeenCalledTimes(decision === 'no' ? 0 : 1)
+      expect(registersStore.cancelXmlArchive).toHaveBeenCalledTimes(decision === 'yes' ? 0 : 1)
+      expect(registersStore.refreshDerived).toHaveBeenCalledTimes(1)
+      expect(alertStore.error).not.toHaveBeenCalled()
+      expect(actions.actionDialog.show).toBe(false)
+    } finally { wrapper.unmount(); actions.stop() }
+  })
+
+  it('allows cancellation after Yes and ignores stale confirmation polling', async () => {
+    const completed = createDeferred()
+    registersStore.continueXmlArchive = vi.fn().mockResolvedValue({})
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await nextTick()
+    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    const confirmation = { handleId: 'job', stage: 'awaitingConfirmation', percent: 50, message: 'Подтверждение' }
+    await tracking.onProgress(confirmation)
+    await actions.xmlDialog.confirm()
+    expect(actions.xmlDialog.cancelDisabled).toBe(false)
+    await tracking.onProgress(confirmation)
+    expect(actions.actionDialog.mode).toBe('progress')
+    await actions.cancelXmlArchive()
+    expect(registersStore.cancelXmlArchive).toHaveBeenCalledExactlyOnceWith('job')
+    completed.resolve(false)
+    await work
+  })
+
+  it('does not cancel a new export when an old continuation fails after navigation', async () => {
+    const first = createDeferred(), second = createDeferred(), continuation = createDeferred()
+    const registerId = ref(1)
+    registersStore.continueXmlArchive = vi.fn().mockReturnValueOnce(continuation.promise)
+    registersStore.generateOrdinary.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted, registerId })
+    const oldWork = actions.exportAllXmlOrdinary()
+    await nextTick()
+    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'old', stage: 'awaitingConfirmation', percent: 50 })
+    const decision = actions.xmlDialog.confirm()
+    registerId.value = 2
+    registersStore.item.id = 2
+    const newWork = actions.exportAllXmlOrdinary()
+    await nextTick()
+    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'new', stage: 'generating', percent: 70 })
+    continuation.reject(new Error('Old decision failed'))
+    await decision
+    expect(registersStore.cancelXmlArchive).not.toHaveBeenCalled()
+    expect(actions.xmlDialog.cancelDisabled).toBe(false)
+    expect(actions.actionDialog.percent).toBe(70)
+    first.resolve(false); second.resolve(true)
+    await Promise.all([oldWork, newWork])
+  })
+
+  it('allows retrying Yes when continuation and its cancellation fail', async () => {
+    const completed = createDeferred()
+    registersStore.continueXmlArchive = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Continue failed'), { status: 409, data: { code: 'RegisterXmlChanged' } })).mockResolvedValue({})
+    registersStore.cancelXmlArchive.mockRejectedValueOnce(new Error('Cancel failed'))
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await nextTick()
+    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+    await actions.xmlDialog.confirm()
+    expect(actions.xmlDialog.cancelDisabled).toBe(false)
+    await actions.xmlDialog.confirm()
+    completed.resolve(true)
+    await work
+    expect(registersStore.continueXmlArchive).toHaveBeenCalledTimes(2)
+    expect(registersStore.refreshDerived).toHaveBeenCalledTimes(1)
+    expect(alertStore.error).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])('reconciles a lost Yes response via polling, progress already received=%s', async received => {
+    const completed = createDeferred(), continuation = createDeferred()
+    registersStore.continueXmlArchive = vi.fn().mockReturnValueOnce(continuation.promise)
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await nextTick()
+    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+    const decision = actions.xmlDialog.confirm()
+    if (received) await tracking.onProgress({ handleId: 'job', stage: 'generating', percent: 70 })
+    continuation.reject(new Error('Response lost'))
+    await decision
+    expect(registersStore.cancelXmlArchive).not.toHaveBeenCalled()
+    expect(actions.xmlDialog.cancelDisabled).toBe(false)
+    if (!received) await tracking.onProgress({ handleId: 'job', stage: 'generating', percent: 70 })
+    expect(actions.actionDialog.mode).toBe('progress')
+    completed.resolve(true)
+    await work
+  })
+
+  it('does not replace a new confirmation after a delayed No response', async () => {
+    const first = createDeferred(), second = createDeferred(), cancellation = createDeferred()
+    const registerId = ref(1)
+    registersStore.cancelXmlArchive.mockReturnValueOnce(cancellation.promise)
+    registersStore.generateOrdinary.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted, registerId })
+    const oldWork = actions.exportAllXmlOrdinary()
+    await nextTick()
+    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'old', stage: 'awaitingConfirmation', percent: 50 })
+    const refusal = actions.xmlDialog.decline()
+    registerId.value = 2; registersStore.item.id = 2
+    const newWork = actions.exportAllXmlOrdinary()
+    await nextTick()
+    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'new', stage: 'awaitingConfirmation', percent: 50, message: 'New question' })
+    cancellation.resolve()
+    await refusal
+    expect(actions.actionDialog.mode).toBe('confirmation')
+    expect(actions.actionDialog.message).toBe('New question')
+    first.resolve(false); second.resolve(false)
+    await Promise.all([oldWork, newWork])
+  })
+
+  it.each([[403, false], [404, false], [403, true], [404, true]])('does not cancel a shared pending export when continuation and polling deny access with %s, coded=%s', async (status, coded) => {
+    const completed = createDeferred()
+    const failure = Object.assign(new Error('Доступ запрещён'), { status, data: { msg: 'Доступ запрещён', ...(coded ? { code: 'AccessDenied' } : {}) } })
+    registersStore.continueXmlArchive = vi.fn().mockRejectedValueOnce(failure)
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await nextTick()
+    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+    await actions.xmlDialog.confirm()
+    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+    expect(alertStore.error).not.toHaveBeenCalled()
+    completed.reject(failure)
+    await work
+    expect(registersStore.cancelXmlArchive).not.toHaveBeenCalled()
+    expect(alertStore.error).toHaveBeenCalledTimes(1)
+    expect(registersStore.refreshDerived).not.toHaveBeenCalled()
+  })
+
+  it('reports an ambiguous Yes failure once only when polling confirms it is still awaiting', async () => {
+    const completed = createDeferred()
+    registersStore.continueXmlArchive = vi.fn().mockRejectedValueOnce(new Error('Response lost')).mockResolvedValue({})
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await nextTick()
+    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    const progress = { handleId: 'job', stage: 'awaitingConfirmation', percent: 50 }
+    await tracking.onProgress(progress)
+    await actions.xmlDialog.confirm()
+    expect(alertStore.error).not.toHaveBeenCalled()
+    await tracking.onProgress(progress)
+    await tracking.onProgress(progress)
+    expect(alertStore.error).toHaveBeenCalledTimes(1)
+    await actions.xmlDialog.confirm()
+    expect(registersStore.continueXmlArchive).toHaveBeenCalledTimes(2)
+    expect(registersStore.cancelXmlArchive).not.toHaveBeenCalled()
+    completed.resolve(true)
+    await work
+  })
+
+  it('keeps polling when stale confirmation arrives during cancellation', async () => {
+    const completed = createDeferred(), cancelled = createDeferred()
+    registersStore.cancelXmlArchive.mockReturnValueOnce(cancelled.promise)
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await nextTick()
+    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    await tracking.onProgress({ handleId: 'job', stage: 'checking', percent: 30 })
+    const cancel = actions.cancelXmlArchive()
+    await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50, message: 'Подтверждение' })
+    expect(actions.actionDialog.mode).toBe('progress')
+    expect(actions.xmlDialog.cancelling).toBe(true)
+    cancelled.resolve()
+    await cancel
+    completed.resolve(false)
+    await work
+    expect(actions.actionDialog.show).toBe(false)
+    expect(registersStore.refreshDerived).toHaveBeenCalledTimes(1)
+  })
+
+  it('observes confirmation resolved by another client and stops progress after navigation', async () => {
+    const completed = createDeferred()
+    registersStore.generateOrdinary.mockReturnValueOnce(completed.promise)
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await nextTick()
+    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50, message: 'Подтверждение' })
+    expect(actions.actionDialog.mode).toBe('confirmation')
+    await tracking.onProgress({ handleId: 'job', stage: 'generating', percent: 70 })
+    expect(actions.actionDialog.mode).toBe('progress')
+    expect(actions.actionDialog.percent).toBe(70)
+    actions.stop()
+    expect(await tracking.onProgress({ handleId: 'job', stage: 'generating', percent: 80 })).toBe(false)
+    completed.resolve(false)
+    await work
+    expect(registersStore.refreshDerived).not.toHaveBeenCalled()
+  })
+
+  it('refreshes committed preflight changes after a terminal generation failure', async () => {
+    registersStore.generateOrdinary.mockRejectedValueOnce(Object.assign(new Error('Не удалось получить курс UZS/RUB'), {
+      data: { details: { finished: true } }
+    }))
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    await actions.exportAllXmlOrdinary()
+    expect(registersStore.refreshDerived).toHaveBeenCalledTimes(1)
+    expect(alertStore.error).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['RegisterXmlAllExcluded', 'RegisterXmlEmpty'])('shows %s once in the existing dialog until acknowledgement', async code => {
+    registersStore.generateOrdinary.mockRejectedValueOnce(Object.assign(new Error('Все посылки были исключены из таможенного оформления'), { data: { code } }))
+    const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
+    const work = actions.exportAllXmlOrdinary()
+    await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
+    expect(actions.actionDialog.mode).toBe('error')
+    expect(actions.actionDialog.message).toContain('Все посылки')
+    expect(runningAction.value).toBe(true)
+    actions.xmlDialog.close()
+    await work
+    expect(registersStore.refreshDerived).toHaveBeenCalledTimes(1)
+    expect(alertStore.error).not.toHaveBeenCalled()
+  })
+
   it('does not refresh cached cards after an already handled parcel reload failure', async () => {
     loadParcels.mockResolvedValueOnce(false)
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, tableLoading,

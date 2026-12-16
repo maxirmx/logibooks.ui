@@ -770,6 +770,7 @@ describe('registers store', () => {
   })
 
   describe('generate method', () => {
+    beforeEach(() => fetchWrapper.post.mockResolvedValue({ handleId: 'archive' }))
     it('propagates error when download fails', async () => {
       const store = useRegistersStore()
       const error = new Error('fail')
@@ -778,21 +779,36 @@ describe('registers store', () => {
       expect(store.error).toBe(error)
     })
 
+    it('starts once with POST, handles missing handles, and binds continuation to the register', async () => {
+      const store = useRegistersStore()
+      fetchWrapper.post.mockResolvedValueOnce({})
+      await expect(store.generateOrdinary(11)).rejects.toThrow('Сервер не вернул идентификатор')
+      const stop = vi.fn().mockResolvedValue(false)
+      fetchWrapper.post.mockResolvedValueOnce({ handleId: 'job' })
+      await expect(store.generateOrdinary(11, null, true, { onProgress: stop })).resolves.toBe(false)
+      expect(fetchWrapper.post).toHaveBeenLastCalledWith(apiUrl + '/registers/11/generate-ordinary?applyWeightCorrection=true', {})
+      fetchWrapper.post.mockResolvedValueOnce({ stage: 'preparing' })
+      await expect(store.continueXmlArchive(11, 'a/b')).resolves.toEqual({ stage: 'preparing' })
+      expect(fetchWrapper.post).toHaveBeenLastCalledWith(apiUrl + '/registers/11/xml-archives/a%2Fb/continue', {})
+      fetchWrapper.post.mockRejectedValueOnce(new Error('Ошибка подтверждения'))
+      await expect(store.continueXmlArchive(11, 'a/b')).rejects.toThrow('Ошибка подтверждения')
+    })
+
     it('generateExcise uses invoiceNumber when provided and default otherwise', async () => {
       const store = useRegistersStore()
       fetchWrapper.downloadFile.mockResolvedValue(true)
       await store.generateExcise(6, 'INV-E')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/6/generate-excise`,
+        `${apiUrl}/registers/6/xml-archives/archive`,
         'IndPost_INV-E-акциз.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
 
       await store.generateExcise(7, null)
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/7/generate-excise`,
+        `${apiUrl}/registers/7/xml-archives/archive`,
         'IndPost_7-акциз.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
     })
 
@@ -801,16 +817,16 @@ describe('registers store', () => {
       fetchWrapper.downloadFile.mockResolvedValue(true)
       await store.generateNotifications(8, 'INV-N')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/8/generate-notifications`,
+        `${apiUrl}/registers/8/xml-archives/archive`,
         'IndPost_INV-N-нотификации.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
 
       await store.generateNotifications(9, undefined)
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/9/generate-notifications`,
+        `${apiUrl}/registers/9/xml-archives/archive`,
         'IndPost_9-нотификации.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
     })
 
@@ -819,16 +835,16 @@ describe('registers store', () => {
       fetchWrapper.downloadFile.mockResolvedValue(true)
       await store.generateOrdinary(11, 'INV-O')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/11/generate-ordinary`,
+        `${apiUrl}/registers/11/xml-archives/archive`,
         'IndPost_INV-O-без-акциза-и-нотификаций.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
 
       await store.generateOrdinary(12)
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/12/generate-ordinary`,
+        `${apiUrl}/registers/12/xml-archives/archive`,
         'IndPost_12-без-акциза-и-нотификаций.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
     })
 
@@ -851,7 +867,7 @@ describe('registers store', () => {
       expect(options.retryPoll({ status: 202, cause: new TypeError() })).toBe(true)
       expect(options.retryPoll({ status: 202, cause: new SyntaxError() })).toBe(false)
       expect(options.retryPoll({ status: 409 })).toBe(false)
-      expect(options.getPollUrl('archive/1')).toBe(apiUrl + '/registers/11/xml-archives/archive%2F1')
+      expect(fetchWrapper.downloadFile.mock.lastCall[0]).toBe(apiUrl + '/registers/11/xml-archives/archive')
       await expect(store.cancelXmlArchive('archive/1')).rejects.toBe(error)
       expect(fetchWrapper.delete).toHaveBeenCalledWith(apiUrl + '/registers/xml-archives/archive%2F1')
     })
@@ -869,23 +885,23 @@ describe('registers store', () => {
 
       await store.generateExcise(6, 'INV-E', true)
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/6/generate-excise?applyWeightCorrection=true`,
+        `${apiUrl}/registers/6/xml-archives/archive`,
         'IndPost_INV-E-акциз.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
 
       await store.generateNotifications(8, 'INV-N', true)
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/8/generate-notifications?applyWeightCorrection=true`,
+        `${apiUrl}/registers/8/xml-archives/archive`,
         'IndPost_INV-N-нотификации.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
 
       await store.generateOrdinary(11, 'INV-O', true)
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/11/generate-ordinary?applyWeightCorrection=true`,
+        `${apiUrl}/registers/11/xml-archives/archive`,
         'IndPost_INV-O-без-акциза-и-нотификаций.zip',
-        { pollAccepted: true, getPollUrl: expect.any(Function) }
+        { pollAccepted: true }
       )
     })
   })

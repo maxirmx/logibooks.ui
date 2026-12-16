@@ -602,11 +602,12 @@ export function useRegisterHeaderActions({
 
   const runXmlActionWithDialog = async (action, operation) => {
     const register = currentRegister.value
-    if (generalActionsDisabled.value || !register || register.derivedTotalsPending === true) return
+    if (generalActionsDisabled.value || !register || register.readOnly === true || register.derivedTotalsPending === true) return
 
     const run = { registerId: register.id, started: false, handleId: null, serverCancelling: false, cancelAlertId: null }
     xmlRun.value = run
     const ownsRun = () => ownsXmlRun(run)
+    let refreshingRegister = false
 
     try {
       if (!ownsRun()) return
@@ -636,9 +637,13 @@ export function useRegisterHeaderActions({
             : percent
         }
       })
-      if (downloaded !== false && ownsRun() && actionDialogState.percent !== null) actionDialogState.percent = 100
+      if (downloaded !== false && ownsRun()) {
+        if (actionDialogState.percent !== null) actionDialogState.percent = 100
+        refreshingRegister = true
+        await registersStore.refreshDerived(run.registerId)
+      }
     } catch (error) {
-      if (ownsRun()) alertStore.error(error, { fallback: 'Не удалось сформировать XML архив' })
+      if (ownsRun()) alertStore.error(error, { fallback: refreshingRegister ? 'Не удалось обновить данные реестра' : 'Не удалось сформировать XML архив' })
       else reportError(error, { context: 'XML archive download after navigation' })
     } finally {
       releaseXmlRun(run)

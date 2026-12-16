@@ -819,6 +819,10 @@ describe('WbrNParcels_List.vue', () => {
     parcelMultiSelectOptions.onContextMenu()
     bulkAssignTnved.mockClear()
     await wrapper.vm.handleAssignTnvedConfirm([10], '6403999300')
+    wrapper.vm.$forceUpdate()
+    await resolveAll()
+    expect(wrapper.get('.read-only-notice').text()).toContain('Генерация XML накладных IndPost недоступна.')
+    expect(wrapper.get('.read-only-notice').text()).toContain('скачивание других документов доступны.')
     expect(wrapper.vm.showAssignTnvedDialog).toBe(false)
     expect(bulkAssignTnved).not.toHaveBeenCalled()
 

@@ -341,6 +341,8 @@ describe('GtcParcels_List.vue', () => {
     wrapper.vm.handleRowContextMenu({ preventDefault: vi.fn() }, { item: mockItems.value[0] })
     bulkAssignTnved.mockClear()
     await wrapper.vm.handleAssignTnvedConfirm([1], '6403999300')
+    expect(wrapper.get('.read-only-notice').text()).toContain('Генерация XML накладных IndPost недоступна.')
+    expect(wrapper.get('.read-only-notice').text()).toContain('скачивание других документов доступны.')
     expect(wrapper.vm.showAssignTnvedDialog).toBe(false)
     expect(bulkAssignTnved).not.toHaveBeenCalled()
 

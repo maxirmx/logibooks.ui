@@ -121,6 +121,7 @@ export async function approveParcel(
  */
 export async function generateXml(item, parcelsStore, filenameOrGenerator, { confirm = null, register = null } = {}) {
   const alertStore = useAlertStore()
+  if (register?.readOnly === true || item.value?.readOnly === true) return false
   if (register?.derivedTotalsPending === true) {
     alertStore.warning('Итоги реестра пересчитываются. Повторите выгрузку XML после завершения пересчёта.')
     return false

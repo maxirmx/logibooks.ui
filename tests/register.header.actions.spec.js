@@ -11,6 +11,8 @@ import ActionDialog from '@/l2/ActionDialog.vue'
 import RegisterActionsDialogs from '@/l2/RegisterActionsDialogs.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useAlertStore } from '@/stores/alert.store.js'
+import { useRegistersStore } from '@/stores/registers.store.js'
+import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { vuetifyStubs } from './helpers/test-utils.js'
 import { refreshAfterCheckStatusFreeze, useRegisterHeaderActions } from '@/helpers/register.actions.js'
 import { WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
@@ -80,6 +82,7 @@ describe('useRegisterHeaderActions', () => {
       finishPassportCheck: vi.fn().mockResolvedValue(),
       refreshCustomsChargeDetails: vi.fn().mockResolvedValue(undefined),
       calculateCustomsCharges: vi.fn().mockResolvedValue(),
+      refreshDerived: vi.fn().mockResolvedValue(),
       getById: vi.fn().mockResolvedValue(),
       getAll: vi.fn().mockResolvedValue()
     }
@@ -112,6 +115,63 @@ describe('useRegisterHeaderActions', () => {
     expect(registersStore.download).toHaveBeenCalledWith(1, 'register.xlsx', null, undefined, false, 'company')
     expect(actions.actionDialog.show).toBe(false)
     expect(alertStore.error).not.toHaveBeenCalled()
+  })
+
+  it.each(['exportAllXmlOrdinary', 'exportAllXmlExcise', 'exportAllXmlNotifications'])('blocks %s before confirmation for a read-only register', async action => {
+    registersStore.item.readOnly = true
+    registersStore.item.realWeightKg = 5
+    registersStore.item.totalWeightKgToRelease = 10
+    const actions = useRegisterHeaderActions({
+      registersStore, alertStore, runningAction, tableLoading, registerLoading,
+      loadParcels, isComponentMounted
+    })
+    await actions[action]()
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(registersStore.generateOrdinary).not.toHaveBeenCalled()
+    expect(registersStore.generateExcise).not.toHaveBeenCalled()
+    expect(registersStore.generateNotifications).not.toHaveBeenCalled()
+    expect(actions.actionDialog.show).toBe(false)
+    expect(runningAction.value).toBe(false)
+  })
+
+  it('refreshes the download event status and blocks further XML exports when it becomes read-only', async () => {
+    registersStore.refreshDerived.mockImplementationOnce(async () => { registersStore.item.readOnly = true })
+    const actions = useRegisterHeaderActions({
+      registersStore, alertStore, runningAction, tableLoading, registerLoading,
+      loadParcels, isComponentMounted
+    })
+    await actions.exportAllXmlOrdinary()
+    expect(registersStore.refreshDerived).toHaveBeenCalledExactlyOnceWith(1)
+    await actions.exportAllXmlOrdinary()
+    expect(registersStore.generateOrdinary).toHaveBeenCalledOnce()
+    expect(runningAction.value).toBe(false)
+  })
+
+  it('presents a failed post-download register refresh once and releases the operation lock', async () => {
+    const pinia = createPinia()
+    const realStore = useRegistersStore(pinia)
+    realStore.item = registersStore.item
+    registersStore.refreshDerived = realStore.refreshDerived
+    const get = vi.spyOn(fetchWrapper, 'get').mockRejectedValueOnce(new Error('Unexpected refresh failure'))
+    const alerts = useAlertStore(pinia)
+    const wrapper = mount(PageAlertRegion, { global: { plugins: [pinia] } })
+    const actions = useRegisterHeaderActions({
+      registersStore, alertStore: alerts, runningAction, tableLoading, registerLoading,
+      loadParcels, isComponentMounted
+    })
+    try {
+      await actions.exportAllXmlOrdinary()
+      await nextTick()
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось обновить данные реестра')
+      expect(realStore.item.id).toBe(1)
+      expect(realStore.item.error).toBeNull()
+      expect(actions.generalActionsDisabled.value).toBe(false)
+      await actions.downloadPackingList()
+      expect(registersStore.downloadPackingList).toHaveBeenCalledExactlyOnceWith(1, 'INV-1')
+      expect(runningAction.value).toBe(false)
+      expect(actions.actionDialog.show).toBe(false)
+    } finally { get.mockRestore(); wrapper.unmount() }
   })
 
   it('exports raw XML when weight correction is declined', async () => {

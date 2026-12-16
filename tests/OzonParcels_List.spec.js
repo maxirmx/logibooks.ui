@@ -357,6 +357,9 @@ describe('OzonParcels_List.vue – multi-select', () => {
   it('does not open or submit bulk assignment for a read-only register', async () => {
     mockRegisterItem.value = { dealNumber: 'D-1', readOnly: true }
     wrapper.vm.showAssignTnvedDialog = false
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.read-only-notice').text()).toContain('Генерация XML накладных IndPost недоступна.')
+    expect(wrapper.get('.read-only-notice').text()).toContain('скачивание других документов доступны.')
 
     wrapper.vm.handleRowContextMenu({ preventDefault: vi.fn() }, { item: mockItems.value[0] })
     await wrapper.vm.handleAssignTnvedConfirm([1], '1234567890')

@@ -106,6 +106,26 @@ function input(wrapper) { return wrapper.get('[name="productName"]') }
 function action(wrapper, label) { return wrapper.get(`button[aria-label="${label}"]`) }
 function parcelGets() { return transport.get.mock.calls.filter(([url]) => /\/parcels\/a\//.test(url)) }
 
+it.each([
+  ['Ozon', OzonEditor, OZON_COMPANY_ID],
+  ['Wbr', WbrEditor, WBR_COMPANY_ID],
+  ['WbrN', WbrNEditor, WBRN_REGISTER_ID],
+  ['Gtc', GtcEditor, GTC_COMPANY_ID]
+])('blocks XML generation in the read-only %s editor', async (_name, Editor, type) => {
+  registerType = type
+  registerWeights = { readOnly: true }
+  const wrapper = mountEditor(Editor)
+  await settle()
+  expect(wrapper.get('.read-only-notice').text()).toBe('Изменения запрещены. Посылка доступна только для просмотра. Генерация XML накладных IndPost недоступна.')
+  const xml = action(wrapper, 'Сохранить и выгрузить XML накладную')
+  expect(xml.attributes('disabled')).toBeDefined()
+  wrapper.findComponent({ name: 'ParcelHeaderActionsBar' }).vm.$emit('download')
+  await settle()
+  expect(transport.put).not.toHaveBeenCalled()
+  expect(transport.downloadFile).not.toHaveBeenCalled()
+  expect(confirm).not.toHaveBeenCalled()
+})
+
 beforeEach(() => {
   vi.resetAllMocks()
   pinia = createPinia()

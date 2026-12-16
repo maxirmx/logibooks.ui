@@ -130,7 +130,7 @@ describe('ParcelHeaderActionsBar', () => {
     }
   })
 
-  it('keeps navigation and downloads available while mutations are disabled', async () => {
+  it('keeps navigation available and blocks XML buttons and hotkeys while mutations are disabled', async () => {
     getByIdMock.mockResolvedValue({
       id: 1,
       name: 'Read-only scheme',
@@ -154,7 +154,7 @@ describe('ParcelHeaderActionsBar', () => {
     expect(buttons[1].attributes('disabled')).toBeUndefined()
     expect(buttons[2].attributes('disabled')).toBeUndefined()
     expect(buttons[3].attributes('disabled')).toBeDefined()
-    expect(buttons[4].attributes('disabled')).toBeUndefined()
+    expect(buttons[4].attributes('disabled')).toBeDefined()
     expect(buttons[5].attributes('disabled')).toBeDefined()
 
     for (const code of ['F1', 'F4', 'F6', 'F7']) {
@@ -171,7 +171,7 @@ describe('ParcelHeaderActionsBar', () => {
     }
 
     expect(wrapper.emitted()['next-parcel']).toHaveLength(1)
-    expect(wrapper.emitted()['download']).toHaveLength(1)
+    expect(wrapper.emitted()['download']).toBeUndefined()
     expect(wrapper.emitted()['save']).toBeUndefined()
     expect(wrapper.emitted()['lookup']).toBeUndefined()
   })

@@ -133,6 +133,24 @@ describe('parcel actions helpers', () => {
       expect(mockParcelsStore.generate).toHaveBeenCalledWith(123, 'generated-filename', false)
     })
 
+    it.each([true, false])('handles an exclusion failure once with dialog availability %s', async available => {
+      const message = 'Посылка была исключена из таможенного оформления'
+      const failure = Object.assign(new Error(message), { data: { code: 'ParcelExcludedFromCustomsClearance' } })
+      mockParcelsStore.generate.mockRejectedValueOnce(failure)
+      const errorDialog = available ? { value: '' } : null
+
+      await expect(generateXml(mockItem, mockParcelsStore, 'test-file', { errorDialog })).resolves.toBe(false)
+
+      expect(mockParcelsStore.error).toBe(message)
+      if (available) {
+        expect(errorDialog.value).toBe(message)
+        expect(alertErrorMock).not.toHaveBeenCalled()
+        expect(console.error).not.toHaveBeenCalled()
+      } else {
+        expect(alertErrorMock).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Ошибка при генерации XML' })
+      }
+    })
+
     it('consumes a rejected correction confirmation and presents one normalized error', async () => {
       const failure = new Error('Unexpected confirmation failure')
       await expect(generateXml(mockItem, mockParcelsStore, 'test-file', {

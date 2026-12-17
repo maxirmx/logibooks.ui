@@ -481,13 +481,13 @@ describe('registers.list.helpers', () => {
 
       it('exports XML variants and downloads register files', async () => {
         await handlers.exportAllXmlOrdinary({ id: 8, invoiceNumber: 'INV-8' })
-        expect(registersStore.generateOrdinary).toHaveBeenCalledWith(8, 'INV-8', false)
+        expect(registersStore.generateOrdinary).toHaveBeenCalledWith(8, 'INV-8')
 
         await handlers.exportAllXmlExcise({ id: 9, invoiceNumber: 'INV-9' })
-        expect(registersStore.generateExcise).toHaveBeenCalledWith(9, 'INV-9', false)
+        expect(registersStore.generateExcise).toHaveBeenCalledWith(9, 'INV-9')
 
         await handlers.exportAllXmlNotifications({ id: 10, invoiceNumber: 'INV-10' })
-        expect(registersStore.generateNotifications).toHaveBeenCalledWith(10, 'INV-10', false)
+        expect(registersStore.generateNotifications).toHaveBeenCalledWith(10, 'INV-10')
 
         await handlers.downloadRegister({ id: 4, fileName: 'file.xlsx' })
         expect(registersStore.download).toHaveBeenCalledWith(4, 'file.xlsx')

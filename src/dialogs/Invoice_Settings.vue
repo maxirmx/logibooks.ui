@@ -19,7 +19,6 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import { InvoiceOptionalColumns } from '@/models/invoice.optional.columns.js'
 import { InvoiceParcelSelection } from '@/models/invoice.parcel.selection.js'
 import { useActionDialog } from '@/composables/useActionDialog.js'
-import { getWeightCorrection } from '@/helpers/weight.correction.helpers.js'
 import { isImportCustomsProcedure, isReexportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
 
 const props = defineProps({
@@ -45,7 +44,6 @@ function resolveParcelSelection(value) {
 // State mirrors register dialog style (item used as initial values provider)
 const parcelSelection = ref(resolveParcelSelection(props.selection))
 const optionalColumns = ref(InvoiceOptionalColumns.None)
-const applyInvoiceWeightCorrection = ref(true)
 const isSubmitting = ref(false)
 
 const alertStore = useAlertStore()
@@ -98,22 +96,9 @@ const sanitizedOptionalColumns = computed(() => {
     ? optionalColumns.value & ~InvoiceOptionalColumns.PreviousDteg
     : optionalColumns.value
 })
-const invoiceWeightCorrection = computed(() => getWeightCorrection(currentRegister.value))
-const showInvoiceWeightCorrection = computed(() => invoiceWeightCorrection.value.canCorrect)
-const invoiceWeightCorrectionLabel = computed(() =>
-  showInvoiceWeightCorrection.value
-    ? `Применить поправочный коэффициент ${invoiceWeightCorrection.value.coefficientText} к весу посылок.`
-    : ''
-)
 const isFormDisabled = computed(() => isSubmitting.value || loading.value || !currentRegister.value ||
   currentRegister.value.derivedTotalsPending === true ||
   (isDo1.value && !isImportCustomsProcedure(currentRegister.value.customsProcedureCode)))
-
-watch(
-  () => currentRegister.value?.id,
-  () => { applyInvoiceWeightCorrection.value = true },
-  { immediate: true }
-)
 
 function normalizeError(e) {
   if (!e) return ''
@@ -147,23 +132,18 @@ async function onSubmit() {
   try {
     const operation = isDo1.value ? 'download-do1' : 'download-invoice'
     showActionDialog(operation)
-    const applyWeightCorrection = showInvoiceWeightCorrection.value
-      ? applyInvoiceWeightCorrection.value
-      : true
     if (isDo1.value) {
       await registersStore.downloadDo1File(
         currentRegister.value.id,
         currentRegister.value.invoiceNumber,
-        sanitizedOptionalColumns.value,
-        applyWeightCorrection
+        sanitizedOptionalColumns.value
       )
     } else {
       await registersStore.downloadInvoiceFile(
         currentRegister.value.id,
         currentRegister.value.invoiceNumber,
         parcelSelection.value,
-        sanitizedOptionalColumns.value,
-        applyWeightCorrection
+        sanitizedOptionalColumns.value
       )
     }
     router.go(-1)
@@ -257,20 +237,6 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="showInvoiceWeightCorrection" class="form-row-1 weight-correction-row">
-          <div class="form-group weight-correction-group">
-            <label class="custom-checkbox weight-correction-checkbox">
-              <input
-                v-model="applyInvoiceWeightCorrection"
-                type="checkbox"
-                class="custom-checkbox-input"
-                :disabled="isFormDisabled"
-              />
-              <span class="custom-checkbox-box"></span>
-              <span class="custom-checkbox-label">{{ invoiceWeightCorrectionLabel }}</span>
-            </label>
-          </div>
-        </div>
       </div>
     </Form>
     <ActionDialog :action-dialog="actionDialogState" />
@@ -286,18 +252,6 @@ onMounted(() => {
 
 .optional-columns-row {
   margin-top: 0.5rem;
-}
-
-.weight-correction-row {
-  margin-top: 0.5rem;
-}
-
-.weight-correction-group {
-  width: 100%;
-}
-
-.weight-correction-checkbox {
-  width: 100%;
 }
 
 .input-wrapper {

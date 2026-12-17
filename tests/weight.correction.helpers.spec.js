@@ -4,24 +4,15 @@
 
 /* @vitest-environment jsdom */
 
-import { describe, it, expect, vi } from 'vitest'
-import { confirmOutputWeightCorrection, getWeightCorrection, canChangeParcelWeights } from '@/helpers/weight.correction.helpers.js'
+import { describe, it, expect } from 'vitest'
+import { canChangeParcelWeights } from '@/helpers/weight.correction.helpers.js'
 
-describe('weight correction helpers', () => {
-  it('does not offer corrected exports while derived totals are pending', () => {
-    const register = { realWeightKg: 5, totalWeightKgToRelease: 10, derivedTotalsPending: true }
-    expect(getWeightCorrection(register).canCorrect).toBe(false)
-    expect(canChangeParcelWeights(register)).toBe(false)
+describe('raw parcel weight editing', () => {
+  it.each([null, undefined, '', 0, -1])('allows edits without an active target (%s)', value => {
+    expect(canChangeParcelWeights({ realWeightKg: value })).toBe(true)
   })
 
-  it('returns true when shared correction confirm is accepted', async () => {
-    const confirm = vi.fn().mockResolvedValue(true)
-
-    await expect(
-      confirmOutputWeightCorrection(confirm, {
-        realWeightKg: 5,
-        totalWeightKgToRelease: 10
-      })
-    ).resolves.toBe(true)
+  it.each([5, ' 5 ', '0,001'])('blocks edits while a target is configured (%s)', value => {
+    expect(canChangeParcelWeights({ realWeightKg: value, derivedTotalsPending: true })).toBe(false)
   })
 })

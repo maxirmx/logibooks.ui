@@ -5,10 +5,6 @@
 import { useAlertStore } from '@/stores/alert.store.js'
 import { ParcelApprovalMode } from '@/models/parcel.approval.mode.js'
 import { getErrorMessage, reportError, reportFormError } from '@/helpers/error.helpers.js'
-import {
-  chooseOutputWeightCorrection,
-  WEIGHT_CORRECTION_CHOICE
-} from '@/helpers/weight.correction.helpers.js'
 
 export async function refreshParcelAfterMutation(
   parcelsStore,
@@ -123,7 +119,7 @@ export async function generateXml(
   item,
   parcelsStore,
   filenameOrGenerator,
-  { confirm = null, register = null, errorDialog = null, isComponentMounted } = {}
+  { register = null, errorDialog = null, isComponentMounted } = {}
 ) {
   const alertStore = useAlertStore()
   if (register?.readOnly === true || item.value?.readOnly === true) return false
@@ -133,13 +129,6 @@ export async function generateXml(
   }
   let parcelId
   try {
-    let applyWeightCorrection = false
-    if (confirm && register) {
-      const choice = await chooseOutputWeightCorrection(confirm, register, { singleParcel: true })
-      applyWeightCorrection = choice === WEIGHT_CORRECTION_CHOICE.Apply
-    }
-
-    
     // Determine filename
     let filename
     if (typeof filenameOrGenerator === 'function') {
@@ -150,7 +139,7 @@ export async function generateXml(
 
     // Then generate XML
     parcelId = item.value.id
-    await parcelsStore.generate(parcelId, filename, applyWeightCorrection)
+    await parcelsStore.generate(parcelId, filename)
     return true
   } catch (error) {
     const message = getErrorMessage(error, 'Ошибка при генерации XML')

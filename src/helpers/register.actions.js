@@ -9,11 +9,6 @@ import { useRegisterDownloadFlow } from '@/composables/useRegisterDownloadFlow.j
 import { COMPANY_REGISTER_OUTPUT_TYPES } from '@/helpers/company.constants.js'
 import { FeacnMatchMode } from '@/models/feacn.match.mode.js'
 import { SwValidationMatchMode } from '@/models/sw.validation.match.mode.js'
-import {
-  chooseOutputWeightCorrection,
-  getWeightCorrection,
-  WEIGHT_CORRECTION_CHOICE
-} from '@/helpers/weight.correction.helpers.js'
 import { getErrorMessage, reportError } from '@/helpers/error.helpers.js'
 import {
   buildFinishPassportCheckWarning,
@@ -311,24 +306,19 @@ export function createRegisterActionHandlers(registersStore, alertStore, { mode 
     await performFeacnLookup(item, { extended: true })
   }
 
-  async function exportAllXmlOrdinary(item, applyWeightCorrection = false, tracking) {
-    return registersStore.generateOrdinary(item.id, item.invoiceNumber, applyWeightCorrection, ...(tracking ? [tracking] : []))
+  async function exportAllXmlOrdinary(item, tracking) {
+    return registersStore.generateOrdinary(item.id, item.invoiceNumber, ...(tracking ? [tracking] : []))
   }
 
-  async function exportAllXmlExcise(item, applyWeightCorrection = false, tracking) {
-    return registersStore.generateExcise(item.id, item.invoiceNumber, applyWeightCorrection, ...(tracking ? [tracking] : []))
+  async function exportAllXmlExcise(item, tracking) {
+    return registersStore.generateExcise(item.id, item.invoiceNumber, ...(tracking ? [tracking] : []))
   }
 
-  async function exportAllXmlNotifications(item, applyWeightCorrection = false, tracking) {
-    return registersStore.generateNotifications(item.id, item.invoiceNumber, applyWeightCorrection, ...(tracking ? [tracking] : []))
+  async function exportAllXmlNotifications(item, tracking) {
+    return registersStore.generateNotifications(item.id, item.invoiceNumber, ...(tracking ? [tracking] : []))
   }
 
-  async function downloadRegister(item, applyWeightCorrection = false) {
-    if (applyWeightCorrection) {
-      await registersStore.download(item.id, item.fileName, null, null, true)
-      return
-    }
-
+  async function downloadRegister(item) {
     await registersStore.download(item.id, item.fileName)
   }
 
@@ -469,7 +459,6 @@ export function useRegisterHeaderActions({
   const { actionDialogState, showActionDialog, hideActionDialog } = useActionDialog()
   const downloadFlow = useRegisterDownloadFlow(registersStore, alertStore)
   const confirm = useAppConfirm()
-  const weightCorrectionChoicePending = ref(false)
   const passportConfirmationPending = ref(false)
   const xmlRun = shallowRef(null)
   const xmlDialog = reactive({ cancellable: false, cancelDisabled: true, cancelling: false })
@@ -495,7 +484,6 @@ export function useRegisterHeaderActions({
       runningActionRef.value ||
       validationState.show ||
       actionDialogState.show ||
-      weightCorrectionChoicePending.value ||
       passportConfirmationPending.value ||
       xmlRun.value !== null
   )
@@ -550,16 +538,6 @@ export function useRegisterHeaderActions({
       return await runWithLock(action, { lock: true, checkDisabled: false })
     } finally {
       hideActionDialog()
-    }
-  }
-
-  async function chooseWeightCorrectionForCurrentRegister() {
-    weightCorrectionChoicePending.value = true
-    try {
-      const choice = await chooseOutputWeightCorrection(confirm, currentRegister.value)
-      return choice === WEIGHT_CORRECTION_CHOICE.Apply
-    } finally {
-      weightCorrectionChoicePending.value = false
     }
   }
 
@@ -669,15 +647,11 @@ export function useRegisterHeaderActions({
 
     try {
       if (!ownsRun()) return
-      const applyWeightCorrection = getWeightCorrection(register).canCorrect &&
-        await chooseOutputWeightCorrection(confirm, register) === WEIGHT_CORRECTION_CHOICE.Apply
-      if (!ownsRun()) return
-
       run.started = true
       runningActionRef.value = true
       xmlDialog.cancellable = true
       showActionDialog(operation)
-      const downloaded = await action(register, applyWeightCorrection, {
+      const downloaded = await action(register, {
         isCancelling: () => ownsRun() && xmlDialog.cancelling,
         onProgress: async ({ handleId, total, processed, cancelling, stage, percent, message }) => {
           if (!ownsRun()) return false
@@ -743,14 +717,9 @@ export function useRegisterHeaderActions({
   const runDownloadActionWithDialog = async (action, operation) => {
     if (generalActionsDisabled.value || currentRegister.value?.derivedTotalsPending === true) return
 
-    let applyWeightCorrection = false
-    if (getWeightCorrection(currentRegister.value).canCorrect) {
-      applyWeightCorrection = await chooseWeightCorrectionForCurrentRegister()
-    }
-
     showActionDialog(operation)
     try {
-      await runWithLock((register) => action(register, applyWeightCorrection), {
+      await runWithLock((register) => action(register), {
         lock: true,
         checkDisabled: false
       })
@@ -779,13 +748,9 @@ export function useRegisterHeaderActions({
     }
     if (generalActionsDisabled.value) return false
     try {
-      const applyWeightCorrection = getWeightCorrection(currentRegister.value).canCorrect
-        ? await chooseWeightCorrectionForCurrentRegister()
-        : false
       return await runWithLock((register) => downloadFlow.download({
         register,
         format,
-        applyWeightCorrection,
         onDownloadStart: () => showActionDialog('download-register'),
         onDownloadEnd: hideActionDialog
       }), { lock: true, checkDisabled: false })
@@ -938,7 +903,6 @@ export function useRegisterHeaderActions({
     stopPolling()
     if (xmlRun.value) releaseXmlRun(xmlRun.value)
     hideActionDialog()
-    weightCorrectionChoicePending.value = false
     passportConfirmationPending.value = false
   }
 

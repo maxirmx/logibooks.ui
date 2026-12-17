@@ -6,7 +6,7 @@
 import { getErrorMessage } from '@/helpers/error.helpers.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Form } from 'vee-validate'
 import router from '@/router'
@@ -18,7 +18,6 @@ import { useCompaniesStore } from '@/stores/companies.store.js'
 import { useCustomsStationsStore } from '@/stores/customs.stations.store.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
 import { useWarehousesStore } from '@/stores/warehouses.store.js'
-import { getWeightCorrection } from '@/helpers/weight.correction.helpers.js'
 
 const props = defineProps({
   id: { type: Number, required: true }
@@ -58,12 +57,8 @@ const vehicleRegistrationNumber = ref('')
 const vehicleMakeModel = ref('')
 const customsStationId = ref(null)
 const documentDate = ref('')
-const applyCmrWeightCorrection = ref(true)
 
 const currentRegister = computed(() => (item.value?.id === props.id ? item.value : null))
-const cmrWeightCorrection = computed(() => getWeightCorrection(currentRegister.value))
-const showCmrWeightCorrection = computed(() => cmrWeightCorrection.value.canCorrect)
-watch(() => currentRegister.value?.id, () => { applyCmrWeightCorrection.value = true })
 const heading = computed(() => {
   const number = currentRegister.value?.invoiceNumber
   return number ? `Настройки CMR (${number})` : 'Настройки CMR'
@@ -174,8 +169,7 @@ function buildPayload() {
     loadingDate: loadingDate.value || null,
     vehicleRegistrationNumber: optionalText(vehicleRegistrationNumber.value),
     vehicleMakeModel: optionalText(vehicleMakeModel.value),
-    documentDate: documentDate.value,
-    applyWeightCorrection: showCmrWeightCorrection.value ? applyCmrWeightCorrection.value : true
+    documentDate: documentDate.value
   }
 }
 
@@ -383,20 +377,6 @@ onMounted(loadReferences)
             />
           </div>
         </div>
-        <div v-if="showCmrWeightCorrection" class="form-row-1 weight-correction-row">
-          <div class="form-group weight-correction-group">
-            <label class="custom-checkbox weight-correction-checkbox">
-              <input
-                v-model="applyCmrWeightCorrection"
-                type="checkbox"
-                class="custom-checkbox-input"
-                :disabled="isFormDisabled"
-              />
-              <span class="custom-checkbox-box"></span>
-              <span class="custom-checkbox-label">Применить поправочный коэффициент {{ cmrWeightCorrection.coefficientText }} к весу посылок.</span>
-            </label>
-          </div>
-        </div>
       </div>
     </Form>
 
@@ -416,19 +396,6 @@ onMounted(loadReferences)
 .cmr-settings-dialog .label {
   width: 48%;
   min-width: 190px;
-}
-
-.weight-correction-row {
-  margin-top: 0.5rem;
-}
-
-.weight-correction-group,
-.weight-correction-checkbox {
-  width: 100%;
-}
-
-.custom-checkbox-box {
-  margin-top: 0.1rem;
 }
 
 @media (max-width: 900px) {

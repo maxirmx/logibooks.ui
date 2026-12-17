@@ -349,9 +349,9 @@ describe.each(editors)('%s editor with real forms and stores', (_name, component
     registerWeights.derivedTotalsPending = false
     await action(wrapper, 'Сохранить и выгрузить XML накладную').trigger('click')
     await settle()
-    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm).not.toHaveBeenCalled()
     expect(transport.downloadFile).toHaveBeenCalledExactlyOnceWith(
-      'http://test/api/parcels/3/generate?applyWeightCorrection=true', expect.any(String), { method: 'POST' }
+      'http://test/api/parcels/3/generate', expect.any(String), { method: 'POST' }
     )
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(input(wrapper).element.value).toBe('Draft for XML')

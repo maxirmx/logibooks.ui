@@ -535,7 +535,7 @@ async function generateXml(values) {
       item,
       parcelsStore,
       String(item.value?.postingNumber || '').padStart(20, '0'),
-      { confirm, register: registersStore.item, errorDialog: xmlGenerationError, isComponentMounted }
+      { register: registersStore.item, errorDialog: xmlGenerationError, isComponentMounted }
     )
     if (!generated) return false
     await parcelsStore.getById(currentParcelId.value)

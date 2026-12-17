@@ -83,7 +83,7 @@ describe('shared register download flow', () => {
     expect(await flow.download({ register: item, format: 'company' })).toBe(false)
     expect(registersStore.download).not.toHaveBeenCalled()
     expect(await flow.download({ register: item, format: 'generic' })).toBe(true)
-    expect(registersStore.download).toHaveBeenCalledWith(10, undefined, null, undefined)
+    expect(registersStore.download).toHaveBeenCalledWith(10, undefined, null, undefined, 'generic')
     wrapper.unmount()
   })
 

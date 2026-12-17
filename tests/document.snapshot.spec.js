@@ -72,7 +72,6 @@ describe.each(views)('%s document saved snapshot', (kind, component, props) => {
     } else {
       await wrapper.get('.optional-columns-group input').setChecked(true)
     }
-    await wrapper.get('.weight-correction-checkbox input').setChecked(false)
     fetchWrapper.downloadFile.mockRejectedValueOnce(new Error('Technical document failure')).mockResolvedValueOnce(undefined)
     const generate = wrapper.get('button[aria-label="Сформировать"]')
     await generate.trigger('click')
@@ -80,7 +79,7 @@ describe.each(views)('%s document saved snapshot', (kind, component, props) => {
     expect(router.go).not.toHaveBeenCalled()
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     expect(wrapper.text()).not.toContain('Technical document failure')
-    expect(wrapper.get('.weight-correction-checkbox input').element.checked).toBe(false)
+    expect(wrapper.find('.weight-correction-checkbox').exists()).toBe(false)
     if (kind === 'cmr') expect(wrapper.get('#vehicleRegistrationNumber').element.value).toBe('А123ВС')
     else expect(wrapper.get('.optional-columns-group input').element.checked).toBe(true)
     await generate.trigger('click')

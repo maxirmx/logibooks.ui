@@ -104,7 +104,7 @@ beforeEach(async () => {
 })
 
 describe('Invoice_Settings.vue', () => {
-  it('toggles optional columns and weight correction through the visible labels', async () => {
+  it('retains optional columns and submits without a weight choice', async () => {
     itemRef.value = { ...itemRef.value, realWeightKg: 12, totalWeightKgToRelease: 10 }
     const wrapper = mountDialog(undefined, document.body)
     await resolveAll()
@@ -116,13 +116,9 @@ describe('Invoice_Settings.vue', () => {
     await nextTick()
     expect(option.get('input').element.checked).toBe(false)
 
-    const correction = wrapper.get('.weight-correction-checkbox')
-    expect(correction.get('input').element.checked).toBe(true)
-    correction.get('.custom-checkbox-label').element.click()
-    await nextTick()
-    expect(correction.get('input').element.checked).toBe(false)
+    expect(wrapper.find('.weight-correction-checkbox').exists()).toBe(false)
     await wrapper.findComponent(InvoiceSettings).vm.$.setupState.onSubmit()
-    expect(downloadInvoiceFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.anything(), 0, false)
+    expect(downloadInvoiceFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.anything(), 0)
     wrapper.unmount()
   })
 
@@ -148,8 +144,7 @@ describe('Invoice_Settings.vue', () => {
       77,
       'INV-77',
       InvoiceParcelSelection.Ordinal,
-      InvoiceOptionalColumns.BagNumber | InvoiceOptionalColumns.Url,
-      true
+      InvoiceOptionalColumns.BagNumber | InvoiceOptionalColumns.Url
     )
     // Implementation now uses router.go(-1) instead of router.push
     expect(router.go).toHaveBeenCalledWith(-1)

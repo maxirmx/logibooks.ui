@@ -43,24 +43,10 @@ export function useRegisterDownloadFlow(registersStore, alertStore) {
     try {
       request.onDownloadStart?.()
       try {
-        if (request.supportsCompany) {
-          await registersStore.download(
-            request.registerId,
-            request.filename,
-            request.forZone,
-            request.zoneLabel,
-            request.applyWeightCorrection,
-            request.format
-          )
-        } else if (request.applyWeightCorrection) {
-          await registersStore.download(
-            request.registerId, request.filename, request.forZone, request.zoneLabel, true
-          )
-        } else {
-          await registersStore.download(
-            request.registerId, request.filename, request.forZone, request.zoneLabel
-          )
-        }
+        await registersStore.download(
+          request.registerId, request.filename, request.forZone, request.zoneLabel,
+          request.format
+        )
       } finally {
         request.onDownloadEnd?.()
       }
@@ -81,7 +67,7 @@ export function useRegisterDownloadFlow(registersStore, alertStore) {
   }
 
   function download({ register, format = 'generic', forZone = null, zoneLabel,
-    applyWeightCorrection = false, onDownloadStart, onDownloadEnd }) {
+    onDownloadStart, onDownloadEnd }) {
     if (!register?.id || register.derivedTotalsPending === true) return Promise.resolve(false)
     const supportsCompany = supportsCompanyFormat(register)
     if (format === 'company' && (!supportsCompany || !companyFormatName.value)) {
@@ -89,12 +75,10 @@ export function useRegisterDownloadFlow(registersStore, alertStore) {
     }
     return runCaptured({
       registerId: register.id,
-      supportsCompany,
       format,
       filename: register.fileName,
       forZone,
       zoneLabel,
-      applyWeightCorrection,
       onDownloadStart,
       onDownloadEnd
     })

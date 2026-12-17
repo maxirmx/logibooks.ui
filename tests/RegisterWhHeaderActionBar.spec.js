@@ -126,9 +126,9 @@ describe('RegisterWhHeaderActionBar.vue', () => {
     expect(wrapper.emitted('bulk-change-parcel-status')).toHaveLength(1)
   })
 
-  it('prevents another export while the correction choice dialog is open', async () => {
+  it('prevents another export while the download is running', async () => {
     const deferred = createDeferred()
-    confirmMock.mockReturnValueOnce(deferred.promise)
+    download.mockReturnValueOnce(deferred.promise)
     const wrapper = mountHeaderActionBar({
       register: {
         id: 77,
@@ -156,8 +156,9 @@ describe('RegisterWhHeaderActionBar.vue', () => {
     await firstPromise
     await secondPromise
 
+    expect(confirmMock).not.toHaveBeenCalled()
     expect(download).toHaveBeenCalledTimes(1)
-    expect(download).toHaveBeenCalledWith(77, 'register_77.xlsx', 8, 'Зона A', true)
+    expect(download).toHaveBeenCalledWith(77, 'register_77.xlsx', 8, 'Зона A', 'generic')
 
     await nextTick()
     expect(wrapper.findComponent(ActionButton2LStub).props('disabled')).toBe(false)

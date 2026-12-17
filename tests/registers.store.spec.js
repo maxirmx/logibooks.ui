@@ -661,12 +661,12 @@ describe('registers store', () => {
   })
 
   describe('download method', () => {
-    it('requests a company layout with a distinct filename and retains zone and weight choices', async () => {
+    it('requests a company layout with a distinct filename and retains the zone selection', async () => {
       const store = useRegistersStore()
       fetchWrapper.downloadFile.mockResolvedValue(true)
-      await store.download(10, 'register_10.xlsx', 15, 'Зона 1', true, 'company')
+      await store.download(10, 'register_10.xlsx', 15, 'Зона 1', 'company')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/10/download?forZone=15&applyWeightCorrection=true&format=company`,
+        `${apiUrl}/registers/10/download?forZone=15&format=company`,
         'register_10_company_Зона_1.xlsx',
         { preferDefaultFilename: true }
       )
@@ -746,14 +746,14 @@ describe('registers store', () => {
   })
 
   describe('downloadAdditionalRestrictions method', () => {
-    it('adds applyWeightCorrection query to additional restrictions when requested', async () => {
+    it('downloads additional restrictions without a weight option', async () => {
       const store = useRegistersStore()
       fetchWrapper.downloadFile.mockResolvedValue(true)
 
-      await store.downloadAdditionalRestrictions(22, null, true)
+      await store.downloadAdditionalRestrictions(22, null)
 
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/22/download-additional-restrictions?applyWeightCorrection=true`,
+        `${apiUrl}/registers/22/download-additional-restrictions`,
         'Дополнительные_изъятия_22.xlsx'
       )
     })
@@ -785,8 +785,8 @@ describe('registers store', () => {
       await expect(store.generateOrdinary(11)).rejects.toThrow('Сервер не вернул идентификатор')
       const stop = vi.fn().mockResolvedValue(false)
       fetchWrapper.post.mockResolvedValueOnce({ handleId: 'job' })
-      await expect(store.generateOrdinary(11, null, true, { onProgress: stop })).resolves.toBe(false)
-      expect(fetchWrapper.post).toHaveBeenLastCalledWith(apiUrl + '/registers/11/generate-ordinary?applyWeightCorrection=true', {})
+      await expect(store.generateOrdinary(11, null, { onProgress: stop })).resolves.toBe(false)
+      expect(fetchWrapper.post).toHaveBeenLastCalledWith(apiUrl + '/registers/11/generate-ordinary', {})
       fetchWrapper.post.mockResolvedValueOnce({ stage: 'preparing' })
       await expect(store.continueXmlArchive(11, 'a/b')).resolves.toEqual({ stage: 'preparing' })
       expect(fetchWrapper.post).toHaveBeenLastCalledWith(apiUrl + '/registers/11/xml-archives/a%2Fb/continue', {})
@@ -855,7 +855,7 @@ describe('registers store', () => {
       fetchWrapper.downloadFile.mockResolvedValue(false)
       fetchWrapper.delete.mockRejectedValueOnce(error)
       let cancelling = false
-      await expect(store.generateOrdinary(11, 'INV-O', false, {
+      await expect(store.generateOrdinary(11, 'INV-O', {
         onProgress, isCancelling: () => cancelling
       })).resolves.toBe(false)
       const options = fetchWrapper.downloadFile.mock.lastCall[2]
@@ -872,32 +872,32 @@ describe('registers store', () => {
       expect(fetchWrapper.delete).toHaveBeenCalledWith(apiUrl + '/registers/xml-archives/archive%2F1')
     })
 
-    it('adds weight correction query to XML generation only when requested', async () => {
+    it('generates XML without a weight correction option', async () => {
       const store = useRegistersStore()
       fetchWrapper.downloadFile.mockResolvedValue(true)
 
-      await store.generate(5, 'INV', true)
+      await store.generate(5, 'INV')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/5/generate?applyWeightCorrection=true`,
+        `${apiUrl}/registers/5/generate`,
         'IndPost_INV.zip',
         { pollAccepted: true }
       )
 
-      await store.generateExcise(6, 'INV-E', true)
+      await store.generateExcise(6, 'INV-E')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
         `${apiUrl}/registers/6/xml-archives/archive`,
         'IndPost_INV-E-акциз.zip',
         { pollAccepted: true }
       )
 
-      await store.generateNotifications(8, 'INV-N', true)
+      await store.generateNotifications(8, 'INV-N')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
         `${apiUrl}/registers/8/xml-archives/archive`,
         'IndPost_INV-N-нотификации.zip',
         { pollAccepted: true }
       )
 
-      await store.generateOrdinary(11, 'INV-O', true)
+      await store.generateOrdinary(11, 'INV-O')
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
         `${apiUrl}/registers/11/xml-archives/archive`,
         'IndPost_INV-O-без-акциза-и-нотификаций.zip',
@@ -928,18 +928,17 @@ describe('registers store', () => {
   })
 
   describe('downloadTajikistanManifestFile method', () => {
-    it('uses the id fallback, trims invoice number and passes correction opt-out', async () => {
+    it('uses the id fallback and trims the invoice number', async () => {
       const store = useRegistersStore()
       fetchWrapper.downloadFile.mockResolvedValue(true)
 
       await store.downloadTajikistanManifestFile(
         16,
-        '   ',
-        false
+        '   '
       )
 
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/16/download-tajikistan-manifest?applyWeightCorrection=false`,
+        `${apiUrl}/registers/16/download-tajikistan-manifest`,
         'Манифест_16.xlsx'
       )
     })

@@ -130,7 +130,7 @@ describe('parcel actions helpers', () => {
       await generateXml(mockItem, mockParcelsStore, filenameGenerator)
 
       expect(filenameGenerator).toHaveBeenCalledWith(mockItem.value)
-      expect(mockParcelsStore.generate).toHaveBeenCalledWith(123, 'generated-filename', false)
+      expect(mockParcelsStore.generate).toHaveBeenCalledWith(123, 'generated-filename')
     })
 
     it.each([true, false])('handles an exclusion failure once with dialog availability %s', async available => {
@@ -174,13 +174,13 @@ describe('parcel actions helpers', () => {
       expect(alertErrorMock).not.toHaveBeenCalled()
     })
 
-    it('consumes a rejected correction confirmation and presents one normalized error', async () => {
-      const failure = new Error('Unexpected confirmation failure')
+    it('presents a generation failure once when adjustment is configured', async () => {
+      const failure = new Error('Unexpected generation failure')
+      mockParcelsStore.generate.mockRejectedValueOnce(failure)
       await expect(generateXml(mockItem, mockParcelsStore, 'test-file', {
-        confirm: vi.fn().mockRejectedValue(failure),
         register: { realWeightKg: 5, totalWeightKgToRelease: 10 }
       })).resolves.toBe(false)
-      expect(mockParcelsStore.generate).not.toHaveBeenCalled()
+      expect(mockParcelsStore.generate).toHaveBeenCalledExactlyOnceWith(123, 'test-file')
       expect(mockParcelsStore.error).toBe('Ошибка при генерации XML')
       expect(alertErrorMock).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Ошибка при генерации XML' })
       expect(console.error).toHaveBeenCalledWith('[parcel XML generation]', failure)

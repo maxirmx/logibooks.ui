@@ -112,7 +112,7 @@ describe('useRegisterHeaderActions', () => {
     deferred.resolve(true)
     expect(await first).toBe(true)
     expect(registersStore.getDownloadFormats).toHaveBeenCalledTimes(1)
-    expect(registersStore.download).toHaveBeenCalledWith(1, 'register.xlsx', null, undefined, false, 'company')
+    expect(registersStore.download).toHaveBeenCalledWith(1, 'register.xlsx', null, undefined, 'company')
     expect(actions.actionDialog.show).toBe(false)
     expect(alertStore.error).not.toHaveBeenCalled()
   })
@@ -174,7 +174,7 @@ describe('useRegisterHeaderActions', () => {
     } finally { get.mockRestore(); wrapper.unmount() }
   })
 
-  it('exports raw XML when weight correction is declined', async () => {
+  it('exports XML without an adjustment confirmation', async () => {
     registersStore.item.realWeightKg = 5
     registersStore.item.totalWeightKgToRelease = 10
     confirmMock.mockResolvedValueOnce(false)
@@ -191,16 +191,12 @@ describe('useRegisterHeaderActions', () => {
 
     await actions.exportAllXmlOrdinary()
 
-    expect(confirmMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        content: 'Применить поправочный коэффициент 0,500 для веса посылок?'
-      })
-    )
-    expect(registersStore.generateOrdinary).toHaveBeenCalledWith(1, 'INV-1', false, expect.objectContaining({ onProgress: expect.any(Function) }))
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(registersStore.generateOrdinary).toHaveBeenCalledWith(1, 'INV-1', expect.objectContaining({ onProgress: expect.any(Function) }))
     expect(actions.actionDialog.show).toBe(false)
   })
 
-  it('offers optional correction before register download and applies selected correction', async () => {
+  it('downloads the register without an adjustment confirmation', async () => {
     registersStore.item.realWeightKg = 5
     registersStore.item.totalWeightKgToRelease = 10
     confirmMock.mockResolvedValueOnce(true)
@@ -217,12 +213,8 @@ describe('useRegisterHeaderActions', () => {
 
     await actions.downloadRegister()
 
-    expect(confirmMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        content: 'Применить поправочный коэффициент 0,500 для веса посылок?'
-      })
-    )
-    expect(registersStore.download).toHaveBeenCalledWith(1, 'register.xlsx', null, null, true)
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(registersStore.download).toHaveBeenCalledWith(1, 'register.xlsx')
   })
 
   it('reports download errors and hides action dialog when download fails', async () => {
@@ -307,7 +299,7 @@ describe('useRegisterHeaderActions', () => {
       await wrapper.get('[aria-label="Закрыть сообщение"]').trigger('click')
       await actions.exportAllXmlOrdinary()
       expect(registersStore.generateOrdinary).toHaveBeenCalledTimes(2)
-      expect(registersStore.generateOrdinary).toHaveBeenLastCalledWith(1, 'INV-1', false, expect.objectContaining({ onProgress: expect.any(Function) }))
+      expect(registersStore.generateOrdinary).toHaveBeenLastCalledWith(1, 'INV-1', expect.objectContaining({ onProgress: expect.any(Function) }))
       expect(wrapper.find('[role="alert"]').exists()).toBe(false)
       expect(actions.actionDialog.show).toBe(false)
       expect(runningAction.value).toBe(false)
@@ -331,7 +323,7 @@ describe('useRegisterHeaderActions', () => {
     try {
       const work = actions.exportAllXmlNotifications()
       await nextTick()
-      const update = registersStore.generateNotifications.mock.calls[0][3].onProgress
+      const update = registersStore.generateNotifications.mock.calls[0][2].onProgress
       expect(wrapper.find('[data-indeterminate="true"]').exists()).toBe(true)
       update({ handleId: 'archive', stage: 'checking', total: 0, processed: 1 })
       await nextTick()
@@ -399,7 +391,7 @@ describe('useRegisterHeaderActions', () => {
       await actions.cancelXmlArchive()
       expect(registersStore.cancelXmlArchive).not.toHaveBeenCalled()
 
-      const { onProgress: update, isCancelling } = registersStore.generateOrdinary.mock.calls[0][3]
+      const { onProgress: update, isCancelling } = registersStore.generateOrdinary.mock.calls[0][2]
       expect(isCancelling()).toBe(false)
       update({ handleId: 'archive', total: 10, processed: 4 })
       await nextTick()
@@ -439,7 +431,7 @@ describe('useRegisterHeaderActions', () => {
     const wrapper = mountXmlDialogs(actions, pinia)
     try {
       const work = actions.exportAllXmlExcise()
-      const update = registersStore.generateExcise.mock.calls[0][3].onProgress
+      const update = registersStore.generateExcise.mock.calls[0][2].onProgress
       update({ handleId: 'shared', total: 10, processed: 1 })
       await actions.cancelXmlArchive()
       await nextTick()
@@ -472,7 +464,7 @@ describe('useRegisterHeaderActions', () => {
       registersStore, alertStore, runningAction, isComponentMounted, registerId
     })
     const oldWork = actions.exportAllXmlOrdinary()
-    registersStore.generateOrdinary.mock.calls[0][3].onProgress({ handleId: 'old', total: 10, processed: 4 })
+    registersStore.generateOrdinary.mock.calls[0][2].onProgress({ handleId: 'old', total: 10, processed: 4 })
     const cancel = actions.cancelXmlArchive()
     registerId.value = 2
     const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -498,7 +490,7 @@ describe('useRegisterHeaderActions', () => {
     registersStore.cancelXmlArchive.mockRejectedValueOnce(new Error('TypeError: request failed unexpectedly'))
     const actions = useRegisterHeaderActions({ registersStore, alertStore: alerts, runningAction })
     const work = actions.exportAllXmlOrdinary()
-    const tracking = registersStore.generateOrdinary.mock.calls[0][3]
+    const tracking = registersStore.generateOrdinary.mock.calls[0][2]
     tracking.onProgress({ handleId: 'archive', total: 10, processed: 1 })
     await actions.cancelXmlArchive()
     expect(alerts.alert?.message).toBe('Не удалось отменить формирование XML архива')
@@ -527,27 +519,17 @@ describe('useRegisterHeaderActions', () => {
     actions.stop()
   })
 
-  it('discards a stale XML weight choice and stale progress after navigation', async () => {
-    const registerId = ref(1)
-    const choice = createDeferred()
-    registersStore.item.realWeightKg = 5
-    registersStore.item.totalWeightKgToRelease = 10
-    confirmMock.mockReturnValueOnce(choice.promise)
+  it('discards stale XML progress after navigation without a weight prompt', async () => {
+    const registerId = ref(2)
     const actions = useRegisterHeaderActions({
       registersStore, alertStore, runningAction, isComponentMounted, registerId: () => registerId.value
     })
-    const preparing = actions.exportAllXmlOrdinary()
-    registerId.value = 2
-    choice.resolve(true)
-    await preparing
-    expect(registersStore.generateOrdinary).not.toHaveBeenCalled()
-
     registersStore.item.id = 2
     registersStore.item.realWeightKg = 0
     const old = createDeferred()
     registersStore.generateOrdinary.mockReturnValueOnce(old.promise)
     const oldWork = actions.exportAllXmlOrdinary()
-    const oldProgress = registersStore.generateOrdinary.mock.calls[0][3].onProgress
+    const oldProgress = registersStore.generateOrdinary.mock.calls[0][2].onProgress
     registerId.value = 3
     registersStore.item.id = 3
     const current = createDeferred()
@@ -1038,7 +1020,7 @@ describe('useRegisterHeaderActions', () => {
     try {
       const work = actions.exportAllXmlOrdinary()
       await nextTick()
-      await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+      await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
       const deciding = actions.xmlDialog[action]()
       completed.reject(Object.assign(new Error('Данные реестра изменились. Запустите выгрузку заново.'), { data: { code: 'RegisterXmlChanged' } }))
       await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
@@ -1066,7 +1048,7 @@ describe('useRegisterHeaderActions', () => {
     const failure = Object.assign(new Error('Данные реестра изменились. Запустите выгрузку заново.'), { status: 409, data: { code: 'RegisterXmlChanged' } })
     if (decision === 'readonly') failure.data.code = 'RegisterReadOnly'
     if (decision === 'rejected' || decision === 'readonly') registersStore.continueXmlArchive.mockRejectedValueOnce(failure)
-    registersStore.generateOrdinary.mockImplementationOnce(async (_id, _name, _weight, tracking) => {
+    registersStore.generateOrdinary.mockImplementationOnce(async (_id, _name, tracking) => {
       await tracking.onProgress({ handleId: 'job', stage: 'checking', percent: 30, total: 10, processed: 6 })
       await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50, excluded: 1,
         message: '1 посылка была исключена из таможенного оформления. Продолжить выгрузку?' })
@@ -1114,7 +1096,7 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
     const work = actions.exportAllXmlOrdinary()
     await nextTick()
-    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    const tracking = registersStore.generateOrdinary.mock.lastCall[2]
     const confirmation = { handleId: 'job', stage: 'awaitingConfirmation', percent: 50, message: 'Подтверждение' }
     await tracking.onProgress(confirmation)
     await actions.xmlDialog.confirm()
@@ -1135,13 +1117,13 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted, registerId })
     const oldWork = actions.exportAllXmlOrdinary()
     await nextTick()
-    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'old', stage: 'awaitingConfirmation', percent: 50 })
+    await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'old', stage: 'awaitingConfirmation', percent: 50 })
     const decision = actions.xmlDialog.confirm()
     registerId.value = 2
     registersStore.item.id = 2
     const newWork = actions.exportAllXmlOrdinary()
     await nextTick()
-    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'new', stage: 'generating', percent: 70 })
+    await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'new', stage: 'generating', percent: 70 })
     continuation.reject(new Error('Old decision failed'))
     await decision
     expect(registersStore.cancelXmlArchive).not.toHaveBeenCalled()
@@ -1159,7 +1141,7 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
     const work = actions.exportAllXmlOrdinary()
     await nextTick()
-    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+    await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
     await actions.xmlDialog.confirm()
     expect(actions.xmlDialog.cancelDisabled).toBe(false)
     await actions.xmlDialog.confirm()
@@ -1177,7 +1159,7 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
     const work = actions.exportAllXmlOrdinary()
     await nextTick()
-    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    const tracking = registersStore.generateOrdinary.mock.lastCall[2]
     await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
     const decision = actions.xmlDialog.confirm()
     if (received) await tracking.onProgress({ handleId: 'job', stage: 'generating', percent: 70 })
@@ -1199,12 +1181,12 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted, registerId })
     const oldWork = actions.exportAllXmlOrdinary()
     await nextTick()
-    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'old', stage: 'awaitingConfirmation', percent: 50 })
+    await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'old', stage: 'awaitingConfirmation', percent: 50 })
     const refusal = actions.xmlDialog.decline()
     registerId.value = 2; registersStore.item.id = 2
     const newWork = actions.exportAllXmlOrdinary()
     await nextTick()
-    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'new', stage: 'awaitingConfirmation', percent: 50, message: 'New question' })
+    await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'new', stage: 'awaitingConfirmation', percent: 50, message: 'New question' })
     cancellation.resolve()
     await refusal
     expect(actions.actionDialog.mode).toBe('confirmation')
@@ -1221,9 +1203,9 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
     const work = actions.exportAllXmlOrdinary()
     await nextTick()
-    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+    await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
     await actions.xmlDialog.confirm()
-    await registersStore.generateOrdinary.mock.lastCall[3].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
+    await registersStore.generateOrdinary.mock.lastCall[2].onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50 })
     expect(alertStore.error).not.toHaveBeenCalled()
     completed.reject(failure)
     await work
@@ -1239,7 +1221,7 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
     const work = actions.exportAllXmlOrdinary()
     await nextTick()
-    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    const tracking = registersStore.generateOrdinary.mock.lastCall[2]
     const progress = { handleId: 'job', stage: 'awaitingConfirmation', percent: 50 }
     await tracking.onProgress(progress)
     await actions.xmlDialog.confirm()
@@ -1261,7 +1243,7 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
     const work = actions.exportAllXmlOrdinary()
     await nextTick()
-    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    const tracking = registersStore.generateOrdinary.mock.lastCall[2]
     await tracking.onProgress({ handleId: 'job', stage: 'checking', percent: 30 })
     const cancel = actions.cancelXmlArchive()
     await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50, message: 'Подтверждение' })
@@ -1281,7 +1263,7 @@ describe('useRegisterHeaderActions', () => {
     const actions = useRegisterHeaderActions({ registersStore, alertStore, runningAction, isComponentMounted })
     const work = actions.exportAllXmlOrdinary()
     await nextTick()
-    const tracking = registersStore.generateOrdinary.mock.lastCall[3]
+    const tracking = registersStore.generateOrdinary.mock.lastCall[2]
     await tracking.onProgress({ handleId: 'job', stage: 'awaitingConfirmation', percent: 50, message: 'Подтверждение' })
     expect(actions.actionDialog.mode).toBe('confirmation')
     await tracking.onProgress({ handleId: 'job', stage: 'generating', percent: 70 })

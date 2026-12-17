@@ -148,23 +148,14 @@ beforeEach(async () => {
 })
 
 describe('Cmr_Settings.vue', () => {
-  it('toggles weight correction through text and drawn labels and submits false', async () => {
+  it('submits without offering or sending a weight correction choice', async () => {
     itemRef.value = { ...itemRef.value, realWeightKg: 12, totalWeightKgToRelease: 10 }
     const wrapper = mountDialog(document.body)
     await resolveAll()
-    const correction = wrapper.get('.weight-correction-checkbox')
-    const input = correction.get('input').element
-    expect(input.checked).toBe(true)
-    correction.get('.custom-checkbox-label').element.click()
-    await nextTick()
-    expect(input.checked).toBe(false)
-    correction.get('.custom-checkbox-box').element.click()
-    await nextTick()
-    expect(input.checked).toBe(true)
-    correction.get('.custom-checkbox-label').element.click()
-    await nextTick()
+    expect(wrapper.find('.weight-correction-checkbox').exists()).toBe(false)
     await setupState(wrapper).onSubmit()
-    expect(downloadCmrFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.objectContaining({ applyWeightCorrection: false }))
+    expect(downloadCmrFileMock).toHaveBeenCalledOnce()
+    expect(downloadCmrFileMock.mock.calls[0][2]).not.toHaveProperty('applyWeightCorrection')
     wrapper.unmount()
   })
 
@@ -230,8 +221,7 @@ describe('Cmr_Settings.vue', () => {
       loadingDate: null,
       vehicleRegistrationNumber: 'А123ВС',
       vehicleMakeModel: 'Volvo / Schmitz',
-      documentDate: '2026-06-15',
-      applyWeightCorrection: true
+      documentDate: '2026-06-15'
     })
     expect(router.go).toHaveBeenCalledWith(-1)
     expect(state.isSubmitting).toBe(false)

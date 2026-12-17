@@ -4,7 +4,6 @@
 // This file is a part of Logibooks ui application 
 
 import { computed, ref, unref, watch } from 'vue'
-import { useAppConfirm } from '@/composables/useAppConfirm.js'
 import ActionButton from '@/components/ActionButton.vue'
 import ActionButton2L from '@/components/ActionButton2L.vue'
 import RegisterViewToggle from '@/components/RegisterViewToggle.vue'
@@ -13,10 +12,6 @@ import { useRegistersStore } from '@/stores/registers.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useRegisterDownloadFlow } from '@/composables/useRegisterDownloadFlow.js'
 import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
-import {
-  chooseOutputWeightCorrection,
-  WEIGHT_CORRECTION_CHOICE
-} from '@/helpers/weight.correction.helpers.js'
 
 const props = defineProps({
   register: { type: Object, required: true },
@@ -35,7 +30,6 @@ watch(() => props.register?.id, () => {
   void downloadFlow.loadFormats(props.register)
 }, { immediate: true })
 const authStore = useAuthStore()
-const confirm = useAppConfirm()
 const canExport = computed(() => Boolean(unref(authStore.isWhManagerPlus)))
 const canBulkChangeParcelStatus = computed(() => Boolean(unref(authStore.isSrLogistPlus)))
 const exportPending = ref(false)
@@ -63,16 +57,11 @@ async function downloadRegisterForZone(forZone, zoneLabel, format = 'generic') {
   exportPending.value = true
 
   try {
-    let applyWeightCorrection = false
-    const choice = await chooseOutputWeightCorrection(confirm, props.register)
-    applyWeightCorrection = choice === WEIGHT_CORRECTION_CHOICE.Apply
-
     return await downloadFlow.download({
       register: { ...props.register, id: registerId },
       format,
       forZone,
-      zoneLabel,
-      applyWeightCorrection
+      zoneLabel
     })
   } catch (error) {
     alertStore.error(error, {

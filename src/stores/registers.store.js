@@ -802,12 +802,11 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  function buildXmlRequestUrl(id, endpoint, applyWeightCorrection = false) {
-    const query = applyWeightCorrection === true ? '?applyWeightCorrection=true' : ''
-    return `${baseUrl}/${id}/${endpoint}${query}`
+  function buildXmlRequestUrl(id, endpoint) {
+    return `${baseUrl}/${id}/${endpoint}`
   }
 
-  async function generate(id, invoiceNumber, applyWeightCorrection = false) {
+  async function generate(id, invoiceNumber) {
     loading.value = true
     error.value = null
     try {
@@ -818,7 +817,7 @@ export const useRegistersStore = defineStore('registers', () => {
         filename = `IndPost_${id}.zip`
       }
       return await fetchWrapper.downloadFile(
-        buildXmlRequestUrl(id, 'generate', applyWeightCorrection),
+        buildXmlRequestUrl(id, 'generate'),
         filename,
         { pollAccepted: true }
       )
@@ -843,8 +842,8 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  async function downloadXmlArchive(id, endpoint, filename, applyWeightCorrection, tracking) {
-    const started = await fetchWrapper.post(buildXmlRequestUrl(id, endpoint, applyWeightCorrection), {})
+  async function downloadXmlArchive(id, endpoint, filename, tracking) {
+    const started = await fetchWrapper.post(buildXmlRequestUrl(id, endpoint), {})
     if (!started?.handleId) throw new Error('Сервер не вернул идентификатор формирования XML архива')
     if (await tracking?.onProgress?.(started) === false) return false
     return fetchWrapper.downloadFile(
@@ -860,7 +859,7 @@ export const useRegistersStore = defineStore('registers', () => {
     return fetchWrapper.delete(`${baseUrl}/xml-archives/${encodeURIComponent(handleId)}`)
   }
 
-  async function generateExcise(id, invoiceNumber, applyWeightCorrection = false, tracking) {
+  async function generateExcise(id, invoiceNumber, tracking) {
     loading.value = true
     error.value = null
     try {
@@ -870,7 +869,7 @@ export const useRegistersStore = defineStore('registers', () => {
       } else {
         filename = `IndPost_${id}-акциз.zip`
       }
-      return await downloadXmlArchive(id, 'generate-excise', filename, applyWeightCorrection, tracking)
+      return await downloadXmlArchive(id, 'generate-excise', filename, tracking)
     } catch (err) {
       error.value = err
       throw err
@@ -879,7 +878,7 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  async function generateNotifications(id, invoiceNumber, applyWeightCorrection = false, tracking) {
+  async function generateNotifications(id, invoiceNumber, tracking) {
     loading.value = true
     error.value = null
     try {
@@ -889,7 +888,7 @@ export const useRegistersStore = defineStore('registers', () => {
       } else {
         filename = `IndPost_${id}-нотификации.zip`
       }
-      return await downloadXmlArchive(id, 'generate-notifications', filename, applyWeightCorrection, tracking)
+      return await downloadXmlArchive(id, 'generate-notifications', filename, tracking)
     } catch (err) {
       error.value = err
       throw err
@@ -898,7 +897,7 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  async function generateOrdinary(id, invoiceNumber, applyWeightCorrection = false, tracking) {
+  async function generateOrdinary(id, invoiceNumber, tracking) {
     loading.value = true
     error.value = null
     try {
@@ -908,7 +907,7 @@ export const useRegistersStore = defineStore('registers', () => {
       } else {
         filename = `IndPost_${id}-без-акциза-и-нотификаций.zip`
       }
-      return await downloadXmlArchive(id, 'generate-ordinary', filename, applyWeightCorrection, tracking)
+      return await downloadXmlArchive(id, 'generate-ordinary', filename, tracking)
     } catch (err) {
       error.value = err
       throw err
@@ -929,18 +928,13 @@ export const useRegistersStore = defineStore('registers', () => {
    * @param {string|number} id
    * @param {string} endpoint
    * @param {number} optionalColumns
-   * @param {boolean} applyWeightCorrection
    * @returns {string}
    */
-  function buildInvoiceRequestUrl(id, endpoint, optionalColumns, applyWeightCorrection = true) {
+  function buildInvoiceRequestUrl(id, endpoint, optionalColumns) {
     const params = new URLSearchParams()
 
     if (optionalColumns !== InvoiceOptionalColumns.None) {
       params.set('optionalColumns', optionalColumns.toString())
-    }
-
-    if (applyWeightCorrection === false) {
-      params.set('applyWeightCorrection', 'false')
     }
 
     const query = params.toString()
@@ -970,8 +964,7 @@ export const useRegistersStore = defineStore('registers', () => {
     id,
     invoiceNumber,
     selection = InvoiceParcelSelection.All,
-    optionalColumns = InvoiceOptionalColumns.None,
-    applyWeightCorrection = true
+    optionalColumns = InvoiceOptionalColumns.None
   ) {
     const config = invoiceSelectionConfig[selection]
     if (!config) {
@@ -983,7 +976,7 @@ export const useRegistersStore = defineStore('registers', () => {
     try {
       const filename = buildInvoiceFilename(id, invoiceNumber, config.suffix)
       return await fetchWrapper.downloadFile(
-        buildInvoiceRequestUrl(id, config.endpoint, optionalColumns, applyWeightCorrection),
+        buildInvoiceRequestUrl(id, config.endpoint, optionalColumns),
         filename
       )
     } catch (err) {
@@ -996,8 +989,7 @@ export const useRegistersStore = defineStore('registers', () => {
 
   async function downloadTajikistanManifestFile(
     id,
-    invoiceNumber,
-    applyWeightCorrection = true
+    invoiceNumber
   ) {
     loading.value = true
     error.value = null
@@ -1014,8 +1006,7 @@ export const useRegistersStore = defineStore('registers', () => {
         buildInvoiceRequestUrl(
           id,
           'download-tajikistan-manifest',
-          InvoiceOptionalColumns.None,
-          applyWeightCorrection
+          InvoiceOptionalColumns.None
         ),
         filename
       )
@@ -1030,8 +1021,7 @@ export const useRegistersStore = defineStore('registers', () => {
   async function downloadDo1File(
     id,
     invoiceNumber,
-    optionalColumns = InvoiceOptionalColumns.None,
-    applyWeightCorrection = true
+    optionalColumns = InvoiceOptionalColumns.None
   ) {
     const allowedOptionalColumns =
       InvoiceOptionalColumns.BagNumber | InvoiceOptionalColumns.Uin | InvoiceOptionalColumns.Url
@@ -1048,7 +1038,7 @@ export const useRegistersStore = defineStore('registers', () => {
         String(trimmedInvoiceNumber).length > 0
       const filename = `ДО1_${hasInvoiceNumber ? trimmedInvoiceNumber : id}.xlsx`
       return await fetchWrapper.downloadFile(
-        buildInvoiceRequestUrl(id, 'download-do1', sanitizedOptionalColumns, applyWeightCorrection),
+        buildInvoiceRequestUrl(id, 'download-do1', sanitizedOptionalColumns),
         filename
       )
     } catch (err) {
@@ -1125,14 +1115,13 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  async function downloadAdditionalRestrictions(id, invoiceNumber, applyWeightCorrection = false) {
+  async function downloadAdditionalRestrictions(id, invoiceNumber) {
     loading.value = true
     error.value = null
     try {
       const filename = `Дополнительные_изъятия_${invoiceNumber || id}.xlsx`
-      const query = applyWeightCorrection === true ? '?applyWeightCorrection=true' : ''
       return await fetchWrapper.downloadFile(
-        `${baseUrl}/${id}/download-additional-restrictions${query}`,
+        `${baseUrl}/${id}/download-additional-restrictions`,
         filename
       )
     } catch (err) {
@@ -1244,7 +1233,6 @@ export const useRegistersStore = defineStore('registers', () => {
     filename,
     forZone = null,
     zoneLabel = null,
-    applyWeightCorrection = false,
     format = 'generic'
   ) {
     const baseFilename = filename || `register_${id}.xlsx`
@@ -1255,10 +1243,6 @@ export const useRegistersStore = defineStore('registers', () => {
 
     if (forZone !== null && forZone !== undefined && forZone !== 0) {
       params.set('forZone', forZone)
-    }
-
-    if (applyWeightCorrection === true) {
-      params.set('applyWeightCorrection', 'true')
     }
 
     if (format === 'company') {

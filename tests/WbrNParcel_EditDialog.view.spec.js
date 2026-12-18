@@ -4,6 +4,7 @@
 // This file is a part of Logibooks UI application
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { expectParcelReadOnlyNotice } from './helpers/parcelReadOnlyNotice.js'
 import { mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { resolveAll } from './helpers/test-utils.js'
@@ -926,7 +927,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     const wrapper = await mountDialog()
     parcelUpdate.mockClear()
 
-    expect(wrapper.text()).toContain('Посылка доступна только для просмотра')
+    expectParcelReadOnlyNotice(wrapper, 'editor')
     expect(
       wrapper.get('[data-testid="parcel-header-actions"]').attributes('data-mutation-disabled')
     ).toBe('true')

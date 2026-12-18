@@ -5,6 +5,7 @@ import { setActivePinia, createPinia } from 'pinia'
 // This file is a part of Logibooks UI application
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { expectParcelReadOnlyNotice } from './helpers/parcelReadOnlyNotice.js'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { vuetifyStubs, resolveAll } from './helpers/test-utils.js'
@@ -821,8 +822,7 @@ describe('WbrNParcels_List.vue', () => {
     await wrapper.vm.handleAssignTnvedConfirm([10], '6403999300')
     wrapper.vm.$forceUpdate()
     await resolveAll()
-    expect(wrapper.get('.read-only-notice').text()).toContain('Генерация XML накладных IndPost недоступна.')
-    expect(wrapper.get('.read-only-notice').text()).toContain('скачивание других документов доступны.')
+    expectParcelReadOnlyNotice(wrapper, 'list')
     expect(wrapper.vm.showAssignTnvedDialog).toBe(false)
     expect(bulkAssignTnved).not.toHaveBeenCalled()
 

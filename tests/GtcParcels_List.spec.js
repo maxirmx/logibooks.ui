@@ -2,6 +2,7 @@
 // Copyright (C) 2026
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { expectParcelReadOnlyNotice } from './helpers/parcelReadOnlyNotice.js'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { createPinia } from 'pinia'
@@ -341,8 +342,7 @@ describe('GtcParcels_List.vue', () => {
     wrapper.vm.handleRowContextMenu({ preventDefault: vi.fn() }, { item: mockItems.value[0] })
     bulkAssignTnved.mockClear()
     await wrapper.vm.handleAssignTnvedConfirm([1], '6403999300')
-    expect(wrapper.get('.read-only-notice').text()).toContain('Генерация XML накладных IndPost недоступна.')
-    expect(wrapper.get('.read-only-notice').text()).toContain('скачивание других документов доступны.')
+    expectParcelReadOnlyNotice(wrapper, 'list')
     expect(wrapper.vm.showAssignTnvedDialog).toBe(false)
     expect(bulkAssignTnved).not.toHaveBeenCalled()
 

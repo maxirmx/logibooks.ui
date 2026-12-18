@@ -4,6 +4,7 @@
 // This file is a part of Logibooks ui application
 
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import ParcelReadOnlyNotice from '@/components/ParcelReadOnlyNotice.vue'
 import FieldError from '@/components/FieldError.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
 import { reportFormError, reportError, getServerFieldErrors } from '@/helpers/error.helpers.js'
@@ -632,9 +633,7 @@ async function onLookup(values, setFieldValue) {
       <PageAlertRegion />
       <div v-if="initializationPhase === 'loading'" role="status">Загрузка...</div>
       <template v-if="editorReady">
-        <div v-if="readOnly" class="alert alert-warning read-only-notice">
-          Изменения запрещены. Посылка доступна только для просмотра. Генерация XML накладных IndPost недоступна.
-        </div>
+        <ParcelReadOnlyNotice v-if="readOnly" view="editor" />
 
         <!-- Order Identification & Status Section -->
         <ParcelStatusSection

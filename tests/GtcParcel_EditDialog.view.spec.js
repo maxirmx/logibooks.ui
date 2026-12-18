@@ -3,6 +3,7 @@
 // This file is a part of Logibooks ui application
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { expectParcelReadOnlyNotice } from './helpers/parcelReadOnlyNotice.js'
 import { mount } from '@vue/test-utils'
 import { ref, nextTick } from 'vue'
 import { resolveAll } from './helpers/test-utils'
@@ -354,7 +355,7 @@ describe('GtcParcel_EditDialog passport verification', () => {
     wrapper = await mountDialog()
     parcelsMock.update.mockClear()
 
-    expect(wrapper.text()).toContain('Изменения запрещены')
+    expectParcelReadOnlyNotice(wrapper, 'editor')
     expect(wrapper.get('[data-testid="parcel-actions"]').attributes('data-mutation-disabled')).toBe(
       'true'
     )

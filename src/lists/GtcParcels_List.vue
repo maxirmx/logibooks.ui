@@ -8,6 +8,7 @@ import { useParcelCustomsChargeSort } from '@/composables/useParcelCustomsCharge
 import { useInlineTnVed } from '@/composables/useInlineTnVed.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import ParcelReadOnlyNotice from '@/components/ParcelReadOnlyNotice.vue'
 import { watch, ref, computed, onMounted, onUnmounted, provide, nextTick, unref, toRef } from 'vue'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
@@ -687,9 +688,7 @@ function getGenericTemplateHeaders() {
     <hr class="hr" />
 
     <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable" />
-    <div v-if="registersStore.item?.readOnly" class="alert alert-warning read-only-notice">
-      Изменения запрещены. Генерация XML накладных IndPost недоступна. Просмотр, фильтрация и скачивание других документов доступны.
-    </div>
+    <ParcelReadOnlyNotice v-if="registersStore.item?.readOnly" view="list" />
 
     <div v-if="props.boxId" class="mb-2">
       <ParcelBoxScopeChip

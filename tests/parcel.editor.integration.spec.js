@@ -3,6 +3,7 @@
 // This file is a part of Logibooks ui application
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { expectParcelReadOnlyNotice } from './helpers/parcelReadOnlyNotice.js'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -117,7 +118,7 @@ it.each([
   registerWeights = { readOnly: true }
   const wrapper = mountEditor(Editor)
   await settle()
-  expect(wrapper.get('.read-only-notice').text()).toBe('Изменения запрещены. Посылка доступна только для просмотра. Генерация XML накладных IndPost недоступна.')
+  expectParcelReadOnlyNotice(wrapper, 'editor')
   const xml = action(wrapper, 'Сохранить и выгрузить XML накладную')
   expect(xml.attributes('disabled')).toBeDefined()
   wrapper.findComponent({ name: 'ParcelHeaderActionsBar' }).vm.$emit('download')

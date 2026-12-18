@@ -8,6 +8,7 @@ import { useParcelCustomsChargeSort } from '@/composables/useParcelCustomsCharge
 import { useInlineTnVed } from '@/composables/useInlineTnVed.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
+import ParcelReadOnlyNotice from '@/components/ParcelReadOnlyNotice.vue'
 import { useWbSyncAvailability, WB_STATUS_ACTION_TEXT } from '@/composables/useWbSyncAvailability.js'
 import { watch, ref, computed, onMounted, onUnmounted, provide, nextTick, unref, toRef } from 'vue'
 import { useParcelsStore } from '@/stores/parcels.store.js'
@@ -675,9 +676,7 @@ function getGenericTemplateHeaders() {
       <v-btn v-if="reconciliationState.phase === 'unknown'" v-bind="APP_DIALOG_BUTTON_PROPS.destructive" data-testid="reconciliation-new-run" @click="reconciliation.acknowledgeUnknown">Начать новую сверку</v-btn>
     </div>
     <RegisterReconciliationDialogs :state="reconciliationState" @cancel="reconciliation.cancel" @close-error="reconciliationState.error.show = false" @summary-visible="reconciliationState.summaryVisible = $event" />
-    <div v-if="registersStore.item?.readOnly" class="alert alert-warning read-only-notice">
-      Изменения запрещены. Генерация XML накладных IndPost недоступна. Просмотр, фильтрация и скачивание других документов доступны.
-    </div>
+    <ParcelReadOnlyNotice v-if="registersStore.item?.readOnly" view="list" />
 
     <ParcelFilterSelectors
       class="list-filters"

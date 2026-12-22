@@ -556,6 +556,21 @@ describe('registers store', () => {
 
   describe('remove', () => {
 
+    it('returns deletion handles, reads progress and propagates progress and cancel errors', async () => {
+      const store = useRegistersStore()
+      const url = apiUrl + '/registers/1/deletion/a%2Fb'
+      fetchWrapper.delete.mockResolvedValueOnce({ id: 'a/b' })
+      expect(await store.remove(1)).toEqual({ id: 'a/b' })
+      expect(fetchWrapper.delete).toHaveBeenCalledWith(apiUrl + '/registers/1')
+      const failure = new Error('offline')
+      fetchWrapper.get.mockRejectedValueOnce(failure)
+      fetchWrapper.post.mockRejectedValueOnce(failure)
+      await expect(store.getDeletionProgress(1, 'a/b')).rejects.toBe(failure)
+      await expect(store.cancelDeletion(1, 'a/b')).rejects.toBe(failure)
+      expect(fetchWrapper.get).toHaveBeenCalledWith(url)
+      expect(fetchWrapper.post).toHaveBeenCalledWith(url + '/cancel', {})
+    })
+
     it('handles remove error', async () => {
       const error = new Error('Delete failed')
       fetchWrapper.delete.mockRejectedValue(error)

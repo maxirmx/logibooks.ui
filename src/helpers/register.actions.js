@@ -194,6 +194,19 @@ export function createPollingTimer(pollFunction, interval = POLLING_INTERVAL_MS)
   }
 }
 
+export function createProgressTimer(poll) {
+  let pending = false
+  return createPollingTimer(async () => {
+    if (pending) return
+    pending = true
+    try {
+      await poll()
+    } finally {
+      pending = false
+    }
+  })
+}
+
 export function createRegisterActionHandlers(registersStore, alertStore, { mode } = {}) {
   const validationState = reactive({
     ...createValidationState(),
@@ -202,16 +215,8 @@ export function createRegisterActionHandlers(registersStore, alertStore, { mode 
 
   let pollingFunction = null
   let active = true
-  let pollingPending = false
-  const pollingTimer = createPollingTimer(async () => {
-    if (pollingPending || !active) return
-    pollingPending = true
-    try {
-      // pollValidation owns progress/reload failures and always observes their rejection.
-      await pollingFunction()
-    } finally {
-      pollingPending = false
-    }
+  const pollingTimer = createProgressTimer(async () => {
+    if (active) await pollingFunction()
   })
 
   async function reloadCompletedRegister(registerId) {

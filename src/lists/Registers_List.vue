@@ -70,7 +70,7 @@ const countriesStore = useCountriesStore()
 const airportsStore = useAirportsStore()
 
 const alertStore = useAlertStore()
-const { deleteDialog, deleteRegister } = useRegisterDeletion({
+const { deleteDialog, deleteRegister, cancelDeletion } = useRegisterDeletion({
   mode: OP_MODE_PAPERWORK,
   runningAction,
   reloadRegisters: loadRegisters
@@ -389,7 +389,7 @@ defineExpose({
 
     <hr class="hr" />
 
-    <PageAlertRegion v-if="!showParcelStatusBulkDialog" />
+    <PageAlertRegion v-if="!showParcelStatusBulkDialog && !deleteDialog.show" />
 
     <ResponsiveFilterBar class="registers-filter-row list-filters" aria-label="Фильтры реестров">
       <v-select
@@ -461,7 +461,13 @@ defineExpose({
       @update:show="showParcelStatusBulkDialog = $event"
       @updated="handleParcelStatusBulkUpdated"
     />
-    <ActionDialog :action-dialog="deleteDialog" />
+    <ActionDialog
+      :action-dialog="deleteDialog"
+      :cancellable="deleteDialog.cancellable || deleteDialog.cancelling"
+      :cancelling="deleteDialog.cancelling"
+      show-alerts
+      @cancel="cancelDeletion"
+    />
   </div>
 </template>
 

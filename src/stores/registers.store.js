@@ -1310,11 +1310,23 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
+  function deletionUrl(id, handleId) {
+    return `${baseUrl}/${id}/deletion/${encodeURIComponent(handleId)}`
+  }
+
+  function getDeletionProgress(id, handleId) {
+    return fetchWrapper.get(deletionUrl(id, handleId))
+  }
+
+  function cancelDeletion(id, handleId) {
+    return fetchWrapper.post(`${deletionUrl(id, handleId)}/cancel`, {})
+  }
+
   async function remove(id) {
     loading.value = true
     error.value = null
     try {
-      await fetchWrapper.delete(`${baseUrl}/${id}`)
+      return await fetchWrapper.delete(`${baseUrl}/${id}`)
     } catch (err) {
       error.value = err
       throw err
@@ -1388,6 +1400,8 @@ export const useRegistersStore = defineStore('registers', () => {
     refreshCustomsChargeDetails,
     nextParcels,
     remove,
+    getDeletionProgress,
+    cancelDeletion,
     uploadFile,
     getOps,
     ensureOpsLoaded,

@@ -932,6 +932,42 @@ describe('Registers_List.vue', () => {
       expect(getAll).not.toHaveBeenCalled()
     })
 
+    it.each(['resolve', 'reject'])('holds the action lock until the list reload settles with %s', async outcome => {
+      const reload = Promise.withResolvers()
+      getAll.mockReturnValueOnce(reload.promise)
+      const { action } = await begin(done)
+      expect(getAll).toHaveBeenCalledOnce()
+      expect(wrapper.vm.deleteDialog.show).toBe(false)
+      expect(wrapper.vm.runningAction).toBe(true)
+      await expect(wrapper.vm.deleteRegister(item)).resolves.toBe(false)
+      expect(confirmMock).toHaveBeenCalledOnce()
+
+      const error = new Error('offline')
+      reload[outcome](outcome === 'reject' ? error : undefined)
+      await expect(action).resolves.toBe(outcome === 'resolve')
+      expect(wrapper.vm.runningAction).toBe(false)
+      if (outcome === 'reject') {
+        expect(consoleError).toHaveBeenCalledExactlyOnceWith('[register list load]', error)
+        expect(alertErrorFn).toHaveBeenCalledExactlyOnceWith(error, { fallback: 'Не удалось загрузить реестры' })
+      }
+    })
+
+    it('releases the lock on account change without letting a late reload unlock a newer deletion', async () => {
+      const reload = Promise.withResolvers()
+      getAll.mockReturnValueOnce(reload.promise)
+      const { action } = await begin(done)
+      mockUser.value = { id: 2 }
+      expect(wrapper.vm.runningAction).toBe(false)
+      const next = await begin()
+      reload.resolve()
+      await expect(action).resolves.toBe(false)
+      expect(wrapper.vm.runningAction).toBe(true)
+      registersStore.cancelDeletion.mockResolvedValueOnce(cancelled)
+      await wrapper.vm.cancelDeletion()
+      await expect(next.action).resolves.toBe(false)
+      expect(wrapper.vm.runningAction).toBe(false)
+    })
+
     it.each(['unmount', 'account change'])('skips a completed deletion reload after %s', async reason => {
       const { action } = await begin()
       const pending = Promise.withResolvers()

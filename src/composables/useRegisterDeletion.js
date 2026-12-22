@@ -21,21 +21,26 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
   const { actionDialogState: deleteDialog, showActionDialog, hideActionDialog } = useActionDialog()
 
   let current = null
-  let scopeVersion = 0
+  let reloading = null
+
+  function releaseAction() {
+    reloading = null
+    runningAction.value = false
+  }
 
   function finish(run, completed) {
     current = null
+    if (completed) reloading = run
     run.timer.stop()
     hideActionDialog()
-    runningAction.value = false
+    if (!completed) releaseAction()
     if (run.alertId != null) alertStore.dismiss(run.alertId)
     run.resolve(completed)
   }
 
   function detach() {
-    // A completed run can still be waiting to resume after finish() cleared current.
-    scopeVersion++
     if (current) finish(current, false)
+    else if (reloading) releaseAction()
   }
   onScopeDispose(detach)
   watch(() => authStore.user?.id, detach, { flush: 'sync' })
@@ -122,7 +127,6 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
 
   async function deleteRegister(register) {
     if (runningAction.value) return false
-    const owner = scopeVersion
     runningAction.value = true
     const run = { id: register.id, version: 0, pendingCancel: false }
     current = run
@@ -139,7 +143,13 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
         reportError(error, { context: 'register deletion after its scope changed' })
       }
     })
-    return await completion && owner === scopeVersion && await reloadRegisters()
+    if (!await completion || reloading !== run) return false
+    try {
+      const loaded = await reloadRegisters()
+      return reloading === run && loaded
+    } finally {
+      if (reloading === run) releaseAction()
+    }
   }
 
   return { deleteDialog, deleteRegister, cancelDeletion }

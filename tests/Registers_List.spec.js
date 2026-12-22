@@ -174,6 +174,8 @@ const registersStore = {
   calculateCustomsCharges: calculateCustomsChargesFn,
   refreshCustomsChargeDetails: vi.fn().mockResolvedValue(undefined),
   remove: removeFn,
+  getDeletionProgress: vi.fn(),
+  cancelDeletion: vi.fn(),
   generate: generateFn,
   items: mockItems,
   item: mockItem,
@@ -790,13 +792,17 @@ describe('Registers_List.vue', () => {
   describe('delete functionality', () => {
     const item = { id: 3, fileName: 'register.xlsx' }
     let wrapper
+    let consoleError
 
     beforeEach(async () => {
+      consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       mockUser.value = { id: 1 }
       mockItems.value = [item]
       mockIsShiftLeadPlus.value = true
       confirmMock.mockReset()
       removeFn.mockReset()
+      registersStore.getDeletionProgress.mockReset()
+      registersStore.cancelDeletion.mockReset()
       wrapper = mount(RegistersList, {
         global: {
           stubs: vuetifyStubs
@@ -809,6 +815,231 @@ describe('Registers_List.vue', () => {
     afterEach(() => {
       wrapper?.unmount()
       vi.restoreAllMocks()
+    })
+
+    const working = { handleId: 'key', phase: 'deleting', processed: 4, total: 10, finished: false }
+    const done = { ...working, phase: 'completed', finished: true, processed: 10 }
+    const cancelled = { ...working, phase: 'cancelled', finished: true }
+
+    async function begin(progress = working) {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      confirmMock.mockResolvedValueOnce(true)
+      removeFn.mockResolvedValueOnce({ id: 'key' })
+      registersStore.getDeletionProgress.mockResolvedValueOnce(progress)
+      const action = wrapper.vm.deleteRegister(item)
+      await flushPromises()
+      return { action }
+    }
+
+    afterEach(() => vi.useRealTimers())
+
+    it('shows real progress and never overlaps polling or reloads before a confirmed commit', async () => {
+      const { action } = await begin()
+      expect(wrapper.get('[data-testid="v-progress-circular"]').text()).toBe('40%')
+      const pending = Promise.withResolvers()
+      registersStore.getDeletionProgress.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(done)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(registersStore.getDeletionProgress).toHaveBeenCalledTimes(2)
+      pending.resolve({ ...working, phase: 'committing', processed: 10 })
+      await flushPromises()
+      expect(wrapper.vm.deleteDialog.percent).toBe(99)
+      expect(wrapper.vm.deleteDialog.cancellable).toBe(false)
+      expect(getAll).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+      await action
+      expect(getAll).toHaveBeenCalledExactlyOnceWith({ mode: OP_MODE_PAPERWORK })
+      expect(wrapper.vm.deleteDialog.show).toBe(false)
+    })
+
+    it('keeps polling after cancel, ignores stale success and leaves the register on rollback', async () => {
+      const { action } = await begin()
+      const stale = Promise.withResolvers()
+      registersStore.getDeletionProgress.mockReturnValueOnce(stale.promise).mockResolvedValueOnce(cancelled)
+      await vi.advanceTimersByTimeAsync(1000)
+      registersStore.cancelDeletion.mockResolvedValueOnce({ ...working, phase: 'cancelling' })
+      await wrapper.get('.v-dialog-stub button').trigger('click')
+      await wrapper.vm.cancelDeletion()
+      expect(registersStore.cancelDeletion).toHaveBeenCalledExactlyOnceWith(item.id, 'key')
+      stale.resolve(done)
+      await flushPromises()
+      expect(wrapper.vm.deleteDialog.cancelling).toBe(true)
+      await vi.advanceTimersByTimeAsync(1000)
+      await expect(action).resolves.toBe(false)
+      expect(getAll).not.toHaveBeenCalled()
+      expect(alertErrorFn).not.toHaveBeenCalled()
+    })
+
+    it('shows a cancel error in the dialog and enables retry only after fresh progress', async () => {
+      const { action } = await begin()
+      alertErrorFn.mockImplementationOnce((error, { fallback }) => {
+        mockAlert.value = { severity: 'error', message: getErrorMessage(error, fallback) }
+        return 81
+      })
+      const error = new Error('offline')
+      registersStore.cancelDeletion.mockRejectedValueOnce(error).mockResolvedValueOnce(cancelled)
+      await wrapper.vm.cancelDeletion()
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith('[register deletion cancellation]', error)
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(wrapper.get('.v-dialog-stub [role="alert"]').text()).toContain('Не удалось отменить удаление')
+      expect(alertErrorFn).toHaveBeenCalledOnce()
+      expect(wrapper.vm.deleteDialog.cancellable).toBe(false)
+      registersStore.getDeletionProgress.mockResolvedValueOnce(working)
+      await vi.advanceTimersByTimeAsync(1000)
+      await wrapper.vm.cancelDeletion()
+      await action
+      expect(registersStore.cancelDeletion).toHaveBeenCalledTimes(2)
+      expect(alertDismissFn).toHaveBeenCalledWith(81)
+      expect(getAll).not.toHaveBeenCalled()
+    })
+
+    it.each(['resolve', 'reject'])('ignores a delayed Cancel %s after successful deletion', async outcome => {
+      const { action } = await begin()
+      const pending = Promise.withResolvers()
+      registersStore.cancelDeletion.mockReturnValueOnce(pending.promise)
+      const cancel = wrapper.vm.cancelDeletion()
+      registersStore.getDeletionProgress.mockResolvedValueOnce(done)
+      await vi.advanceTimersByTimeAsync(1000)
+      await action
+      pending[outcome](outcome === 'reject' ? new Error('offline') : cancelled)
+      await cancel
+      expect(alertErrorFn).not.toHaveBeenCalled()
+      expect(getAll).toHaveBeenCalledOnce()
+      if (outcome === 'reject') expect(consoleError).toHaveBeenCalledOnce()
+    })
+
+    it.each([{ ...done, phase: 'failed', error: 'Ошибка удаления' }, { ...done, total: -1 }, null])(
+      'does not treat failed or missing progress as deletion success %j', async progress => {
+        const { action } = await begin(progress)
+        await expect(action).resolves.toBe(false)
+        expect(getAll).not.toHaveBeenCalled()
+        expect(alertErrorFn).toHaveBeenCalledOnce()
+      }
+    )
+
+    it('reports the original polling failure and displays one localized alert', async () => {
+      const { action } = await begin()
+      const error = new Error('offline', { cause: new TypeError('network failure') })
+      registersStore.getDeletionProgress.mockRejectedValueOnce(error)
+      alertErrorFn.mockImplementationOnce((value, { fallback }) => {
+        mockAlert.value = { severity: 'error', message: getErrorMessage(value, fallback) }
+      })
+
+      await vi.advanceTimersByTimeAsync(1000)
+      await expect(action).resolves.toBe(false)
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith('[register deletion progress]', error)
+      expect(alertErrorFn).toHaveBeenCalledOnce()
+      expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось получить результат удаления')
+      expect(getAll).not.toHaveBeenCalled()
+    })
+
+    it.each(['resolve', 'reject'])('holds the action lock until the list reload settles with %s', async outcome => {
+      const reload = Promise.withResolvers()
+      getAll.mockReturnValueOnce(reload.promise)
+      const { action } = await begin(done)
+      expect(getAll).toHaveBeenCalledOnce()
+      expect(wrapper.vm.deleteDialog.show).toBe(false)
+      expect(wrapper.vm.runningAction).toBe(true)
+      await expect(wrapper.vm.deleteRegister(item)).resolves.toBe(false)
+      expect(confirmMock).toHaveBeenCalledOnce()
+
+      const error = new Error('offline')
+      reload[outcome](outcome === 'reject' ? error : undefined)
+      await expect(action).resolves.toBe(outcome === 'resolve')
+      expect(wrapper.vm.runningAction).toBe(false)
+      if (outcome === 'reject') {
+        expect(consoleError).toHaveBeenCalledExactlyOnceWith('[register list load]', error)
+        expect(alertErrorFn).toHaveBeenCalledExactlyOnceWith(error, { fallback: 'Не удалось загрузить реестры' })
+      }
+    })
+
+    it('releases the lock on account change without letting a late reload unlock a newer deletion', async () => {
+      const reload = Promise.withResolvers()
+      getAll.mockReturnValueOnce(reload.promise)
+      const { action } = await begin(done)
+      mockUser.value = { id: 2 }
+      expect(wrapper.vm.runningAction).toBe(false)
+      const next = await begin()
+      reload.resolve()
+      await expect(action).resolves.toBe(false)
+      expect(wrapper.vm.runningAction).toBe(true)
+      registersStore.cancelDeletion.mockResolvedValueOnce(cancelled)
+      await wrapper.vm.cancelDeletion()
+      await expect(next.action).resolves.toBe(false)
+      expect(wrapper.vm.runningAction).toBe(false)
+    })
+
+    it.each(['unmount', 'account change'])('skips a completed deletion reload after %s', async reason => {
+      const { action } = await begin()
+      const pending = Promise.withResolvers()
+      registersStore.getDeletionProgress.mockReturnValueOnce(pending.promise)
+      await vi.advanceTimersByTimeAsync(1000)
+
+      // Resume after the poll closes the dialog but before deleteRegister resumes.
+      pending.resolve(done)
+      await pending.promise
+      expect(wrapper.vm.deleteDialog.show).toBe(false)
+      if (reason === 'unmount') {
+        wrapper.unmount()
+        wrapper = null
+      } else {
+        mockUser.value = { id: 2 }
+      }
+
+      await expect(action).resolves.toBe(false)
+      expect(getAll).not.toHaveBeenCalled()
+      expect(alertErrorFn).not.toHaveBeenCalled()
+    })
+
+    it('keeps Cancel unavailable until admission and rejects a missing operation ID', async () => {
+      const start = Promise.withResolvers()
+      confirmMock.mockResolvedValueOnce(true)
+      removeFn.mockReturnValueOnce(start.promise)
+      const action = wrapper.vm.deleteRegister(item)
+      await flushPromises()
+      expect(wrapper.vm.deleteDialog.cancellable).toBe(false)
+      start.resolve(undefined)
+      await expect(action).resolves.toBe(false)
+      expect(alertErrorFn).toHaveBeenCalledOnce()
+      expect(getAll).not.toHaveBeenCalled()
+    })
+
+    it.each(['admission', 'first read'])('detaches during %s without hiding the next operation', async stage => {
+      const stalled = Promise.withResolvers()
+      confirmMock.mockResolvedValueOnce(true)
+      if (stage === 'admission') removeFn.mockReturnValueOnce(stalled.promise)
+      else {
+        removeFn.mockResolvedValueOnce({ id: 'key' })
+        registersStore.getDeletionProgress.mockReturnValueOnce(stalled.promise)
+      }
+      const first = wrapper.vm.deleteRegister(item)
+      await flushPromises()
+      mockUser.value = { id: 2 }
+      await expect(first).resolves.toBe(false)
+      expect(wrapper.vm.deleteDialog.show).toBe(false)
+      expect(wrapper.vm.runningAction).toBe(false)
+      const { action } = await begin()
+      stalled.resolve(stage === 'admission' ? { id: 'old' } : done)
+      await flushPromises()
+      expect(wrapper.vm.deleteDialog.show).toBe(true)
+      expect(wrapper.vm.deleteDialog.percent).toBe(40)
+      expect(getAll).not.toHaveBeenCalled()
+      wrapper.unmount()
+      wrapper = null
+      await action
+    })
+
+    it('stops polling when the account changes and ignores delayed reads', async () => {
+      const { action } = await begin()
+      const pending = Promise.withResolvers()
+      registersStore.getDeletionProgress.mockReturnValueOnce(pending.promise)
+      await vi.advanceTimersByTimeAsync(1000)
+      mockUser.value = { id: 2 }
+      pending.reject(new Error('offline'))
+      await action
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(getAll).not.toHaveBeenCalled()
+      expect(registersStore.getDeletionProgress).toHaveBeenCalledTimes(2)
+      expect(alertErrorFn).not.toHaveBeenCalled()
     })
 
     it('does not call remove when deletion is cancelled', async () => {
@@ -835,7 +1066,8 @@ describe('Registers_List.vue', () => {
       const deletion = Promise.withResolvers()
       const error = new Error('Delete failed')
       confirmMock.mockResolvedValue(true)
-      removeFn.mockReturnValueOnce(deletion.promise).mockResolvedValueOnce(undefined)
+      removeFn.mockReturnValueOnce(deletion.promise).mockResolvedValueOnce({ id: 'key' })
+      registersStore.getDeletionProgress.mockResolvedValueOnce(done)
       alertErrorFn.mockImplementationOnce((value, { fallback }) => {
         mockAlert.value = { severity: 'error', message: getErrorMessage(value, fallback) }
       })
@@ -851,6 +1083,7 @@ describe('Registers_List.vue', () => {
       await flushPromises()
       expect(dialog.props('modelValue')).toBe(false)
       expect(wrapper.get('[role="alert"]').text()).toBe('Ошибка при удалении реестра ×')
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith('[register deletion start]', error)
       expect(alertErrorFn).toHaveBeenCalledExactlyOnceWith(error, { fallback: 'Ошибка при удалении реестра' })
       expect(getAll).not.toHaveBeenCalled()
       expect(router.push).not.toHaveBeenCalled()
@@ -863,7 +1096,6 @@ describe('Registers_List.vue', () => {
     })
 
     it.each(['resolve', 'reject'])('handles a pending delete that finishes with %s after leaving the page', async (outcome) => {
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       const deletion = Promise.withResolvers()
       const error = new Error('Delete failed')
       confirmMock.mockResolvedValueOnce(true)

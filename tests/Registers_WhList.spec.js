@@ -47,6 +47,8 @@ const confirmMock = vi.fn()
 const registersStore = {
   getAll,
   remove: vi.fn(),
+  getDeletionProgress: vi.fn(),
+  cancelDeletion: vi.fn(),
   setParcelStatuses: vi.fn(),
   setRegisterStatus: vi.fn(),
   items: mockItems,
@@ -65,7 +67,8 @@ const registersStore = {
   getTransportationDocument: vi.fn((id) => `Doc ${id}`)
 }
 
-vi.mock('@/helpers/register.actions.js', () => ({
+vi.mock('@/helpers/register.actions.js', async (importOriginal) => ({
+  ...await importOriginal(),
   createRegisterActionHandlers: () => ({
     validationState: ref({}),
     progressPercent: ref(0),
@@ -351,7 +354,30 @@ describe('Registers_WhList.vue', () => {
     expect(getCompaniesAll).not.toHaveBeenCalled()
   })
 
-  it('reports warehouse party delete errors', async () => {
+  it('shows warehouse deletion progress and detaches on F5 without cancelling or resuming', async () => {
+    const wrapper = createWrapper()
+    await flushPromises()
+    getAll.mockClear()
+    confirmMock.mockResolvedValueOnce(true)
+    registersStore.remove.mockResolvedValueOnce({ id: 'key' })
+    registersStore.getDeletionProgress.mockResolvedValueOnce({ handleId: 'key', phase: 'deleting', processed: 2, total: 4 })
+    const action = wrapper.vm.deleteRegister({ id: 12, fileName: 'party.xlsx' })
+    await flushPromises()
+    expect(wrapper.vm.deleteDialog.percent).toBe(50)
+    expect(getAll).not.toHaveBeenCalled()
+    wrapper.unmount()
+    await expect(action).resolves.toBe(false)
+    const next = createWrapper()
+    await flushPromises()
+    expect(next.vm.deleteDialog.show).toBe(false)
+    expect(registersStore.getDeletionProgress).toHaveBeenCalledExactlyOnceWith(12, 'key')
+    expect(registersStore.cancelDeletion).not.toHaveBeenCalled()
+    next.unmount()
+  })
+
+  it('reports warehouse party delete errors', async ({ onTestFinished }) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     mockItems.value = [{ id: 12, fileName: 'party.xlsx' }]
     const message = 'Партия «party.xlsx» доступна только для чтения'
     const error = { status: 409, data: { msg: message } }
@@ -367,6 +393,7 @@ describe('Registers_WhList.vue', () => {
 
     expect(wrapper.getComponent(vuetifyStubs['v-dialog']).props('modelValue')).toBe(false)
     expect(wrapper.get('[role="alert"]').text()).toContain(message)
+    expect(consoleError).not.toHaveBeenCalled()
     expect(alertErrorFn).toHaveBeenCalledExactlyOnceWith(error, { fallback: 'Ошибка при удалении партии' })
     expect(deleteButton.get('button').element.disabled).toBe(false)
     wrapper.unmount()

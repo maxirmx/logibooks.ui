@@ -21,6 +21,7 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
   const { actionDialogState: deleteDialog, showActionDialog, hideActionDialog } = useActionDialog()
 
   let current = null
+  let scopeVersion = 0
 
   function finish(run, completed) {
     current = null
@@ -32,6 +33,8 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
   }
 
   function detach() {
+    // A completed run can still be waiting to resume after finish() cleared current.
+    scopeVersion++
     if (current) finish(current, false)
   }
   onScopeDispose(detach)
@@ -63,6 +66,7 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
       if (current === run && version === run.version) accept(run, progress)
     } catch (error) {
       if (current === run && version === run.version) {
+        reportError(error, { context: 'register deletion progress' })
         finish(run, false)
         alertStore.error(error, { fallback: 'Не удалось получить результат удаления. Проверьте список реестров.' })
       } else {
@@ -83,6 +87,7 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
       if (current === run && progress.finished) accept(run, progress)
     } catch (error) {
       if (current === run) {
+        reportError(error, { context: 'register deletion cancellation' })
         run.alertId = alertStore.error(error, { fallback: 'Не удалось отменить удаление' })
       } else {
         reportError(error, { context: 'late deletion cancellation' })
@@ -117,6 +122,7 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
 
   async function deleteRegister(register) {
     if (runningAction.value) return false
+    const owner = scopeVersion
     runningAction.value = true
     const run = { id: register.id, version: 0, pendingCancel: false }
     current = run
@@ -125,13 +131,15 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
     const completion = new Promise(resolve => { run.resolve = resolve })
     start(run, register).catch(error => {
       if (current === run) {
+        // A read-only register or a deletion already in progress is an expected conflict.
+        if (error?.status !== 409) reportError(error, { context: 'register deletion start' })
         finish(run, false)
         alertStore.error(error, { fallback: `Ошибка при удалении ${nouns.genitiveSingular}` })
       } else {
         reportError(error, { context: 'register deletion after its scope changed' })
       }
     })
-    return await completion && await reloadRegisters()
+    return await completion && owner === scopeVersion && await reloadRegisters()
   }
 
   return { deleteDialog, deleteRegister, cancelDeletion }

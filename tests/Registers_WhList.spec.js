@@ -375,7 +375,9 @@ describe('Registers_WhList.vue', () => {
     next.unmount()
   })
 
-  it('reports warehouse party delete errors', async () => {
+  it('reports warehouse party delete errors', async ({ onTestFinished }) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     mockItems.value = [{ id: 12, fileName: 'party.xlsx' }]
     const message = 'Партия «party.xlsx» доступна только для чтения'
     const error = { status: 409, data: { msg: message } }
@@ -391,6 +393,7 @@ describe('Registers_WhList.vue', () => {
 
     expect(wrapper.getComponent(vuetifyStubs['v-dialog']).props('modelValue')).toBe(false)
     expect(wrapper.get('[role="alert"]').text()).toContain(message)
+    expect(consoleError).not.toHaveBeenCalled()
     expect(alertErrorFn).toHaveBeenCalledExactlyOnceWith(error, { fallback: 'Ошибка при удалении партии' })
     expect(deleteButton.get('button').element.disabled).toBe(false)
     wrapper.unmount()

@@ -916,6 +916,40 @@ describe('Registers_List.vue', () => {
       }
     )
 
+    it.each([
+      { ...working, total: undefined },
+      { ...working, processed: undefined },
+      { ...working, total: 'bad' },
+      { ...working, processed: '4' },
+      { ...working, total: null },
+      { ...working, processed: -1 },
+      { ...done, total: 10.5 },
+      { ...done, processed: 9.5 }
+    ])('rejects invalid deletion counters in %o', async progress => {
+      alertErrorFn.mockImplementationOnce((error, { fallback }) => {
+        mockAlert.value = { severity: 'error', message: getErrorMessage(error, fallback) }
+      })
+      const { action } = await begin(progress)
+      expect(wrapper.vm.deleteDialog.show).toBe(false)
+      await expect(action).resolves.toBe(false)
+      expect(wrapper.vm.runningAction).toBe(false)
+      expect(getAll).not.toHaveBeenCalled()
+      expect(alertErrorFn).toHaveBeenCalledOnce()
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось определить результат удаления')
+    })
+
+    it('accepts zero counters for an empty register and reloads only after completion', async () => {
+      const { action } = await begin({ ...working, total: 0, processed: 0 })
+      expect(wrapper.get('[data-testid="v-progress-circular"]').text()).toBe('0%')
+      expect(getAll).not.toHaveBeenCalled()
+      registersStore.getDeletionProgress.mockResolvedValueOnce({ ...done, total: 0, processed: 0 })
+      await vi.advanceTimersByTimeAsync(1000)
+      await expect(action).resolves.toBe(true)
+      expect(getAll).toHaveBeenCalledOnce()
+      expect(alertErrorFn).not.toHaveBeenCalled()
+    })
+
     it('reports the original polling failure and displays one localized alert', async () => {
       const { action } = await begin()
       const error = new Error('offline', { cause: new TypeError('network failure') })

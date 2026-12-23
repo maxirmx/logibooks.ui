@@ -12,7 +12,8 @@ import { vuetifyStubs, resolveAll } from './helpers/test-utils.js'
 import { CheckStatusCode, FCCheckStatus, SWCheckStatus } from '@/helpers/check.status.code.js'
 import {
   CUSTOMS_PROCEDURE_EXPORT,
-  CUSTOMS_PROCEDURE_IMPORT
+  CUSTOMS_PROCEDURE_IMPORT,
+  CUSTOMS_PROCEDURE_REIMPORT
 } from '@/helpers/customs.procedure.helpers.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
 
@@ -72,7 +73,7 @@ const registerItem = {
 const registerOps = {
   customsProcedures: [
     { value: 1, isRe: false },
-    { value: 2, isRe: true },
+    { value: CUSTOMS_PROCEDURE_REIMPORT, isRe: true },
     { value: CUSTOMS_PROCEDURE_IMPORT, isRe: false },
     { value: CUSTOMS_PROCEDURE_EXPORT, isRe: false }
   ],
@@ -936,7 +937,7 @@ describe('WbrNParcels_List.vue', () => {
   })
 
   it('switches headers for reimport procedure and builds compact large-page options', () => {
-    registerItem.customsProcedureCode = 2
+    registerItem.customsProcedureCode = CUSTOMS_PROCEDURE_REIMPORT
     mockTotalCount.value = 5000
     parcelsPage.value = 300
 

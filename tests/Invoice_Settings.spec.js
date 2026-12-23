@@ -13,7 +13,13 @@ import { InvoiceParcelSelection } from '@/models/invoice.parcel.selection.js'
 import router from '@/router'
 import { defaultGlobalStubs } from './helpers/test-utils.js'
 import { resolveAll } from './helpers/test-utils.js'
-import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT } from '@/helpers/customs.procedure.helpers.js'
+import {
+  CUSTOMS_PROCEDURE_EXPORT,
+  CUSTOMS_PROCEDURE_IMPORT,
+  CUSTOMS_PROCEDURE_REEXPORT,
+  CUSTOMS_PROCEDURE_REIMPORT,
+  CUSTOMS_PROCEDURE_RETURN
+} from '@/helpers/customs.procedure.helpers.js'
 
 const itemRef = ref({ id: 77, invoiceNumber: 'INV-77' })
 const loadingRef = ref(false)
@@ -148,6 +154,40 @@ describe('Invoice_Settings.vue', () => {
     )
     // Implementation now uses router.go(-1) instead of router.push
     expect(router.go).toHaveBeenCalledWith(-1)
+  })
+
+  it('offers the previous declaration as an unchecked reimport invoice option', async () => {
+    itemRef.value.customsProcedureCode = CUSTOMS_PROCEDURE_REIMPORT
+    const wrapper = mountDialog()
+    await resolveAll()
+    const option = wrapper.findAll('.checkbox-grid label').find(label => label.text() === 'Предшествующий ДТЭГ')
+    expect(option.get('input').element.checked).toBe(false)
+    await option.get('input').setValue(true)
+    await wrapper.findComponent(InvoiceSettings).vm.$.setupState.onSubmit()
+    expect(downloadInvoiceFileMock).toHaveBeenCalledWith(
+      77, 'INV-77', expect.anything(), InvoiceOptionalColumns.PreviousDteg
+    )
+    wrapper.unmount()
+  })
+
+  it.each([
+    CUSTOMS_PROCEDURE_EXPORT,
+    CUSTOMS_PROCEDURE_IMPORT,
+    CUSTOMS_PROCEDURE_REEXPORT,
+    CUSTOMS_PROCEDURE_RETURN
+  ])('hides and strips a stale previous declaration selection for procedure %s', async (procedure) => {
+    itemRef.value.customsProcedureCode = CUSTOMS_PROCEDURE_REIMPORT
+    const wrapper = mountDialog()
+    await resolveAll()
+    const comp = wrapper.findComponent(InvoiceSettings).vm.$.setupState
+    comp.toggleColumn(InvoiceOptionalColumns.PreviousDteg)
+    comp.toggleColumn(InvoiceOptionalColumns.Uin)
+    itemRef.value.customsProcedureCode = procedure
+    await nextTick()
+    expect(wrapper.text()).not.toContain('Предшествующий ДТЭГ')
+    await comp.onSubmit()
+    expect(downloadInvoiceFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.anything(), InvoiceOptionalColumns.Uin)
+    wrapper.unmount()
   })
 
   it.each([CUSTOMS_PROCEDURE_REEXPORT])('downloads a WBR-N invoice for procedure %s', async (procedure) => {

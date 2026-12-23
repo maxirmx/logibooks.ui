@@ -49,6 +49,7 @@ import {
   navigateToEditParcel,
   getRowPropsForParcel,
   filterGenericTemplateHeadersForParcel,
+  previousDTagCommentHeaders,
   getFrozenOrderSortDir,
   loadParcels,
   formatPassport,
@@ -498,13 +499,6 @@ const headers = computed(() => {
     align: 'center',
     width: '120px'
   }
-  const previousDTagCommentColumn = {
-    title: 'Комментарий',
-    key: 'previousDTagComment',
-    sortable: true,
-    align: 'center',
-    width: '170px'
-  }
   const passportNumberColumn = {
     title: ozonRegisterColumnTitles.passportNumber,
     key: 'passportNumber',
@@ -523,7 +517,7 @@ const headers = computed(() => {
     { title: 'Паспорт', key: 'passport', sortable: false, align: 'start', width: '220px' }
   ]
 
-  const baseHeaders = [
+  return [
     // Frozen order column - kept first for visibility and sorting
     { title: '', key: 'frozenOrder', sortable: true, align: 'center', width: '50px' },
 
@@ -627,15 +621,9 @@ const headers = computed(() => {
     // Status Information - Current state of the order
     { title: ozonRegisterColumnTitles.statusId, key: 'statusId', align: 'start', width: '120px' },
     { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '120px' },
-    ...chargeHeaders.value
+    ...chargeHeaders.value,
+    ...previousDTagCommentHeaders(registersStore.item?.customsProcedureCode)
   ]
-
-  // Append previousDTagComment at the end only for reimport procedure
-  if (isReProcedure.value) {
-    baseHeaders.push(previousDTagCommentColumn)
-  }
-
-  return baseHeaders
 })
 
 const frozenOrderSortDir = computed(() => getFrozenOrderSortDir(parcels_sort_by.value))

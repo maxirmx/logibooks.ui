@@ -43,6 +43,7 @@ import {
   navigateToEditParcel,
   getRowPropsForParcel,
   filterGenericTemplateHeadersForParcel,
+  previousDTagCommentHeaders,
   getFrozenOrderSortDir,
   loadParcels,
   formatCustomsCharge
@@ -436,16 +437,8 @@ const headers = computed(() => {
     align: 'center',
     width: '120px'
   }
-  // previousDTagComment is optional and should be appended at the end when reimport procedure is active.
-  const previousDTagCommentColumn = {
-    title: 'Комментарий',
-    key: 'previousDTagComment',
-    sortable: true,
-    align: 'center',
-    width: '170px'
-  }
 
-  const baseHeaders = [
+  return [
     // Actions - Always first for easy access
     { title: '', key: 'frozenOrder', sortable: true, align: 'center', width: '50px' },
     // Order Identification & Status - Key identifiers and current state
@@ -563,15 +556,9 @@ const headers = computed(() => {
     // Status Information - Current state of the parcel
     { title: wbrnRegisterColumnTitles.statusId, key: 'statusId', align: 'start', width: '120px' },
     { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '120px' },
-    ...chargeHeaders.value
+    ...chargeHeaders.value,
+    ...previousDTagCommentHeaders(registersStore.item?.customsProcedureCode)
   ]
-
-  // Append previousDTagComment at the end only for reimport procedure
-  if (isReProcedure.value) {
-    baseHeaders.push(previousDTagCommentColumn)
-  }
-
-  return baseHeaders
 })
 
 const frozenOrderSortDir = computed(() => getFrozenOrderSortDir(parcels_sort_by.value))

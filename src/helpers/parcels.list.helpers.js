@@ -6,6 +6,7 @@
  * Helper functions for parcels list functionality shared between WBR and Ozon components
  */
 
+import { isReimportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
 import { CheckStatusCode } from '@/helpers/check.status.code.js'
 import { hasPassportCheckIssues } from '@/helpers/passport.check.status.helpers.js'
 import { preloadFeacnInfo, getCachedFeacnInfo } from '@/helpers/feacn.info.helpers.js'
@@ -117,6 +118,13 @@ export function getRowPropsForParcel(data, showPassportVerification = false) {
     (showPassportVerification && hasPassportCheckIssues(data.item.passportCheckStatus))
 
   return { class: hasIssues ? 'parcel-has-issues' : '' }
+}
+
+export function previousDTagCommentHeaders(customsProcedureCode) {
+  if (!isReimportCustomsProcedure(customsProcedureCode)) return []
+  return [
+    { title: 'Комментарий', key: 'previousDTagComment', sortable: true, align: 'center', width: '170px' }
+  ]
 }
 
 /**

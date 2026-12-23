@@ -892,6 +892,7 @@ describe('Register_EditDialog', () => {
 
     const dialog = wrapper.findComponent(RegisterEditDialog)
     expect(wrapper.find('#checkForDuplicates').exists()).toBe(false)
+    expect(wrapper.find('#autoSplit').exists()).toBe(false)
 
     dialog.vm.handleProcedureChange(
       { target: { value: String(CUSTOMS_PROCEDURE_EXPORT) } },
@@ -1460,7 +1461,8 @@ describe('Register_EditDialog', () => {
         true,
         false,
         null,
-        2
+        2,
+        false
       )
       expect(update).toHaveBeenCalledWith(
         42,
@@ -1530,7 +1532,8 @@ describe('Register_EditDialog', () => {
       true,
       false,
       null,
-      2
+      2,
+      false
     )
     expect(upload).toHaveBeenNthCalledWith(
       2,
@@ -1540,7 +1543,8 @@ describe('Register_EditDialog', () => {
       true,
       false,
       'UZS',
-      2
+      2,
+      false
     )
     expect(update).toHaveBeenCalledWith(42, expect.any(Object))
     expect(router.push).toHaveBeenCalledWith('/registers?mode=modePaperwork')
@@ -1623,7 +1627,8 @@ describe('Register_EditDialog', () => {
     const message = 'Не удалось прочитать данные файла реестра'
     upload.mockRejectedValueOnce(new Error(message))
     registersStore.uploadFile.value = new File(['data'], 'upload.xlsx')
-    mockItem.value = { ...baseRegisterItem, fileName: 'upload.xlsx', companyId: 5 }
+    mockOps.value.customsProcedures.push({ value: 60, name: 'Реимпорт', isRe: true })
+    mockItem.value = { ...baseRegisterItem, fileName: 'upload.xlsx', companyId: 5, customsProcedureCode: 60 }
     const wrapper = mount({
       components: { RegisterEditDialog },
       template: '<Suspense><RegisterEditDialog :create="true" /></Suspense>'
@@ -1644,6 +1649,8 @@ describe('Register_EditDialog', () => {
     await resolveAll()
 
     const dialog = wrapper.findComponent(RegisterEditDialog)
+    expect(wrapper.get('#autoSplit').element.checked).toBe(true)
+    await wrapper.get('#autoSplit').setValue(false)
     const submission = dialog.vm.onSubmit({}, { setErrors: vi.fn() })
     await vi.waitFor(() => expect(wrapper.get('[data-testid="upload-error"]').text()).toContain(message))
     await wrapper.get('[data-testid="upload-error"]').trigger('click')
@@ -1653,6 +1660,12 @@ describe('Register_EditDialog', () => {
     expect(wrapper.find('.alert-warning').exists()).toBe(false)
     expect(update).not.toHaveBeenCalled()
     expect(router.push).not.toHaveBeenCalled()
+    expect(wrapper.get('#autoSplit').element.checked).toBe(false)
+    await dialog.vm.onSubmit({}, { setErrors: vi.fn() })
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(upload.mock.calls[1]).toEqual(upload.mock.calls[0])
+    expect(upload.mock.calls[1].at(-1)).toBe(false)
+    expect(update.mock.calls[0][1]).not.toHaveProperty('autoSplit')
   })
 
   it('shows action dialog while upload is in progress', async () => {
@@ -2011,21 +2024,47 @@ describe('Register_EditDialog', () => {
       return { wrapper, dialog: wrapper.findComponent(RegisterEditDialog) }
     }
 
-    it('defaults restoration on and remembers opt-out across procedure changes and refreshes', async () => {
+    it('enables automatic splitting only for reimport and sends false after switching to reexport', async () => {
+      mockOps.value.customsProcedures.push(
+        { value: 60, name: 'Реимпорт', isRe: true },
+        { value: 31, name: 'Реэкспорт', isRe: true, isExport: true }
+      )
+      const { wrapper, dialog } = await mountUploadEditor()
+      const checkbox = wrapper.get('#autoSplit')
+      const procedure = wrapper.get('#customsProcedureCode')
+      expect(checkbox.element.disabled).toBe(true)
+      await procedure.setValue('60')
+      expect(checkbox.element.disabled).toBe(false)
+      expect(checkbox.element.checked).toBe(true)
+      await procedure.setValue('31')
+      expect(wrapper.get('#transfer2Re').element.disabled).toBe(false)
+      expect(checkbox.element.disabled).toBe(true)
+      expect(checkbox.element.checked).toBe(false)
+      await dialog.vm.onSubmit({})
+      expect(upload.mock.calls[0].at(-1)).toBe(false)
+    })
+
+    it.each([true, false])('remembers restoration opt-out and autoSplit=%s across procedure changes and refreshes', async (split) => {
       mockOps.value.customsProcedures.push({ value: 60, name: 'Реимпорт', isRe: true, isExport: false, isGtc: false })
       mockItem.value = { ...baseRegisterItem, customsProcedureCode: 60 }
       const { wrapper, dialog } = await mountUploadEditor()
       expect(wrapper.get('#transfer2Re').element.checked).toBe(true)
       await wrapper.get('#transfer2Re').setValue(false)
+      expect(wrapper.get('#autoSplit').element.checked).toBe(true)
+      if (!split) await wrapper.get('#autoSplit').setValue(false)
       dialog.vm.handleProcedureChange({ target: { value: '10' } }, vi.fn(), vi.fn())
       await resolveAll()
       expect(wrapper.get('#transfer2Re').element.disabled).toBe(true)
+      expect(wrapper.get('#autoSplit').element.disabled).toBe(true)
+      expect(wrapper.get('#autoSplit').element.checked).toBe(false)
       dialog.vm.handleProcedureChange({ target: { value: '60' } }, vi.fn(), vi.fn())
       mockOps.value = { ...mockOps.value }
       await resolveAll()
       expect(wrapper.get('#transfer2Re').element.checked).toBe(false)
+      expect(wrapper.get('#autoSplit').element.checked).toBe(split)
       await dialog.vm.onSubmit({ checkForDuplicates: false }, { setErrors: vi.fn() })
       expect(upload.mock.calls[0][4]).toBe(false)
+      expect(upload.mock.calls[0].at(-1)).toBe(split)
     })
 
     it.each([

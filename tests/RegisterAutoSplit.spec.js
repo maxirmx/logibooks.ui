@@ -100,7 +100,7 @@ it('posts both dialog fields and shows the TJ summary only after saving all outp
   await resolveAll()
   expect(router.push).not.toHaveBeenCalled()
   const rows = wrapper.findAll('[data-testid="split-output"]')
-  expect(rows.map(row => row.text())).toEqual(['123 EUR A2 посылок', '123 RUB НЕ НАШИ1 посылок'])
+  expect(rows.map(row => row.text())).toEqual(['123 EUR A2 посылки', '123 RUB НЕ НАШИ1 посылка'])
   expect(wrapper.find('[data-testid="split-source-only"]').exists()).toBe(false)
   expect(wrapper.get('[data-testid="split-open-12"]').attributes('aria-label')).toContain('123 RUB НЕ НАШИ')
   await wrapper.findAll('button').find(button => button.text() === 'Закрыть').trigger('click')

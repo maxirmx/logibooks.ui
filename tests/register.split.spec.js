@@ -167,7 +167,7 @@ describe('register splitting', () => {
       expect.stringContaining('Манифест № 3 · C.xls'),
       expect.stringContaining('Latin опасник')
     ])
-    expect(receipt.get('[data-testid="split-source-only"]').text()).toContain('2 посылок')
+    expect(receipt.get('[data-testid="split-source-only"]').text()).toContain('2 посылки')
     await wrapper.findAll('button').find(button => button.text() === 'Закрыть').trigger('click')
     expect(wrapper.find('[data-testid="split-results"]').exists()).toBe(false)
   })

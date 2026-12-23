@@ -185,7 +185,7 @@ vi.mock('@/helpers/parcels.list.helpers.js', async () => {
             'customsFee',
             'customsDuty',
             'passportNumber',
-            'previousDTagComment'
+            'previousDo1Number'
           ].includes(header.key)
       ),
     getFrozenOrderSortDir: (sortBy) =>

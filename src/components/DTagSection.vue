@@ -3,12 +3,19 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
+import { computed } from 'vue'
+import { isReexportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
+import { formatPreviousDo1Number } from '@/helpers/dTagFormatControl.js'
 import CustomsChargeDisplay from '@/components/CustomsChargeDisplay.vue'
 import { getCustomsChargeValue } from '@/helpers/customs.charges.helpers'
 
-defineProps({
-  item: { type: Object, default: null }
+const props = defineProps({
+  item: { type: Object, default: null },
+  customsProcedureCode: { type: [Number, String], default: null }
 })
+
+const isReexport = computed(() => isReexportCustomsProcedure(props.customsProcedureCode))
+const previousDo1 = computed(() => formatPreviousDo1Number(props.item?.previousDo1Number))
 
 function formatCharge(value) {
   if (value === null || value === undefined || value === '') {
@@ -34,7 +41,12 @@ function formatCharge(value) {
           {{ item?.dTagComment ? item.dTagComment : '' }}
         </div>
       </div>
-      <div class="form-group" v-if="item?.previousDTagComment != null">
+      <div class="form-group" v-if="isReexport && previousDo1">
+        <div class="form-control input readonly-field previous-do1" id="previousDo1Number">
+          {{ previousDo1 }}
+        </div>
+      </div>
+      <div class="form-group" v-if="!isReexport && item?.previousDTagComment != null">
         <div class="form-control input readonly-field dtag-ellipsis" id="previousDTagComment" name="previousDTagComment" :title="item?.previousDTagComment || ''">
           {{ item?.previousDTagComment ? item.previousDTagComment : '' }}
         </div>
@@ -65,6 +77,12 @@ function formatCharge(value) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.previous-do1 {
+  height: auto;
+  min-height: 2.25rem;
+  overflow-wrap: anywhere;
 }
 
 .customs-charge-group {

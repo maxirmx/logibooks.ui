@@ -10,7 +10,7 @@ import { inject } from 'vue'
 import { createPinia, getActivePinia, setActivePinia } from 'pinia'
 import ParcelsView from '@/views/Parcels_View.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
-import { useParcelsStore } from '@/stores/parcels.store.js'
+import { buildParcelsFilterParams, useParcelsStore } from '@/stores/parcels.store.js'
 import { reportError } from '@/helpers/error.helpers.js'
 import { LOGIN_REQUIRED_MESSAGE, recoverPageLoad } from '@/helpers/login.navigation.js'
 import {
@@ -180,6 +180,49 @@ describe('Parcels_View', () => {
     expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB register synchronization session recovery' })
     auth.user = { id: 2 }; await flushPromises()
     expect(mockGet).toHaveBeenCalledTimes(reads + 1); expect(getSavedFilters).toHaveBeenCalledTimes(filterReads + 1)
+    wrapper.unmount()
+  })
+
+  it('keeps the comment sort aligned with the visible previous document across registers', async () => {
+    const { useAuthStore } = await import('@/stores/auth.store.js')
+    const auth = useAuthStore()
+    auth.parcels_sort_by = [{ key: 'previousDTagComment', order: 'desc' }]
+    const expectSort = (key, order) => {
+      expect(auth.parcels_sort_by).toEqual([{ key, order }])
+      const params = buildParcelsFilterParams(auth)
+      expect(params.get('sortBy')).toBe(key)
+      expect(params.get('sortOrder')).toBe(order)
+    }
+    mockGet.mockResolvedValue({ registerType: WBR_COMPANY_ID, customsProcedureCode: 31 })
+    const wrapper = mount(ParcelsView, { props: { id: 1 } })
+    await flushPromises()
+    expectSort('previousDo1Number', 'desc')
+
+    mockGet.mockResolvedValue({ registerType: WBR_COMPANY_ID, customsProcedureCode: 60 })
+    await wrapper.setProps({ id: 2, mode: OP_MODE_WAREHOUSE })
+    await flushPromises()
+    expectSort('previousDo1Number', 'desc')
+    await wrapper.setProps({ mode: OP_MODE_PAPERWORK })
+    await flushPromises()
+    expectSort('previousDTagComment', 'desc')
+
+    mockGet.mockResolvedValue({ registerType: WBR_COMPANY_ID, customsProcedureCode: 40 })
+    await wrapper.setProps({ id: 3 })
+    await flushPromises()
+    expectSort('id', 'asc')
+    wrapper.unmount()
+  })
+
+  it('uses the shared comment sort for GTC even in warehouse mode', async () => {
+    const { useAuthStore } = await import('@/stores/auth.store.js')
+    const auth = useAuthStore()
+    auth.parcels_sort_by = [{ key: 'previousDTagComment', order: 'asc' }]
+    mockGet.mockResolvedValue({ registerType: GTC_COMPANY_ID, customsProcedureCode: 31 })
+    const wrapper = mount(ParcelsView, { props: { id: 1, mode: OP_MODE_WAREHOUSE } })
+    await flushPromises()
+    expect(wrapper.find('[data-test="gtc-list"]').exists()).toBe(true)
+    expect(auth.parcels_sort_by).toEqual([{ key: 'previousDo1Number', order: 'asc' }])
+    expect(buildParcelsFilterParams(auth).get('sortBy')).toBe('previousDo1Number')
     wrapper.unmount()
   })
 

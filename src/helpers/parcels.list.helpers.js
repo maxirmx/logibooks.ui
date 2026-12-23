@@ -6,7 +6,7 @@
  * Helper functions for parcels list functionality shared between WBR and Ozon components
  */
 
-import { isReimportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
+import { isReexportCustomsProcedure, isReimportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
 import { CheckStatusCode } from '@/helpers/check.status.code.js'
 import { hasPassportCheckIssues } from '@/helpers/passport.check.status.helpers.js'
 import { preloadFeacnInfo, getCachedFeacnInfo } from '@/helpers/feacn.info.helpers.js'
@@ -120,7 +120,12 @@ export function getRowPropsForParcel(data, showPassportVerification = false) {
   return { class: hasIssues ? 'parcel-has-issues' : '' }
 }
 
-export function previousDTagCommentHeaders(customsProcedureCode) {
+export function previousDocumentHeaders(customsProcedureCode) {
+  if (isReexportCustomsProcedure(customsProcedureCode)) {
+    return [
+      { title: 'Комментарий', key: 'previousDo1Number', sortable: true, align: 'center', width: '300px' }
+    ]
+  }
   if (!isReimportCustomsProcedure(customsProcedureCode)) return []
   return [
     { title: 'Комментарий', key: 'previousDTagComment', sortable: true, align: 'center', width: '170px' }
@@ -135,6 +140,7 @@ export function previousDTagCommentHeaders(customsProcedureCode) {
 export function filterGenericTemplateHeadersForParcel(headers) {
   const excluded = new Set([
     'productLink',
+    'previousDo1Number',
     'statusId',
     'checkStatus',
     'countryCode',

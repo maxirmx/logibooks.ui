@@ -11,6 +11,10 @@ export function dTagFormatControl(dTag) {
   return getDTagDate(dTag) !== ''
 }
 
+export function formatPreviousDo1Number(number) {
+  return number?.trim() ? 'Номер ДО1 ' + number : ''
+}
+
 export function getDTagDate(dTag) {
   const match = typeof dTag === 'string' && dTagPattern.exec(dTag.trim())
   if (!match) return ''

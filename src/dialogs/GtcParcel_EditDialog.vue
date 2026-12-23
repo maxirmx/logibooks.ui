@@ -838,7 +838,7 @@ async function onLookup(values, setFieldValue) {
         </div>
 
         <!-- DTag -->
-        <DTagSection :item="item" />
+        <DTagSection :item="item" :customs-procedure-code="registerItem?.customsProcedureCode" />
       </template>
     </Form>
   </div>

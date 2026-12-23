@@ -49,7 +49,7 @@ import {
   navigateToEditParcel,
   getRowPropsForParcel,
   filterGenericTemplateHeadersForParcel,
-  previousDTagCommentHeaders,
+  previousDocumentHeaders,
   getFrozenOrderSortDir,
   loadParcels,
   formatPassport,
@@ -61,6 +61,7 @@ import {
   refreshAfterCheckStatusFreeze,
   useRegisterHeaderActions
 } from '@/helpers/register.actions.js'
+import { formatPreviousDo1Number } from '@/helpers/dTagFormatControl.js'
 import ClickableCell from '@/components/ClickableCell.vue'
 import ParcelStatusLabel from '@/components/ParcelStatusLabel.vue'
 import CorrectedWeightDisplay from '@/components/CorrectedWeightDisplay.vue'
@@ -622,7 +623,7 @@ const headers = computed(() => {
     { title: ozonRegisterColumnTitles.statusId, key: 'statusId', align: 'start', width: '120px' },
     { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '120px' },
     ...chargeHeaders.value,
-    ...previousDTagCommentHeaders(registersStore.item?.customsProcedureCode)
+    ...previousDocumentHeaders(registersStore.item?.customsProcedureCode)
   ]
 })
 
@@ -957,11 +958,11 @@ function getGenericTemplateHeaders() {
           />
         </template>
 
-        <template #[`item.previousDTagComment`]="{ item }">
+        <template #[`item.previousDo1Number`]="{ item }">
           <ClickableCell
             :item="item"
-            :display-value="item.previousDTagComment"
-            cell-class="truncated-cell clickable-cell"
+            :display-value="formatPreviousDo1Number(item.previousDo1Number)"
+            cell-class="text-no-wrap clickable-cell"
             @click="editParcel"
           />
         </template>

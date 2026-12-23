@@ -275,7 +275,6 @@ vi.mock('@/helpers/parcels.list.helpers.js', async (importOriginal) => ({
   navigateToEditParcel: vi.fn(),
   validateParcelData: vi.fn(),
   getRowPropsForParcel: vi.fn(() => ({ class: '' })),
-  filterGenericTemplateHeadersForParcel: vi.fn(() => []),
   generateRegisterName: vi.fn(() => 'Реестр'),
   getFrozenOrderSortDir: vi.fn((sortBy) => {
     const entry = sortBy?.[0]
@@ -321,7 +320,7 @@ vi.mock('@/components/ClickableCell.vue', () => ({
   default: {
     name: 'ClickableCell',
     props: ['item', 'displayValue', 'cellClass'],
-    template: '<div class="clickable-cell-stub"><slot></slot></div>'
+    template: '<div class="clickable-cell-stub"><slot>{{ displayValue }}</slot></div>'
   }
 }))
 
@@ -375,9 +374,13 @@ describe.each([
   ['GtcParcels_List', GtcParcelsList]
 ])('%s header actions', (name, Component) => {
   it.each([
-    [CUSTOMS_PROCEDURE_REIMPORT, true],
-    [CUSTOMS_PROCEDURE_REEXPORT, false]
-  ])('applies the previous declaration rule for procedure %s', async (procedure, visible) => {
+    [CUSTOMS_PROCEDURE_REIMPORT, 'previousDTagComment', 'Предшествующий ДТЭГ'],
+    [CUSTOMS_PROCEDURE_REEXPORT, 'previousDo1Number', 'Номер ДО1 10002010/301026/0000011']
+  ])('shows the previous document for procedure %s', async (procedure, key, text) => {
+    stores.parcels.items.value = [
+      { id: 1, checkStatus: 0, previousDTagComment: 'Предшествующий ДТЭГ', previousDo1Number: '10002010/301026/0000011' },
+      { id: 2, checkStatus: 0, previousDo1Number: null }
+    ]
     stores.registers.item.customsProcedureCode = procedure
     stores.registers.ops.customsProcedures = [{ value: procedure, isRe: true }]
     const wrapper = mount(Component, {
@@ -387,7 +390,10 @@ describe.each([
     await resolveAll()
 
     const headerKeys = wrapper.vm.headers.map((header) => header.key)
-    expect(headerKeys.includes('previousDTagComment')).toBe(visible)
+    expect(headerKeys.filter(name => name.startsWith('previous'))).toEqual([key])
+    const rows = wrapper.findAll('.v-data-table-row')
+    expect(rows[0].findAll('.v-data-table-cell').at(-1).text()).toBe(text)
+    expect(rows[1].findAll('.v-data-table-cell').at(-1).text()).toBe('')
     expect(headerKeys).not.toContain('feacnLookup')
     wrapper.unmount()
   })

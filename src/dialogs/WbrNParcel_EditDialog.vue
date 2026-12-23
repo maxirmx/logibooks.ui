@@ -924,7 +924,7 @@ async function showHistory() {
           </div>
         </div>
         <!-- DTag -->
-        <DTagSection :item="item" />
+        <DTagSection :item="item" :customs-procedure-code="registerItem?.customsProcedureCode" />
         <div v-if="wbSyncCompanyEnabled" class="form-section" data-testid="tracking-number-section">
           <div class="form-row">
             <div class="form-group">

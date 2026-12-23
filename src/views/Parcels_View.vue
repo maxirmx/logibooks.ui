@@ -14,6 +14,7 @@ import GtcParcelsList from '@/lists/GtcParcels_List.vue'
 import { OZON_COMPANY_ID, WBR_COMPANY_ID, GTC_COMPANY_ID, WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
 import { OP_MODE_PAPERWORK, OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 import { isImportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
+import { previousDocumentHeaders } from '@/helpers/parcels.list.helpers.js'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useParcelsStore } from '@/stores/parcels.store.js'
@@ -198,6 +199,15 @@ try {
     alertStore.warning(REMOVED_PARCEL_FILTER_MESSAGE)
   }
   register.value = loadedRegister
+  // GTC uses the same list and saved sort in both modes. Align it before the first page request.
+  const usesPaperworkSort = props.mode === OP_MODE_PAPERWORK || listComponent.value === GtcParcelsList
+  const sort = authStore.parcels_sort_by?.[0]
+  if (usesPaperworkSort && (sort?.key === 'previousDTagComment' || sort?.key === 'previousDo1Number')) {
+    const [header] = previousDocumentHeaders(loadedRegister?.customsProcedureCode)
+    if (header?.key !== sort.key) {
+      authStore.parcels_sort_by = [header ? { ...sort, key: header.key } : { key: 'id', order: 'asc' }]
+    }
+  }
 } catch (err) {
   if (!active || version !== loadVersion || filterSelection !== authStore.parcels_filter_id) {
     // A superseded load must not replace the destination page's alert.

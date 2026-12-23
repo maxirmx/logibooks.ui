@@ -127,7 +127,7 @@ vi.mock('@/stores/auth.store.js', () => ({
     isAdmin: true,
     companies_per_page: 10,
     companies_search: '',
-    companies_sort_by: ['id'],
+    companies_sort_by: [{ key: 'id', order: 'asc' }],
     companies_page: 1
   })
 }))

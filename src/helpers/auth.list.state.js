@@ -13,7 +13,10 @@ export const AUTH_LIST_SCHEMA = {
   users_page: pageField(1),
   companies_per_page: pageSizeField(100),
   companies_search: listField(''),
-  companies_sort_by: listField(['id']),
+  companies_sort_by: listField([{ key: 'id', order: 'asc' }], value =>
+    Array.isArray(value) && value.every(item =>
+      typeof item?.key === 'string' && ['asc', 'desc'].includes(item.order)
+    )),
   companies_page: pageField(1),
   customsstations_per_page: pageSizeField(100),
   customsstations_search: listField(''),

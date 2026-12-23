@@ -8,6 +8,7 @@ import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { apiUrl } from '@/helpers/config.js'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { reportError } from '@/helpers/error.helpers.js'
+import { isReimportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
 import { rawWeightPayload } from '@/helpers/derived.weights.helpers.js'
 import { useBoxesStore } from '@/stores/boxes.store.js'
 import { buildParcelsFilterParams, buildParcelsWhFilterParams, useParcelsStore } from '@/stores/parcels.store.js'
@@ -404,7 +405,8 @@ export const useRegistersStore = defineStore('registers', () => {
     checkForDuplicates,
     transfer2Re = false,
     selectedCurrency = null,
-    incotermsCode = 2
+    incotermsCode = 2,
+    autoSplit = true
   ) {
     loading.value = true
     error.value = null
@@ -421,6 +423,7 @@ export const useRegistersStore = defineStore('registers', () => {
       params.append('customsProcedure', customsProcedure)
       params.append('checkForDuplicates', checkForDuplicates ? 'true' : 'false')
       params.append('transfer2Re', transfer2Re ? 'true' : 'false')
+      params.append('autoSplit', isReimportCustomsProcedure(customsProcedure) && autoSplit ? 'true' : 'false')
       params.append('incotermsCode', String(incotermsCode ?? 2))
       if (selectedCurrency) {
         params.append('selectedCurrency', selectedCurrency)

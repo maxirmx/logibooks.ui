@@ -38,7 +38,11 @@ import AirportSelectField from '@/components/AirportSelectField.vue'
 import { OP_MODE_PAPERWORK, getRegisterNouns } from '@/helpers/op.mode.js'
 import { formatDate, formatTime } from '@/helpers/date.formatters.js'
 import { formatWeight } from '@/helpers/number.formatters.js'
-import { CUSTOMS_PROCEDURE_RETURN, isImportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
+import {
+  CUSTOMS_PROCEDURE_RETURN,
+  isImportCustomsProcedure,
+  isReimportCustomsProcedure
+} from '@/helpers/customs.procedure.helpers.js'
 import RegisterStatusSelect from '@/components/RegisterStatusSelect.vue'
 import { rememberRegisterUploadDraft, getRegisterUploadDraft, clearRegisterUploadDraft } from '@/helpers/register.upload.recovery.js'
 
@@ -132,6 +136,7 @@ function cancelCurrencySelection() {
 const isExport = ref(true)
 const isRe = ref(false)
 const restorePreviousData = ref(true)
+const autoSplit = ref(true)
 const procedureCodeLoaded = ref(false)
 const isComponentMounted = ref(true)
 const isInitializing = ref(true)
@@ -161,6 +166,7 @@ const airportOptions = computed(() => (Array.isArray(airports.value) ? airports.
 const selectedCustomsProcedureCode = computed(() =>
   parseNumber(item.value?.customsProcedureCode, null)
 )
+const isReimport = computed(() => isReimportCustomsProcedure(selectedCustomsProcedureCode.value))
 const selectedWarehouseId = computed(() => parseNumber(item.value?.warehouseId, 0))
 const isReturnProcedureSelected = computed(() =>
   isReturnProcedureCode(selectedCustomsProcedureCode.value)
@@ -1106,6 +1112,8 @@ async function onSubmit(values, { setErrors } = {}) {
       Boolean(values.checkForDuplicates ?? checkForDuplicates.value ?? false),
       Boolean(isRe.value && (values.transfer2Re ?? restorePreviousData.value))
     ]
+    const splitOnUpload = props.mode === OP_MODE_PAPERWORK &&
+      isReimportCustomsProcedure(payload.customsProcedureCode) && autoSplit.value
     let selectedCurrency = null
     let result
 
@@ -1113,7 +1121,8 @@ async function onSubmit(values, { setErrors } = {}) {
       result = await registersStore.upload(
         ...uploadArgs,
         selectedCurrency,
-        payload.incotermsCode
+        payload.incotermsCode,
+        splitOnUpload
       )
 
       if (!isComponentMounted.value) return
@@ -1719,6 +1728,26 @@ const loadReportFields = computed(() => {
                 <span class="custom-checkbox-box"></span>
                 <span class="label custom-checkbox-label"
                   >Для реимпорта и реэкспорта использовать предшествующие данные</span
+                >
+              </label>
+            </div>
+          </div>
+
+          <div class="form-row" v-if="props.create && props.mode === OP_MODE_PAPERWORK">
+            <div class="form-group">
+              <label for="autoSplit" class="custom-checkbox" :class="{ disabled: !isReimport }">
+                <input
+                  id="autoSplit"
+                  type="checkbox"
+                  name="autoSplit"
+                  class="custom-checkbox-input"
+                  :checked="isReimport && autoSplit"
+                  :disabled="!isReimport"
+                  @change="autoSplit = $event.target.checked"
+                />
+                <span class="custom-checkbox-box"></span>
+                <span class="label custom-checkbox-label"
+                  >Автоматическое разделение реестра по валютам и партнёрам</span
                 >
               </label>
             </div>

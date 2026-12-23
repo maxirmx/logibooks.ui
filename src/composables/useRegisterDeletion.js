@@ -46,7 +46,11 @@ export function useRegisterDeletion({ mode, runningAction, reloadRegisters }) {
   watch(() => authStore.user?.id, detach, { flush: 'sync' })
 
   function accept(run, progress) {
-    if (progress?.handleId !== run.handleId || progress.total < 0 || progress.processed < 0) {
+    if (
+      progress?.handleId !== run.handleId ||
+      !Number.isInteger(progress.total) || progress.total < 0 ||
+      !Number.isInteger(progress.processed) || progress.processed < 0
+    ) {
       throw new Error('Не удалось определить результат удаления. Проверьте список реестров.')
     }
     const { phase, finished, error } = progress

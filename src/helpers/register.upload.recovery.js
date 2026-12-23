@@ -17,6 +17,23 @@ export function rememberRegisterUploadDraft(id, payload) {
   drafts.set(Number(id), draft)
 }
 
+export async function saveUploadedRegisters(result, payload, save) {
+  const ids = result.outputs?.map(output => output.id) ?? [result.registerId]
+  const fields = { ...payload }
+  // Keep server-assigned values out of the update and any recovery draft.
+  if (ids.length > 1) delete fields.dealNumber
+  if (ids.length > 1 || result.theOtherCompanyId != null) delete fields.theOtherCompanyId
+  for (const id of ids) rememberRegisterUploadDraft(id, fields)
+  for (const [index, id] of ids.entries()) {
+    try {
+      if (!await save(id, fields)) return { pending: ids.slice(index) }
+    } catch (error) {
+      return { pending: ids.slice(index), error }
+    }
+  }
+  return { pending: [] }
+}
+
 export function getRegisterUploadDraft(id) {
   const draft = drafts.get(Number(id))
   return draft ? { ...draft } : null

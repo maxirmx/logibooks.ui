@@ -399,7 +399,7 @@ export const useRegistersStore = defineStore('registers', () => {
   }
 
   async function upload(
-    file,
+    source,
     registerType,
     customsProcedure,
     checkForDuplicates,
@@ -415,7 +415,10 @@ export const useRegistersStore = defineStore('registers', () => {
         throw new Error('checkForDuplicates parameter is required and must be boolean')
       }
       const formData = new FormData()
+      const { file = source, dealNumber, theOtherCompanyId } = source
       formData.append('file', file)
+      if (dealNumber != null) formData.append('dealNumber', dealNumber)
+      if (theOtherCompanyId != null) formData.append('theOtherCompanyId', String(theOtherCompanyId))
 
       // Build query parameters - always send all parameters
       const params = new URLSearchParams()

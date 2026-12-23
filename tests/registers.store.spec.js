@@ -250,7 +250,7 @@ describe('registers store', () => {
 
       expect(fetchWrapper.postFile).toHaveBeenCalled()
       expect(fetchWrapper.postFile.mock.calls[0][0]).toBe(
-        `${apiUrl}/registers/upload?registerType=123&customsProcedure=1&checkForDuplicates=false&transfer2Re=true&incotermsCode=2`
+        `${apiUrl}/registers/upload?registerType=123&customsProcedure=1&checkForDuplicates=false&transfer2Re=true&autoSplit=false&incotermsCode=2`
       )
       const formData = fetchWrapper.postFile.mock.calls[0][1]
       expect(formData instanceof FormData).toBe(true)
@@ -265,7 +265,7 @@ describe('registers store', () => {
       await store.upload(file, 123, 1, true, false, 'UZS')
 
       expect(fetchWrapper.postFile.mock.calls[0][0]).toBe(
-        `${apiUrl}/registers/upload?registerType=123&customsProcedure=1&checkForDuplicates=true&transfer2Re=false&incotermsCode=2&selectedCurrency=UZS`
+        `${apiUrl}/registers/upload?registerType=123&customsProcedure=1&checkForDuplicates=true&transfer2Re=false&autoSplit=false&incotermsCode=2&selectedCurrency=UZS`
       )
       expect(fetchWrapper.postFile.mock.calls[0][1].get('file')).toBe(file)
     })
@@ -280,8 +280,20 @@ describe('registers store', () => {
       await store.upload(file, 123, 10, true, false, null, value)
 
       expect(fetchWrapper.postFile.mock.calls[0][0]).toBe(
-        `${apiUrl}/registers/upload?registerType=123&customsProcedure=10&checkForDuplicates=true&transfer2Re=false&incotermsCode=2`
+        `${apiUrl}/registers/upload?registerType=123&customsProcedure=10&checkForDuplicates=true&transfer2Re=false&autoSplit=false&incotermsCode=2`
       )
+    })
+
+    it.each([[undefined, true], [false, false]])('sends autoSplit=%s on reimport and propagates upload failures', async (value, expected) => {
+      const file = new File(['data'], 'reimport.xlsx')
+      const error = new Error('upload failed')
+      fetchWrapper.postFile.mockRejectedValueOnce(error)
+      const store = useRegistersStore()
+
+      await expect(store.upload(file, 123, 60, true, false, null, 2, value)).rejects.toBe(error)
+      expect(fetchWrapper.postFile.mock.calls[0][0]).toContain(`&autoSplit=${expected}&`)
+      expect(store.error).toBe(error)
+      expect(store.loading).toBe(false)
     })
 
     it('throws when checkForDuplicates is missing', async () => {

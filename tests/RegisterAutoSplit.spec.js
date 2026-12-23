@@ -54,7 +54,7 @@ afterEach(() => {
   for (const { id } of outputs) clearRegisterUploadDraft(id)
 })
 
-async function editor(id) {
+async function editor(id, autoSplit = true) {
   const wrapper = mount({
     components: { RegisterEditDialog },
     setup: () => ({ id }),
@@ -74,7 +74,9 @@ async function editor(id) {
     }
   })
   await resolveAll()
-  const done = wrapper.getComponent(RegisterEditDialog).vm.onSubmit(id ? { ...store.item } : fields)
+  const dialog = wrapper.getComponent(RegisterEditDialog).vm
+  if (!autoSplit) dialog.autoSplit = false
+  const done = dialog.onSubmit(id ? { ...store.item } : fields)
   await resolveAll()
   return { wrapper, done }
 }
@@ -110,10 +112,29 @@ it('posts both dialog fields and shows the TJ summary only after saving all outp
   expect(useAlertStore().alert.message).toMatch(/4, 7.*заливку/)
 })
 
-it('preserves the full payload for one output and skips the summary', async () => {
-  fetchWrapper.postFile.mockResolvedValueOnce({ success: true, registerId: 11 })
+it.each([false, true])('keeps the assigned sender and the dialog deal number for one output (failure=%s)', async failure => {
+  fetchWrapper.postFile.mockResolvedValueOnce({ success: true, registerId: 11, theOtherCompanyId: 20 })
+  if (failure) store.update.mockRejectedValueOnce(new Error('Не удалось сохранить данные'))
   const { wrapper, done } = await editor()
+  expect(store.update).toHaveBeenCalledWith(11, expect.objectContaining({ dealNumber: '123', invoiceNumber: 'INV' }))
+  expect(store.update.mock.calls[0][1]).not.toHaveProperty('theOtherCompanyId')
+  expect(wrapper.find('[data-testid="split-results"]').exists()).toBe(false)
+  if (failure) {
+    expect(getRegisterUploadDraft(11)).toMatchObject({ dealNumber: '123' })
+    expect(getRegisterUploadDraft(11)).not.toHaveProperty('theOtherCompanyId')
+    const error = wrapper.get('[data-testid="error"]')
+    expect(error.text()).toContain('Не удалось сохранить данные')
+    await error.trigger('click')
+  }
   await done
+  expect(router.push).toHaveBeenCalledWith(failure ? '/register/edit/11?mode=modePaperwork' : '/registers?mode=modePaperwork')
+})
+
+it('preserves both dialog values and skips the summary when autoSplit is unchecked', async () => {
+  fetchWrapper.postFile.mockResolvedValueOnce({ success: true, registerId: 11 })
+  const { wrapper, done } = await editor(undefined, false)
+  await done
+  expect(fetchWrapper.postFile.mock.calls[0][0]).toContain('autoSplit=false')
   expect(store.update).toHaveBeenCalledWith(11, expect.objectContaining(fields))
   expect(wrapper.find('[data-testid="split-results"]').exists()).toBe(false)
   expect(router.push).toHaveBeenCalledOnce()

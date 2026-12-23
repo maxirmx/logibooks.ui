@@ -17,14 +17,12 @@ export function rememberRegisterUploadDraft(id, payload) {
   drafts.set(Number(id), draft)
 }
 
-// Split names and companies are already committed. Keep them out of retries as well.
 export async function saveUploadedRegisters(result, payload, save) {
   const ids = result.outputs?.map(output => output.id) ?? [result.registerId]
   const fields = { ...payload }
-  if (ids.length > 1) {
-    delete fields.dealNumber
-    delete fields.theOtherCompanyId
-  }
+  // Keep server-assigned values out of the update and any recovery draft.
+  if (ids.length > 1) delete fields.dealNumber
+  if (ids.length > 1 || result.theOtherCompanyId != null) delete fields.theOtherCompanyId
   for (const id of ids) rememberRegisterUploadDraft(id, fields)
   for (const [index, id] of ids.entries()) {
     try {

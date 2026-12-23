@@ -38,6 +38,8 @@ import { useRegisterRestrictionChangeConfirmation } from '@/composables/useRegis
 import AirportSelectField from '@/components/AirportSelectField.vue'
 import { OP_MODE_PAPERWORK, getRegisterNouns } from '@/helpers/op.mode.js'
 import { formatDate, formatTime } from '@/helpers/date.formatters.js'
+import { isValidIsoCalendarDate } from '@/helpers/date.validation.js'
+import { dTagFormatControl, getDTagDate } from '@/helpers/dTagFormatControl.js'
 import { formatWeight } from '@/helpers/number.formatters.js'
 import {
   CUSTOMS_PROCEDURE_RETURN,
@@ -618,21 +620,6 @@ onUnmounted(() => {
   }
 })
 
-function isValidIsoCalendarDate(value) {
-  if (value === null || value === undefined) return true
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match) return false
-
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  if (year < 1 || month < 1 || month > 12) return false
-
-  const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
-  const daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-  return day >= 1 && day <= daysInMonth[month - 1]
-}
-
 function optionalCalendarDateSchema(message) {
   return Yup.string()
     .transform((value, originalValue) => (originalValue === '' ? null : value))
@@ -654,8 +641,17 @@ function aviaAirportSchema(message) {
 const schema = Yup.object().shape({
   dealNumber: Yup.string().nullable(),
   customerOrderNumber: Yup.string().trim().nullable(),
-  do1ReportNumber: Yup.string().trim().nullable(),
-  do1ReportDate: optionalCalendarDateSchema('Укажите корректную дату отчёта ДО1'),
+  do1ReportNumber: Yup.string()
+    .trim()
+    .nullable()
+    .test(
+      'do1-report-number',
+      'Укажите номер ДО1 в формате 12345678/ДДММГГ/1234567 с корректной датой',
+      function (value) {
+        const procedure = this.parent.customsProcedureCode ?? selectedCustomsProcedureCode.value
+        return !isImportCustomsProcedure(procedure) || !value || dTagFormatControl(value)
+      }
+    ),
   statusId: Yup.number().nullable(),
   invoiceDate: Yup.date().nullable(),
   warehouseArrivalDate: Yup.date().nullable(),
@@ -1022,12 +1018,11 @@ function prepareRegisterPayload(formValues) {
     getFieldOrItemValue(formValues.statusId, item.value?.statusId),
     null
   )
+  delete payload.do1ReportDate
   if (isImportCustomsProcedure(payload.customsProcedureCode)) {
     payload.do1ReportNumber = getOptionalNumber(formValues, 'do1ReportNumber')
-    payload.do1ReportDate = getNullableEditDate(formValues, 'do1ReportDate')
   } else {
     delete payload.do1ReportNumber
-    delete payload.do1ReportDate
   }
   payload.warehouseArrivalDate =
     formValues.warehouseArrivalDate ?? item.value?.warehouseArrivalDate ?? null
@@ -1663,15 +1658,8 @@ const loadReportFields = computed(() => {
               <FieldError name="do1ReportNumber" :errors="errors" />
             </div>
             <div class="form-group">
-              <label for="do1ReportDate" class="label">Дата ДО1:</label>
-              <Field
-                name="do1ReportDate"
-                id="do1ReportDate"
-                type="date"
-                class="form-control input"
-                :class="{ 'is-invalid': errors.do1ReportDate }"
-              />
-              <FieldError name="do1ReportDate" :errors="errors" />
+              <span class="label">Дата ДО1:</span>
+              <div id="do1ReportDate" class="readonly-field">{{ getDTagDate(values.do1ReportNumber) }}</div>
             </div>
           </div>
 

@@ -1043,7 +1043,6 @@ describe('Register_EditDialog', () => {
     }
 
     it.each([
-      ['do1ReportDate', 'Укажите корректную дату отчёта ДО1'],
       ['decDate', 'Укажите корректную дату подачи ДТЭГ'],
       ['releaseDate', 'Укажите корректную дату выпуска']
     ])('validates optional calendar dates for %s', async (field, message) => {
@@ -1067,42 +1066,92 @@ describe('Register_EditDialog', () => {
       await resolveAll()
       expect(wrapper.find('#do1ReportNumber').exists()).toBe(false)
       expect(wrapper.find('#do1ReportDate').exists()).toBe(false)
-      const payload = wrapper.findComponent(RegisterEditDialog).vm.prepareRegisterPayload(saved)
+      const { schema, prepareRegisterPayload } = wrapper.findComponent(RegisterEditDialog).vm
+      await expect(schema.validateAt('do1ReportNumber', saved)).resolves.toBe('001')
+      const payload = prepareRegisterPayload(saved)
       expect(payload.customsProcedureCode).toBe(customsProcedureCode)
       expect(payload).not.toHaveProperty('do1ReportNumber')
       expect(payload).not.toHaveProperty('do1ReportDate')
     })
 
-    it('shows ДО1 only for ordinary import and preserves calendar dates and leading zeros', async () => {
+    it('accepts an empty ДО1 number and requires exact digit groups and a real calendar date otherwise', async () => {
+      const wrapper = await openRegisterEditor({ do1ReportNumber: null, do1ReportDate: '2026-12-01' })
+      const { schema } = wrapper.findComponent(RegisterEditDialog).vm
+      const validate = (do1ReportNumber) => schema.validateAt('do1ReportNumber', { do1ReportNumber })
+      expect(wrapper.get('#do1ReportDate').text()).toBe('')
+      await expect(validate(null)).resolves.toBeNull()
+      await expect(validate('')).resolves.toBe('')
+      for (const number of [
+        '1234567/010126/1234567', '123456789/010126/1234567',
+        '12345678/10126/1234567', '12345678/01012026/1234567',
+        '12345678/010126/123456', '12345678/010126/12345678',
+        '12345678-010126-1234567', '12345678/010126/123456A',
+        '12345678/000126/1234567', '12345678/011326/1234567', '12345678/310426/1234567'
+      ]) {
+        await expect(validate(number)).rejects.toThrow('Укажите номер ДО1')
+      }
+    })
+
+    it('clears the derived date and blocks saving an invalid ДО1 until corrected', async () => {
+      const wrapper = await openRegisterEditor({
+        do1ReportNumber: '00000001/290200/0000002',
+        do1ReportDate: 'not-a-date'
+      })
+      const number = wrapper.get('#do1ReportNumber')
+      const date = wrapper.get('div#do1ReportDate.readonly-field')
+      expect(date.text()).toBe('29.02.2000')
+      await number.setValue('00000001/290226/0000002')
+      expect(date.text()).toBe('')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        const error = wrapper.get('#do1ReportNumber + [role="alert"]')
+        expect(error.isVisible()).toBe(true)
+        expect(error.text()).toContain('12345678/ДДММГГ/1234567')
+      })
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      expect(update).not.toHaveBeenCalled()
+      expect(router.push).not.toHaveBeenCalled()
+      await number.setValue('00000001/311299/0000002')
+      expect(date.text()).toBe('31.12.2099')
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => expect(router.push).toHaveBeenCalledOnce())
+      expect(update).toHaveBeenCalledOnce()
+      expect(update.mock.calls[0][1].do1ReportNumber).toBe('00000001/311299/0000002')
+      expect(update.mock.calls[0][1]).not.toHaveProperty('do1ReportDate')
+    })
+
+    it('derives ДО1 from the number, preserves edits on rejection and sends only the number on retry', async () => {
       const wrapper = await openRegisterEditor({
         customsProcedureCode: CUSTOMS_PROCEDURE_IMPORT,
-        do1ReportNumber: '001',
+        do1ReportNumber: '00000001/021226/0000001',
         do1ReportDate: '2026-12-01'
       })
       const number = wrapper.get('#do1ReportNumber')
       const date = wrapper.get('#do1ReportDate')
-      expect(number.element.value).toBe('001')
-      expect(date.element.value).toBe('2026-12-01')
+      expect(number.element.value).toBe('00000001/021226/0000001')
+      expect(date.text()).toBe('02.12.2026')
       const message = 'Проверьте номер отчёта ДО1'
       update.mockRejectedValueOnce(Object.assign(new Error(message), { status: 400, data: {
         msg: 'Ошибка проверки данных', errors: { do1ReportNumber: [message] }
       } }))
-      await number.setValue(' 002/A ')
-      await date.setValue('2026-12-02')
+      await number.setValue(' 00000002/290228/0000003 ')
+      expect(date.text()).toBe('29.02.2028')
       await wrapper.get('form').trigger('submit')
       await vi.waitFor(() => expect(update).toHaveBeenCalledWith(1, expect.objectContaining({
-        do1ReportNumber: '002/A', do1ReportDate: '2026-12-02'
+        do1ReportNumber: '00000002/290228/0000003'
       })))
+      expect(update.mock.calls[0][1]).not.toHaveProperty('do1ReportDate')
       await vi.waitFor(() => expect(wrapper.get('[role="alert"]').text()).toBe(message))
       expect(router.push).not.toHaveBeenCalled()
-      expect(number.element.value).toBe(' 002/A ')
-      expect(date.element.value).toBe('2026-12-02')
+      expect(number.element.value).toBe(' 00000002/290228/0000003 ')
+      expect(date.text()).toBe('29.02.2028')
       await number.setValue('')
-      await date.setValue('')
+      expect(date.text()).toBe('')
       await wrapper.get('form').trigger('submit')
       await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith(1, expect.objectContaining({
-        do1ReportNumber: '', do1ReportDate: null
+        do1ReportNumber: ''
       })))
+      expect(update.mock.lastCall[1]).not.toHaveProperty('do1ReportDate')
       await vi.waitFor(() => expect(router.push).toHaveBeenCalledTimes(1))
       const dialog = wrapper.findComponent(RegisterEditDialog)
       await wrapper.get('#customsProcedureCode').setValue(String(CUSTOMS_PROCEDURE_EXPORT))

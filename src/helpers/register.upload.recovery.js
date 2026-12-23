@@ -17,6 +17,25 @@ export function rememberRegisterUploadDraft(id, payload) {
   drafts.set(Number(id), draft)
 }
 
+// Split names and companies are already committed. Keep them out of retries as well.
+export async function saveUploadedRegisters(result, payload, save) {
+  const ids = result.outputs?.map(output => output.id) ?? [result.registerId]
+  const fields = { ...payload }
+  if (ids.length > 1) {
+    delete fields.dealNumber
+    delete fields.theOtherCompanyId
+  }
+  for (const id of ids) rememberRegisterUploadDraft(id, fields)
+  for (const [index, id] of ids.entries()) {
+    try {
+      if (!await save(id, fields)) return { pending: ids.slice(index) }
+    } catch (error) {
+      return { pending: ids.slice(index), error }
+    }
+  }
+  return { pending: [] }
+}
+
 export function getRegisterUploadDraft(id) {
   const draft = drafts.get(Number(id))
   return draft ? { ...draft } : null

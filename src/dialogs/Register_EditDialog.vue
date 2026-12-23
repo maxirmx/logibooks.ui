@@ -6,7 +6,7 @@
 import FieldError from '@/components/FieldError.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { focusFirstInvalidField } from '@/helpers/form.validation.helpers.js'
-import { getServerFieldErrors, reportFormError } from '@/helpers/error.helpers.js'
+import { getErrorMessage, getServerFieldErrors, reportFormError } from '@/helpers/error.helpers.js'
 import router from '@/router'
 import { Form, Field } from 'vee-validate'
 import * as Yup from 'yup'
@@ -28,6 +28,7 @@ import {
 import { getCompanyDisplayName } from '@/helpers/register.display.helpers.js'
 import ActionButton from '@/components/ActionButton.vue'
 import ActionDialog from '@/l2/ActionDialog.vue'
+import RegisterSplitDialogs from '@/l2/RegisterSplitDialogs.vue'
 import ErrorDialog from '@/l2/ErrorDialog.vue'
 import RegisterCurrencySelectionDialog from '@/l2/RegisterCurrencySelectionDialog.vue'
 import { useActionDialog } from '@/composables/useActionDialog.js'
@@ -44,7 +45,7 @@ import {
   isReimportCustomsProcedure
 } from '@/helpers/customs.procedure.helpers.js'
 import RegisterStatusSelect from '@/components/RegisterStatusSelect.vue'
-import { rememberRegisterUploadDraft, getRegisterUploadDraft, clearRegisterUploadDraft } from '@/helpers/register.upload.recovery.js'
+import { saveUploadedRegisters, getRegisterUploadDraft, clearRegisterUploadDraft } from '@/helpers/register.upload.recovery.js'
 
 const DEFAULT_OTHER_COUNTRY_CODE = 860 // UZ
 const DEFAULT_TRANSPORTATION_TYPE_NAME = 'Авто'
@@ -100,6 +101,7 @@ const currencySelectionDialogState = ref({
   currencies: []
 })
 let resolveCurrencySelection = null
+const splitSummary = ref(null)
 
 function hideErrorDialog() {
   errorDialogState.value.show = false
@@ -607,6 +609,7 @@ onMounted(initializeDependencies)
 
 onUnmounted(() => {
   isComponentMounted.value = false
+  splitSummary.value?.close()
   if (props.create) {
     uploadFile.value = null
   }
@@ -1061,7 +1064,11 @@ function prepareRegisterPayload(formValues) {
 }
 
 const saveWithRestrictionConfirmation = useRegisterRestrictionChangeConfirmation({
-  update: (...args) => registersStore.update(...args),
+  update: async (id, fields) => {
+    await registersStore.update(id, fields)
+    // A completed PUT is saved even if the editor unmounted while waiting.
+    clearRegisterUploadDraft(id)
+  },
   confirm: useAppConfirm(),
   isActive: () => isComponentMounted.value
 })
@@ -1071,14 +1078,46 @@ function cancelEditing() {
   return router.push(returnUrl.value)
 }
 
-async function navigateAfterUpload(path, hasUnreadableFillColors) {
+async function navigateAfterUpload(path, result) {
   const navigationFailure = await router.push(path)
-  if (hasUnreadableFillColors === true && (!navigationFailure || isComponentMounted.value)) {
-    alertStore.warning(
-      'Реестр загружен. Не удалось прочитать цветовую заливку из файла Excel. Статусы посылок могут быть частично не восстановлены.',
-      { timeout: null }
-    )
+  if (navigationFailure && !isComponentMounted.value) return
+  const warnings = []
+  if (result.rowNumbers?.length) {
+    warnings.push(`Не загружены строки файла Excel: ${result.rowNumbers.join(', ')}.`)
   }
+  if (result.hasUnreadableFillColors) {
+    warnings.push('Реестр загружен. Не удалось прочитать цветовую заливку из файла Excel. Статусы посылок могут быть частично не восстановлены.')
+  }
+  if (warnings.length) alertStore.warning(warnings.join(' '), { timeout: null })
+}
+
+async function finishUpload(result, payload) {
+  const { pending, error } = await saveUploadedRegisters(result, payload, saveWithRestrictionConfirmation)
+  if (!isComponentMounted.value) return
+  if (pending.length) {
+    if (error || result.outputs) {
+      const reason = error ? getErrorMessage(error) : 'Сохранение отменено.'
+      const message = result.outputs
+        ? `${reason} Повторите сохранение для реестров: ${pending.join(', ')}.`
+        : reason
+      await showErrorAndAwaitClose(
+        result.outputs ? 'Информация о реестрах сохранена не полностью'
+          : `${registerNouns.value.singular} создан, но информация сохранена не полностью`,
+        message
+      )
+    }
+    if (isComponentMounted.value) await navigateAfterUpload(`/register/edit/${pending[0]}?mode=${props.mode}`, result)
+    return
+  }
+  if (result.outputs) {
+    hideActionDialog()
+    const destination = await new Promise(close => {
+      splitSummary.value = { result, summaryVisible: true, progress: actionDialogState, close }
+    })
+    splitSummary.value = null
+    if (destination) return navigateAfterUpload(destination, result)
+  }
+  if (isComponentMounted.value) await navigateAfterUpload(returnUrl.value, result)
 }
 
 async function onSubmit(values, { setErrors } = {}) {
@@ -1097,7 +1136,6 @@ async function onSubmit(values, { setErrors } = {}) {
   try {
     if (!props.create) {
       if (!await saveWithRestrictionConfirmation(props.id, payload)) return
-      clearRegisterUploadDraft(props.id)
       if (isComponentMounted.value) await router.push(returnUrl.value)
       return
     }
@@ -1105,15 +1143,17 @@ async function onSubmit(values, { setErrors } = {}) {
     if (!filteredCustomsProcedures.value.some((procedure) => Number(procedure.value) === payload.customsProcedureCode)) return
 
     showActionDialog('upload-register')
+    const splitOnUpload = props.mode === OP_MODE_PAPERWORK &&
+      isReimportCustomsProcedure(payload.customsProcedureCode) && autoSplit.value
     const uploadArgs = [
-      uploadFile.value,
+      splitOnUpload
+        ? { file: uploadFile.value, dealNumber: payload.dealNumber, theOtherCompanyId: payload.theOtherCompanyId }
+        : uploadFile.value,
       item.value.registerType,
       payload.customsProcedureCode,
       Boolean(values.checkForDuplicates ?? checkForDuplicates.value ?? false),
       Boolean(isRe.value && (values.transfer2Re ?? restorePreviousData.value))
     ]
-    const splitOnUpload = props.mode === OP_MODE_PAPERWORK &&
-      isReimportCustomsProcedure(payload.customsProcedureCode) && autoSplit.value
     let selectedCurrency = null
     let result
 
@@ -1148,37 +1188,7 @@ async function onSubmit(values, { setErrors } = {}) {
       return
     }
 
-    rememberRegisterUploadDraft(result.registerId, payload)
-    try {
-      if (!await saveWithRestrictionConfirmation(result.registerId, payload)) {
-        // Upload already created the register; recover without uploading a second copy.
-        if (isComponentMounted.value) {
-          await navigateAfterUpload(
-            `/register/edit/${result.registerId}?mode=${props.mode}`,
-            result.hasUnreadableFillColors
-          )
-        }
-        return
-      }
-    } catch (updateError) {
-      await showErrorAndAwaitClose(
-        `${registerNouns.value.singular} создан, но информация сохранена не полностью`,
-        updateError?.message ||
-          `Откройте созданный ${registerNouns.value.accusative} и повторите сохранение.`
-      )
-      if (isComponentMounted.value) {
-        await navigateAfterUpload(
-          `/register/edit/${result.registerId}?mode=${props.mode}`,
-          result.hasUnreadableFillColors
-        )
-      }
-      return
-    }
-
-    clearRegisterUploadDraft(result.registerId)
-    if (isComponentMounted.value) {
-      await navigateAfterUpload(returnUrl.value, result.hasUnreadableFillColors)
-    }
+    await finishUpload(result, payload)
   } catch (error) {
     if (!isComponentMounted.value) return
 
@@ -1980,7 +1990,8 @@ const loadReportFields = computed(() => {
     <div v-if="item?.loading && !actionDialogState.show" class="text-center m-5">
       <span class="spinner-border spinner-border-lg align-center"></span>
     </div>
-    <ActionDialog :action-dialog="actionDialogState" />
+    <RegisterSplitDialogs v-if="splitSummary" :state="splitSummary" :open-output="splitSummary.close" @close="splitSummary.close()" />
+    <ActionDialog v-else :action-dialog="actionDialogState" />
     <RegisterCurrencySelectionDialog
       :show="currencySelectionDialogState.show"
       :currencies="currencySelectionDialogState.currencies"

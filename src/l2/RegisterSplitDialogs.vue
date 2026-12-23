@@ -11,7 +11,10 @@ import { APP_DIALOG_BUTTON_PROPS, APP_DIALOG_MAX_WIDTH, APP_DIALOG_SIZES } from 
 import { buildParcelListLocation } from '@/helpers/parcel.navigation.helpers.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
 
-defineProps({ state: { type: Object, required: true } })
+defineProps({
+  state: { type: Object, required: true },
+  openOutput: { type: Function, default: null }
+})
 const emit = defineEmits(['retry', 'acknowledge', 'close', 'cancel'])
 const location = output => buildParcelListLocation({ registerId: output.id, mode: OP_MODE_PAPERWORK })
 </script>
@@ -37,7 +40,7 @@ const location = output => buildParcelListLocation({ registerId: output.id, mode
           </div>
           <RouterLink v-if="output.available" :to="location(output)" custom v-slot="{ navigate }">
             <ActionButton :item="output" icon="fa-solid fa-list" tooltip-text="Список посылок"
-              :aria-label="`Открыть реестр ${output.name}`" :data-testid="`split-open-${output.id}`" @click="navigate" />
+              :aria-label="`Открыть реестр ${output.name}`" :data-testid="`split-open-${output.id}`" @click="openOutput ? openOutput(location(output)) : navigate()" />
           </RouterLink>
           <span v-else>Реестр недоступен</span>
         </div>

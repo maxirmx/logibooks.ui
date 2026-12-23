@@ -51,6 +51,18 @@ afterEach(() => {
 })
 
 describe('registered list controls', () => {
+  it('replaces the legacy company sort with ascending ID', () => {
+    seed({ [key('auth')]: { companies_sort_by: ['id'] } })
+    expect(reload().companies_sort_by).toEqual([{ key: 'id', order: 'asc' }])
+  })
+
+  it('orders companies by ascending ID by default and restores the chosen column sort', () => {
+    const auth = reload()
+    expect(auth.companies_sort_by).toEqual([{ key: 'id', order: 'asc' }])
+    auth.companies_sort_by = [{ key: 'city', order: 'desc' }]
+    expect(reload().companies_sort_by).toEqual([{ key: 'city', order: 'desc' }])
+  })
+
   it.each([['users_per_page', AUTH_LIST_SCHEMA.users_per_page]])('round-trips %s immediately', (name, field) => {
     const auth = reload()
     expect(auth[name]).toEqual(field.value)

@@ -53,6 +53,7 @@ let company = ref({
   street: '',
   email: '',
   phone: '',
+  code: '',
   wbSync: false,
   titleSignatureStamp: null
 })
@@ -152,6 +153,7 @@ const schema = Yup.object({
   street: Yup.string(),
   email: Yup.string().nullable().email('Неверный формат электронной почты'),
   phone: Yup.string().nullable(),
+  code: Yup.string().nullable(),
   wbSync: Yup.boolean().default(false),
   titleSignatureStamp: Yup.string().nullable()
 })
@@ -449,6 +451,19 @@ function onSubmit(values, { setErrors } = {}) {
           placeholder="Телефон"
         />
         <FieldError name="phone" :errors="errors" />
+      </div>
+
+      <div class="form-group">
+        <label for="code" class="label">Код:</label>
+        <Field
+          name="code"
+          id="code"
+          type="text"
+          class="form-control input"
+          :class="{ 'is-invalid': errors.code }"
+          placeholder="Код"
+        />
+        <FieldError name="code" :errors="errors" />
       </div>
 
       <div class="form-group">

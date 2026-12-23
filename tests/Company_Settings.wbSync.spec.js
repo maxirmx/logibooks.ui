@@ -27,18 +27,31 @@ async function open(mode){
     {attachTo:document.body,global:{plugins:[createPinia()],stubs:{...defaultGlobalStubs,CompanyRegisterOutputFormatsTable:true}}})
   await flushPromises()
 }
-describe('company WB synchronization checkbox',()=>{
-  it('starts unchecked after Phone and submits false for a new company',async()=>{
+describe('company code and WB synchronization checkbox',()=>{
+  it('places optional Code after Phone and submits an unchecked WB checkbox for a new company',async()=>{
     await open('create')
     const checkbox=wrapper.get('#wbSync')
     expect(checkbox.element.checked).toBe(false)
     expect(wrapper.get('label[for="wbSync"]').text()).toBe('Синхронизация с ООО "РВБ"')
     const phoneGroup=wrapper.get('#phone').element.closest('.form-group')
-    expect(phoneGroup.nextElementSibling.querySelector('#wbSync')).toBe(checkbox.element)
+    const code = wrapper.get('#code')
+    expect(phoneGroup.nextElementSibling.querySelector('#code')).toBe(code.element)
+    expect(wrapper.get('label[for="code"]').text()).toBe('Код:')
+    expect(code.element.value).toBe('')
+    expect(code.element.closest('.form-group').nextElementSibling.querySelector('#wbSync')).toBe(checkbox.element)
     await wrapper.get('#inn').setValue('456'); await wrapper.get('#shortName').setValue('Новая компания')
     await wrapper.get('#countryIsoNumeric').setValue('643')
     await wrapper.get('form').trigger('submit')
-    await vi.waitFor(()=>expect(actions.create).toHaveBeenCalledWith(expect.objectContaining({wbSync:false})))
+    await vi.waitFor(()=>expect(actions.create).toHaveBeenCalledWith(expect.objectContaining({code:'',wbSync:false})))
+  })
+  it.each(['00-Ab 12', ''])('loads the saved code and submits %j on edit', async (value) => {
+    company.value = { ...saved, code: '001' }
+    await open('edit')
+    const code = wrapper.get('#code')
+    expect(code.element.value).toBe('001')
+    await code.setValue(value)
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(actions.update).toHaveBeenCalledWith(42, expect.objectContaining({ code: value })))
   })
   it('loads true and persists an explicit unchecked false value',async()=>{
     await open('edit'); expect(wrapper.get('#wbSync').element.checked).toBe(true)

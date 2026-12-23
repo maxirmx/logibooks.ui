@@ -12,7 +12,7 @@ import OzonParcelsList from '@/lists/OzonParcels_List.vue'
 import WbrParcelsList from '@/lists/WbrParcels_List.vue'
 import WbrNParcelsList from '@/lists/WbrNParcels_List.vue'
 import GtcParcelsList from '@/lists/GtcParcels_List.vue'
-import { CUSTOMS_PROCEDURE_IMPORT } from '@/helpers/customs.procedure.helpers.js'
+import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT, CUSTOMS_PROCEDURE_REIMPORT } from '@/helpers/customs.procedure.helpers.js'
 import { getRowPropsForParcel } from '@/helpers/parcels.list.helpers.js'
 import { vuetifyStubs, resolveAll } from './helpers/test-utils.js'
 
@@ -270,7 +270,8 @@ vi.mock('@/composables/useParcelMultiSelect.js', () => ({
   useParcelMultiSelect: (...args) => useParcelMultiSelectMock(...args)
 }))
 
-vi.mock('@/helpers/parcels.list.helpers.js', () => ({
+vi.mock('@/helpers/parcels.list.helpers.js', async (importOriginal) => ({
+  ...(await importOriginal()),
   navigateToEditParcel: vi.fn(),
   validateParcelData: vi.fn(),
   getRowPropsForParcel: vi.fn(() => ({ class: '' })),
@@ -368,11 +369,29 @@ beforeEach(() => {
 })
 
 describe.each([
-  ['OzonParcels_List', OzonParcelsList, { hasPreviousDTagComment: true }],
-  ['WbrParcels_List', WbrParcelsList, { hasPreviousDTagComment: true }],
-  ['WbrNParcels_List', WbrNParcelsList, { hasPreviousDTagComment: true }],
-  ['GtcParcels_List', GtcParcelsList, { hasPreviousDTagComment: false }]
+  ['OzonParcels_List', OzonParcelsList],
+  ['WbrParcels_List', WbrParcelsList],
+  ['WbrNParcels_List', WbrNParcelsList],
+  ['GtcParcels_List', GtcParcelsList]
 ])('%s header actions', (name, Component) => {
+  it.each([
+    [CUSTOMS_PROCEDURE_REIMPORT, true],
+    [CUSTOMS_PROCEDURE_REEXPORT, false]
+  ])('applies the previous declaration rule for procedure %s', async (procedure, visible) => {
+    stores.registers.item.customsProcedureCode = procedure
+    stores.registers.ops.customsProcedures = [{ value: procedure, isRe: true }]
+    const wrapper = mount(Component, {
+      props: { registerId: 4 },
+      global: { stubs: vuetifyStubs }
+    })
+    await resolveAll()
+
+    const headerKeys = wrapper.vm.headers.map((header) => header.key)
+    expect(headerKeys.includes('previousDTagComment')).toBe(visible)
+    expect(headerKeys).not.toContain('feacnLookup')
+    wrapper.unmount()
+  })
+
   it('wires a suggested code to the inline update and uses its returned page', async () => {
     const registerId = 12
     const boxId = Component === GtcParcelsList ? 5 : null
@@ -512,10 +531,10 @@ describe.each([
 })
 
 describe.each([
-  ['OzonParcels_List', OzonParcelsList, { hasPreviousDTagComment: true }],
-  ['WbrParcels_List', WbrParcelsList, { hasPreviousDTagComment: true }],
-  ['GtcParcels_List', GtcParcelsList, { hasPreviousDTagComment: false }]
-])('%s header actions', (name, Component, capabilities) => {
+  ['OzonParcels_List', OzonParcelsList],
+  ['WbrParcels_List', WbrParcelsList],
+  ['GtcParcels_List', GtcParcelsList]
+])('%s header actions', (name, Component) => {
   it('refetches parcels after freeze only when frozenOrder sorting is active', async () => {
     const wrapper = mount(Component, {
       props: { registerId: 13 },
@@ -540,29 +559,10 @@ describe.each([
     expect(registerHeaderActionsMock.freezeTnVedOrder).toHaveBeenCalledTimes(2)
     expect(loadParcelsMock.mock.calls.length).toBe(callsBeforeWithSort + 1)
   })
-
-  it('shows previousDTagComment and hides feacnLookup for reimport customs procedures', async () => {
-    if (!capabilities.hasPreviousDTagComment) return
-    stores.registers.item.customsProcedureCode = 2
-    stores.registers.ops.customsProcedures = [
-      { value: 2, charCode: 'ИМ60', name: 'Реимпорт', isRe: true, isExport: false }
-    ]
-
-    const wrapper = mount(Component, {
-      props: { registerId: 4 },
-      global: { stubs: vuetifyStubs }
-    })
-
-    await resolveAll()
-
-    const headerKeys = wrapper.vm.headers.map((header) => header.key)
-    expect(headerKeys).toContain('previousDTagComment')
-    expect(headerKeys).not.toContain('feacnLookup')
-  })
 })
 
 describe.each([
-  ['OzonParcels_List', OzonParcelsList, { hasPreviousDTagComment: true }]
+  ['OzonParcels_List', OzonParcelsList]
 ])('%s header actions', (name, Component) => {
   it('does not change filters or refresh after a failed check status freeze', async () => {
     registerHeaderActionsMock.freezeCheckStatus.mockResolvedValueOnce(false)

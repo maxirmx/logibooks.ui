@@ -43,6 +43,7 @@ import {
   navigateToEditParcel,
   getRowPropsForParcel,
   filterGenericTemplateHeadersForParcel,
+  previousDTagCommentHeaders,
   getFrozenOrderSortDir,
   loadParcels,
   formatPassport,
@@ -407,10 +408,8 @@ const headers = computed(() => {
     align: 'center',
     width: '120px'
   }
-  // Вероятно, потребуется, когда дело дойдёт до реэкспорта
-  // const previousDTagCommentColumn = { title: 'Комментарий', key: 'previousDTagComment', sortable: true, align: 'center', width: '170px' }
 
-  const baseHeaders = [
+  return [
     // Frozen order indicator / sorting column
     { title: '', key: 'frozenOrder', sortable: true, align: 'center', width: '50px' },
 
@@ -590,16 +589,9 @@ const headers = computed(() => {
     // Status Information - Current state of the order
     { title: gtcRegisterColumnTitles.statusId, key: 'statusId', align: 'start', width: '120px' },
     { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'start', width: '120px' },
-    ...chargeHeaders.value
+    ...chargeHeaders.value,
+    ...previousDTagCommentHeaders(registersStore.item?.customsProcedureCode)
   ]
-
-  // Вероятно, потребуется, когда дело дойдёт до реэкспорта
-  // Append previousDTagComment at the end only for reimport procedure
-  // if (isReProcedure.value) {
-  //   baseHeaders.push(previousDTagCommentColumn)
-  // }
-
-  return baseHeaders
 })
 
 const frozenOrderSortDir = computed(() => getFrozenOrderSortDir(parcels_sort_by.value))

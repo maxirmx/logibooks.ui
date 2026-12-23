@@ -142,7 +142,7 @@ describe('ParcelsByNumber_List.vue', () => {
     expect(router.push).toHaveBeenCalledWith('/register/edit/7')
   })
 
-  it('navigates to parcel view when status or check status cells are clicked', async () => {
+  it('keeps the previous declaration visible and opens the parcel from search results', async () => {
     mockItems.value = [
       {
         id: 100,
@@ -174,11 +174,18 @@ describe('ParcelsByNumber_List.vue', () => {
           ...vuetifyStubs,
           ActionButton: actionButtonStub,
           TruncateTooltipCell: {
-            template: '<span data-testid="truncate-cell"></span>'
+            props: ['text'],
+            template: '<span>{{ text }}</span>'
           }
         }
       }
     })
+
+    const previous = wrapper.get('[data-testid="parcels-by-number-cell-previousDTagComment-100"]')
+    expect(previous.text()).toBe('Prev-100')
+    await previous.trigger('click')
+    expect(router.push).toHaveBeenCalledWith(expectedNavigation)
+    router.push.mockClear()
 
     await wrapper.find('[data-testid="parcels-by-number-cell-statusId-100"]').trigger('click')
     expect(router.push).toHaveBeenCalledWith(expectedNavigation)

@@ -19,7 +19,7 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import { InvoiceOptionalColumns } from '@/models/invoice.optional.columns.js'
 import { InvoiceParcelSelection } from '@/models/invoice.parcel.selection.js'
 import { useActionDialog } from '@/composables/useActionDialog.js'
-import { isImportCustomsProcedure, isReexportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
+import { isImportCustomsProcedure, isReimportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
 
 const props = defineProps({
   id: { type: Number, required: true },
@@ -71,8 +71,8 @@ const heading = computed(() => {
   return number ? `${title} (${number})` : title
 })
 
-const isReexportRegister = computed(() =>
-  isReexportCustomsProcedure(currentRegister.value?.customsProcedureCode)
+const isReimportRegister = computed(() =>
+  isReimportCustomsProcedure(currentRegister.value?.customsProcedureCode)
 )
 const optionalColumnOptions = computed(() => {
   if (isDo1.value) {
@@ -81,21 +81,13 @@ const optionalColumnOptions = computed(() => {
     )
   }
 
-  return isReexportRegister.value
-    ? allOptionalColumnOptions.filter(
-        (column) => column.value !== InvoiceOptionalColumns.PreviousDteg
-      )
-    : allOptionalColumnOptions
+  return isReimportRegister.value
+    ? allOptionalColumnOptions
+    : allOptionalColumnOptions.filter((column) => column.value !== InvoiceOptionalColumns.PreviousDteg)
 })
-const sanitizedOptionalColumns = computed(() => {
-  if (isDo1.value) {
-    return optionalColumns.value & do1OptionalColumnValues.reduce((mask, value) => mask | value, 0)
-  }
-
-  return isReexportRegister.value
-    ? optionalColumns.value & ~InvoiceOptionalColumns.PreviousDteg
-    : optionalColumns.value
-})
+const sanitizedOptionalColumns = computed(() =>
+  optionalColumns.value & optionalColumnOptions.value.reduce((mask, column) => mask | column.value, 0)
+)
 const isFormDisabled = computed(() => isSubmitting.value || loading.value || !currentRegister.value ||
   currentRegister.value.derivedTotalsPending === true ||
   (isDo1.value && !isImportCustomsProcedure(currentRegister.value.customsProcedureCode)))

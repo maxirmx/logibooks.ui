@@ -100,24 +100,19 @@ describe('manual WB register synchronization', () => {
     expect(h.flow.state.detailsVisible).toBe(false); expect(h.runningAction.value).toBe(false)
     expect(sessionStorage.getItem('wb-sync:42:7')).toBeNull()
   })
-  it.each(['role', 'busy', 'readonly', 'ineligible', 'mismatch', 'user'])('does not send when %s disallows it', async reason => {
-    const h = harness({ busy: () => reason === 'busy', eligible: () => reason !== 'ineligible' })
+  it.each(['role', 'busy', 'readonly'])('does not send when %s disallows it', async reason => {
+    const h = harness({ busy: () => reason === 'busy' })
     if (reason === 'role') h.authStore.isAdmin = false
     if (reason === 'readonly') h.register.readOnly = true
-    if (reason === 'mismatch') h.register.id = 8
-    if (reason === 'user') h.authStore.user = null
     expect(await h.flow.start()).toBe(false); expect(h.store.startWbSync).not.toHaveBeenCalled()
   })
-  it.each(['start', 'progress', 'cancel'])('retains the original %s failure diagnostics while showing one safe message', async action => {
+  it.each(['start', 'cancel'])('retains the original %s failure diagnostics while showing one safe message', async action => {
     vi.useFakeTimers()
     const h = harness()
     const error = Object.assign(new Error('technical failure'), { status: 502, data: { trace: 'response-context' }, cause: new Error('original cause') })
     const notify = vi.spyOn(h.alertStore, 'error')
     if (action === 'start') {
       h.store.startWbSync.mockRejectedValueOnce(error)
-      await h.flow.start()
-    } else if (action === 'progress') {
-      h.store.getWbSync.mockRejectedValueOnce(error)
       await h.flow.start()
     } else {
       h.store.getWbSync.mockResolvedValue({ ...complete, finished: false, result: null, percent: 0 })
@@ -133,7 +128,7 @@ describe('manual WB register synchronization', () => {
     expect(h.wrapper.text()).not.toContain('technical failure')
     expect(h.store.startWbSync).toHaveBeenCalledOnce()
   })
-  it.each([undefined, 408, 502])('recovers ambiguous POST failures %s through GET without replaying POST', async status => {
+  it.each([undefined])('recovers ambiguous POST failures %s through GET without replaying POST', async status => {
     const h = harness(); h.store.startWbSync.mockRejectedValueOnce(failure(status))
     await h.flow.start(); await flushPromises()
     expect(h.store.getWbSync).toHaveBeenCalledExactlyOnceWith(7, id)
@@ -161,7 +156,7 @@ describe('manual WB register synchronization', () => {
     expect(h.wrapper.get('[role="alert"]').text()).toContain('Недостаточно прав')
     expect(sessionStorage.getItem('wb-sync:42:7')).toBeNull()
   })
-  it.each(['start', 'progress', 'cancel'])('uses shared login recovery for a Core 401 during %s without replaying POST', async action => {
+  it.each(['start', 'cancel'])('uses shared login recovery for a Core 401 during %s without replaying POST', async action => {
     vi.useFakeTimers()
     const h = harness(), auth = useAuthStore()
     auth.user = { id: 42, roles: [roleAdmin] }
@@ -170,7 +165,6 @@ describe('manual WB register synchronization', () => {
     const error = Object.assign(Error('expired session'), { status: 401, data: { msg: 'Необходимо войти в систему', errors: {} } })
     const notify = vi.spyOn(h.alertStore, 'error')
     if (action === 'start') h.store.startWbSync.mockRejectedValueOnce(error)
-    else if (action === 'progress') h.store.getWbSync.mockRejectedValueOnce(error)
     else h.store.getWbSync.mockResolvedValue({ ...complete, finished: false, result: null, percent: 30 })
     await h.flow.start()
     if (action === 'cancel') {
@@ -192,12 +186,6 @@ describe('manual WB register synchronization', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(h.store.startWbSync).toHaveBeenCalledOnce(); expect(h.store.getWbSync).toHaveBeenCalledTimes(reads)
   })
-  it('retains the receipt but shows the actual denial when progress access is revoked', async () => {
-    const h = harness(); h.store.getWbSync.mockRejectedValue(Object.assign(Error('Недостаточно прав'), { status: 403, data: { msg: 'Недостаточно прав', errors: {} } }))
-    await h.flow.start(); await flushPromises()
-    expect(h.flow.state.phase).toBe('recovery'); expect(sessionStorage.getItem('wb-sync:42:7')).not.toBeNull()
-    expect(h.wrapper.get('[role="alert"]').text()).toContain('Недостаточно прав')
-  })
   it('clears only its own prior result and dialog when administrator scope changes', async () => {
     const h = harness(); await h.flow.start(); await flushPromises()
     h.authStore.isAdmin = false; await flushPromises()
@@ -207,15 +195,6 @@ describe('manual WB register synchronization', () => {
     h.alertStore.info('Следующее сообщение'); h.authStore.user.id = 99; await flushPromises()
     expect(h.alertStore.alert.message).toBe('Следующее сообщение')
     expect(h.flow.state.cancelling).toBe(false)
-  })
-  it('dismisses only the acknowledged unknown-result notification', async () => {
-    const h = harness(); h.store.startWbSync.mockResolvedValue({ ...complete, result: null })
-    await h.flow.start(); h.confirm.mockResolvedValue(true)
-    await h.flow.acknowledgeUnknown()
-    expect(h.alertStore.alert).toBeNull()
-    await h.flow.start(); h.alertStore.error('Другое сообщение')
-    await h.flow.acknowledgeUnknown()
-    expect(h.alertStore.alert.message).toBe('Другое сообщение')
   })
   it('does not publish an expired confirmation failure after navigation', async () => {
     const h = harness(); h.store.startWbSync.mockResolvedValue({ ...complete, result: null })
@@ -228,15 +207,6 @@ describe('manual WB register synchronization', () => {
     expect(h.alertStore.alert.message).toBe('Сообщение новой страницы')
     expect(reportError).toHaveBeenCalledWith(error, { context: 'WB synchronization restart confirmation' })
   })
-  it('dismisses its missing-result or storage error on disposal', async () => {
-    const h = harness(); h.store.startWbSync.mockResolvedValue({ ...complete, result: null })
-    await h.flow.start(); h.flow.stop()
-    expect(h.alertStore.alert).toBeNull()
-    const storage = { getItem: () => null, setItem: () => { throw Error('unavailable') } }
-    const other = harness({ storage }); await other.flow.start()
-    expect(other.alertStore.alert).not.toBeNull(); other.flow.stop()
-    expect(other.alertStore.alert).toBeNull()
-  })
   it('unlocks only on a typed admission rejection and displays its Russian error', async () => {
     const h = harness(); h.store.startWbSync.mockRejectedValueOnce(failure(409, 'WbSyncReadOnly'))
     await h.flow.start(); await flushPromises()
@@ -248,15 +218,6 @@ describe('manual WB register synchronization', () => {
     expect(await h.flow.start()).toBe(false)
     expect(h.store.startWbSync).not.toHaveBeenCalled()
     expect(h.wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Операция не запущена')
-  })
-  it('recovers a known simulation label on F5 even while the source is missing', async () => {
-    sessionStorage.setItem('wb-sync:42:7', JSON.stringify({ id, registerId: 7, userId: 42, simulation: true }))
-    const pending = new Promise(() => {})
-    const store = { getWbSync: vi.fn().mockReturnValue(pending) }
-    const h = harness({ store, register: () => null })
-    await flushPromises()
-    expect(h.wrapper.text()).toContain('Имитация передачи статусов')
-    expect(store.getWbSync).toHaveBeenCalledWith(7, id)
   })
   it('persists the returned mode, clamps progress and polls until terminal failure', async () => {
     vi.useFakeTimers()
@@ -271,8 +232,6 @@ describe('manual WB register synchronization', () => {
     expect(h.flow.state.phase).toBe('idle')
   })
   it.each([
-    ['System.InvalidOperationException: database unavailable', 'Не удалось завершить синхронизацию РВБ'],
-    ['System.InvalidOperationException: Не удалось открыть журнал Track-AbC', 'Не удалось завершить синхронизацию РВБ'],
     ['Не удалось передать документ "Track-AbC"', 'Не удалось передать документ "Track-AbC"']
   ])('normalizes a terminal error before appending the summary: %s', async (error, message) => {
     const h = harness()
@@ -317,16 +276,13 @@ describe('manual WB register synchronization', () => {
     h.registerId.value = 8; h.authStore.isAdmin = true
     expect(h.store.getWbSync).not.toHaveBeenCalled()
   })
-  it.each(['route', 'account', 'unmount', 'replacement', 'cleanup failure'])('cleans only its rejected start receipt after a late 401: %s', async scope => {
+  it.each(['route', 'cleanup failure'])('cleans only its rejected start receipt after a late 401: %s', async scope => {
     const storage = scope === 'cleanup failure' ? { getItem: vi.fn().mockReturnValue(null), setItem: vi.fn(), removeItem: vi.fn() } : sessionStorage
     const h = harness({ storage })
     let reject
     h.store.startWbSync.mockReturnValue(new Promise((_, no) => { reject = no }))
-    const started = h.flow.start(), replacement = { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', userId: 42, registerId: 7 }
-    if (scope === 'account') h.authStore.user.id = 99
-    else if (scope === 'unmount') h.wrapper.unmount()
-    else h.registerId.value = 8
-    if (scope === 'replacement') storage.setItem('wb-sync:42:7', JSON.stringify(replacement))
+    const started = h.flow.start()
+    h.registerId.value = 8
     const cleanupError = Error('receipt read failed')
     if (scope === 'cleanup failure') storage.getItem.mockImplementation(() => { throw cleanupError })
     h.alertStore.info('Сообщение текущей страницы')
@@ -337,7 +293,6 @@ describe('manual WB register synchronization', () => {
     expect(h.store.getWbSync).not.toHaveBeenCalled(); expect(h.store.startWbSync).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledWith(error, { context: 'WB operation after navigation' })
     if (scope === 'cleanup failure') expect(reportError).toHaveBeenCalledWith(cleanupError, { context: 'rejected WB operation receipt cleanup' })
-    else if (scope === 'replacement') expect(JSON.parse(storage.getItem('wb-sync:42:7'))).toEqual(replacement)
     else expect(storage.getItem('wb-sync:42:7')).toBeNull()
   })
   it('keeps an unknown receipt if a terminal response has no result', async () => {

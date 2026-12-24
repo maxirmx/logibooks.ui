@@ -232,48 +232,19 @@ describe('Companies_List.vue', () => {
     // Mock company data
     const company = { id: 1, inn: '123456789', name: 'Test Company', countryIsoNumeric: 643 }
 
-    // Call the deleteCompany method directly
+    confirmMock.mockResolvedValueOnce(false)
+    await wrapper.vm.deleteCompany(company)
+    expect(deleteCompanyFn).not.toHaveBeenCalled()
+
     await wrapper.vm.deleteCompany(company)
 
     // Should show confirmation dialog
-    expect(confirmMock).toHaveBeenCalled()
+    expect(confirmMock).toHaveBeenCalledTimes(2)
 
     // If confirmed, should call delete function
     expect(deleteCompanyFn).toHaveBeenCalledWith(1)
 
-    // Should not show success message - deletion is silent
   })
-
-  it('does not delete company when confirmation is declined', async () => {
-    // Configure the confirm mock to return false for this test
-    confirmMock.mockResolvedValue(false)
-
-    const wrapper = mount(CompaniesList, {
-      global: {
-        stubs: {
-          ...testStubs,
-          'v-data-table': {
-            template:
-              '<div><slot name="item.actions" :item="{ id: 1, inn: \'123456789\', name: \'Test Company\', countryIsoNumeric: 643 }"></slot></div>'
-          }
-        }
-      }
-    })
-
-    // Mock company data
-    const company = { id: 1, inn: '123456789', name: 'Test Company', countryIsoNumeric: 643 }
-
-    // Call the deleteCompany method directly
-    await wrapper.vm.deleteCompany(company)
-
-    // Should show confirmation dialog
-    expect(confirmMock).toHaveBeenCalled()
-
-    // If not confirmed, should not call delete function
-    expect(deleteCompanyFn).not.toHaveBeenCalled()
-  })
-
-  // Additional tests for better coverage
 
   // New tests for dynamic dialog configuration
 })

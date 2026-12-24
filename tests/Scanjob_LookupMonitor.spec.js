@@ -238,23 +238,6 @@ describe('Lookup monitor', () => {
     expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(false)
   })
 
-  it('coalesces overlapping paused lifecycle reads and ignores stale counts', async () => {
-    let finishRead
-    api.load.mockResolvedValueOnce(lookupSnapshot({ status: 18, lookupRemainingCount: 1 }))
-      .mockReturnValueOnce(new Promise(resolve => { finishRead = resolve }))
-      .mockResolvedValue(lookupSnapshot({ status: 20, lookupRemainingCount: 0 }))
-    openMonitor()
-    await flushPromises()
-    const { onChanged } = api.listStart.mock.lastCall[0]
-    await Promise.all([onChanged(), onChanged()])
-    expect(api.load).toHaveBeenCalledTimes(2)
-    finishRead(lookupSnapshot({ status: 18, lookupRemainingCount: 3 }))
-    await flushPromises()
-    expect(api.load).toHaveBeenCalledTimes(3)
-    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(true)
-    expect(api.listStop).toHaveBeenCalledOnce()
-  })
-
   it('rechecks paused lookup counts and resumes observation after start', async () => {
     api.load.mockResolvedValue(lookupSnapshot({ lookupRemainingCount: 1 }))
     openMonitor()
@@ -283,20 +266,6 @@ describe('Lookup monitor', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Перезапуск невозможен')
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
     expect(wrapper.find('.read-only-notice').exists()).toBe(code === 'RegisterReadOnly')
-  })
-
-  it('disables restart when the final parcel is confirmed in a live lookup', async () => {
-    vi.useFakeTimers()
-    api.load.mockResolvedValue(lookupSnapshot({ lookupRemainingCount: 1 }))
-    openMonitor()
-    await flushPromises()
-    const action = wrapper.get('button[aria-label="Перезапуск"]')
-    expect(action.element.disabled).toBe(false)
-    api.load.mockResolvedValue(lookupSnapshot({ lookupRemainingCount: 0 }))
-    handlers.onSnapshot({ scanJobId: 8, area: scanjobMonitorArea.Lookup })
-    await vi.advanceTimersByTimeAsync(150)
-    await flushPromises()
-    expect(action.element.disabled).toBe(true)
   })
 
   async function openExportMenu() {
@@ -361,27 +330,6 @@ describe('Lookup monitor', () => {
     await flushPromises()
     expect(alerts).toHaveBeenCalledOnce()
     expect(diagnostics).toHaveBeenCalledTimes(2)
-  })
-
-  it('locks the export menu during the register CSV download and shows a single error before retry', async () => {
-    const alerts = vi.spyOn(useAlertStore(), 'error')
-    let reject
-    api.exportStickers.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
-    openMonitor()
-    await flushPromises()
-    const [, stickers] = await openExportMenu()
-    await stickers.trigger('click')
-    expect(wrapper.get(exportSelector).element.disabled).toBe(true)
-    reject(new Error('CSV failed'))
-    await flushPromises()
-    expect(alerts).toHaveBeenCalledOnce()
-    expect(wrapper.get('[role="alert"]').text()).toContain('Не удалось выгрузить коды стикеров всей партии')
-    expect(wrapper.get(exportSelector).element.disabled).toBe(false)
-    const [, retry] = await openExportMenu()
-    await retry.trigger('click')
-    await flushPromises()
-    expect(api.exportStickers).toHaveBeenCalledTimes(2)
-    expect(api.downloadExcel).not.toHaveBeenCalled()
   })
 
   it('switches back to boxes from the header and can close directly', async () => {

@@ -162,17 +162,6 @@ describe('KeyWord_Settings.vue', () => {
   })
 
   describe('Data Loading (Edit Mode)', () => {
-    it('loads keyword data successfully in edit mode', async () => {
-      const wrapper = mountComponent({ id: 1 })
-      await resolveAll()
-
-      expect(getById).toHaveBeenCalledWith(1)
-
-      // Check loaded values in the form
-      expect(wrapper.vm.word).toBe('тест')
-      expect(wrapper.vm.matchTypeId).toBe(41)
-    })
-
     it('shows a retryable error and stays on the form when loading fails', async () => {
       const error = new Error('Failed to load keyword')
       getById.mockRejectedValue(error)

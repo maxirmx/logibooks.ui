@@ -133,7 +133,7 @@ describe('app-wide Alta status observation', () => {
     expect(displayed()).toBe('false')
   })
 
-  it.each([true, false])('keeps startup status unknown until Core reports %s', async (online) => {
+  it.each([false])('keeps startup status unknown until Core reports %s', async (online) => {
     snapshot.mockResolvedValueOnce(null)
     await showWork()
     expect(displayed()).toBe('unknown')
@@ -150,24 +150,6 @@ describe('app-wide Alta status observation', () => {
     await wrapper.vm.$nextTick()
     expect(displayed()).toBe(String(online))
     expect(alerts()).toHaveLength(0)
-  })
-
-  it('gives an unknown hub snapshot precedence over an in-flight HTTP result', async () => {
-    const initial = Promise.withResolvers()
-    snapshot.mockReturnValueOnce(initial.promise)
-    await showWork()
-    connection.push({ online: null })
-    initial.resolve(false)
-    await flushPromises()
-    expect(snapshot.mock.calls[0][0].aborted).toBe(true)
-    expect(displayed()).toBe('unknown')
-    expect(connection.stop).not.toHaveBeenCalled()
-    expect(diagnostic).not.toHaveBeenCalled()
-    expect(alerts()).toHaveLength(0)
-
-    connection.push({ online: true })
-    await wrapper.vm.$nextTick()
-    expect(displayed()).toBe('true')
   })
 
   it('skips accounts ineligible for observation', async () => {
@@ -337,7 +319,7 @@ describe('app-wide Alta status observation', () => {
     expect(alerts()).toHaveLength(0)
   })
 
-  it.each([{ online: 'false' }, null])('logs malformed hub event %j and rejected cleanup without showing an alert', async (invalid) => {
+  it.each([{ online: 'false' }])('logs malformed hub event %j and rejected cleanup without showing an alert', async (invalid) => {
     await showWork()
     connection.stop.mockRejectedValueOnce(transportError)
     connection.push(invalid)

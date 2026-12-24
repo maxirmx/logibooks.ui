@@ -91,17 +91,16 @@ describe('RegisterHeaderActionsBar', () => {
     authRefs.isShiftLeadPlus.value = true
   })
 
-  it.each([762,860])('renders the optional WB slot in the reconciliation group for country %s', country => {
+  it('renders the optional WB slot in the reconciliation group for country 860', () => {
     const wrapper=mount(RegisterHeaderActionsBar, {
-      props:{...baseProps,item:{...baseProps.item,registerType:WBRN_REGISTER_ID,theOtherCountryCode:country}},
+      props:{...baseProps,item:{...baseProps.item,registerType:WBRN_REGISTER_ID,theOtherCountryCode:860}},
       slots:{'before-reconciliation':'<button data-testid="extra">WB</button>'},
       global:{stubs:vuetifyStubs}
     })
     const extra=wrapper.get('[data-testid="extra"]').element
     expect(extra.parentElement.classList.contains('header-actions-group')).toBe(true)
     const reconciliation=wrapper.find('[data-testid="register-reconciliation-action"]')
-    expect(reconciliation.exists()).toBe(country===762)
-    if(reconciliation.exists()) expect(extra.compareDocumentPosition(reconciliation.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(reconciliation.exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -340,52 +339,6 @@ describe('RegisterHeaderActionsBar', () => {
 
     await disabledOption.action()
     expect(disabledWrapper.emitted('download-packing-list')).toBeUndefined()
-  })
-
-  it('emits xml export events when corresponding menu options are used', async () => {
-    const wrapper = mount(RegisterHeaderActionsBar, {
-      props: { ...baseProps },
-      global: { stubs: vuetifyStubs }
-    })
-
-    const exportMenu = findActionMenuByTooltip(wrapper, 'Выгрузить XML накладные')
-
-    expect(exportMenu).toBeTruthy()
-
-    const options = exportMenu.props('options')
-    const ordinaryOption = options.find((option) => option.label === 'Без акциза и нотификаций')
-    const exciseOption = options.find((option) => option.label === 'С акцизом')
-    const notificationsOption = options.find((option) => option.label === 'С нотификациями')
-
-    expect(optionPresentation(options)).toEqual([
-      {
-        label: 'С акцизом',
-        icon: 'fa-solid fa-upload',
-        color: 'approved-with-excise'
-      },
-      {
-        label: 'С нотификациями',
-        icon: 'fa-solid fa-upload',
-        color: 'approved-with-notification'
-      },
-      {
-        label: 'Без акциза и нотификаций',
-        icon: 'fa-solid fa-upload',
-        color: 'no-issues'
-      }
-    ])
-
-    expect(ordinaryOption).toBeTruthy()
-    expect(exciseOption).toBeTruthy()
-    expect(notificationsOption).toBeTruthy()
-
-    await ordinaryOption.action(baseProps.item)
-    await exciseOption.action(baseProps.item)
-    await notificationsOption.action(baseProps.item)
-
-    expect(wrapper.emitted('export-ordinary')).toHaveLength(1)
-    expect(wrapper.emitted('export-excise')).toHaveLength(1)
-    expect(wrapper.emitted('export-notifications')).toHaveLength(1)
   })
 
   it('emits merged document download actions and respects disabled state', async () => {

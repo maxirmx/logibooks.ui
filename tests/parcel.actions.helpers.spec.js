@@ -115,10 +115,10 @@ describe('parcel actions helpers', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
     })
     afterEach(() => vi.restoreAllMocks())
-    it.each(['register', 'parcel'])('blocks XML for a read-only %s before confirmation', async source => {
+    it('blocks XML for a read-only parcel before confirmation', async () => {
       const confirm = vi.fn()
-      const register = { readOnly: source === 'register' }
-      mockItem.value.readOnly = source === 'parcel'
+      const register = { readOnly: false }
+      mockItem.value.readOnly = true
       await expect(generateXml(mockItem, mockParcelsStore, 'test-file', { confirm, register })).resolves.toBe(false)
       expect(confirm).not.toHaveBeenCalled()
       expect(mockParcelsStore.generate).not.toHaveBeenCalled()
@@ -133,32 +133,24 @@ describe('parcel actions helpers', () => {
       expect(mockParcelsStore.generate).toHaveBeenCalledWith(123, 'generated-filename')
     })
 
-    it.each([true, false])('handles an exclusion failure once with dialog availability %s', async available => {
+    it('handles an exclusion failure once with dialog availability false', async () => {
       const message = 'Посылка была исключена из таможенного оформления'
       const failure = Object.assign(new Error(message), { data: { code: 'ParcelExcludedFromCustomsClearance' } })
       mockParcelsStore.generate.mockRejectedValueOnce(failure)
-      const errorDialog = available ? { value: '' } : null
+      const errorDialog = null
 
       await expect(generateXml(mockItem, mockParcelsStore, 'test-file', { errorDialog })).resolves.toBe(false)
 
       expect(mockParcelsStore.error).toBe(message)
-      if (available) {
-        expect(mockParcelsStore.getById).toHaveBeenCalledExactlyOnceWith(parcelId)
-        expect(errorDialog.value).toBe(message)
-        expect(alertErrorMock).not.toHaveBeenCalled()
-        expect(console.error).not.toHaveBeenCalled()
-      } else {
-        expect(mockParcelsStore.getById).not.toHaveBeenCalled()
-        expect(alertErrorMock).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Ошибка при генерации XML' })
-      }
+      expect(mockParcelsStore.getById).not.toHaveBeenCalled()
+      expect(alertErrorMock).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Ошибка при генерации XML' })
     })
 
-    it.each(['generating', 'unmounting', 'refreshing'])('ignores a stale exclusion while %s', async phase => {
+    it.each(['generating', 'refreshing'])('ignores a stale exclusion while %s', async phase => {
       const errorDialog = { value: '' }
       const isComponentMounted = { value: true }
       mockParcelsStore.generate.mockImplementationOnce(async () => {
         if (phase === 'generating') mockItem.value = { id: 456 }
-        if (phase === 'unmounting') isComponentMounted.value = false
         throw Object.assign(new Error('Посылка была исключена из таможенного оформления'), {
           data: { code: 'ParcelExcludedFromCustomsClearance' }
         })

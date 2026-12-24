@@ -192,30 +192,13 @@ describe('Warehouses_List.vue', () => {
     })
 
     const warehouse = { id: 1, name: 'Основной склад' }
+    confirmMock.mockResolvedValueOnce(false)
     await wrapper.vm.deleteWarehouse(warehouse)
-
-    expect(confirmMock).toHaveBeenCalled()
-    expect(deleteWarehouseFn).toHaveBeenCalledWith(1)
-  })
-
-  it('does not delete warehouse when confirmation is declined', async () => {
-    confirmMock.mockResolvedValue(false)
-
-    const wrapper = mount(WarehousesList, {
-      global: {
-        stubs: {
-          ...testStubs,
-          'v-data-table': {
-            template: `<div><slot name="item.actions" :item="{ id: 1, name: 'Основной склад' }"></slot></div>`
-          }
-        }
-      }
-    })
-
-    const warehouse = { id: 1, name: 'Основной склад' }
-    await wrapper.vm.deleteWarehouse(warehouse)
-
-    expect(confirmMock).toHaveBeenCalled()
     expect(deleteWarehouseFn).not.toHaveBeenCalled()
+
+    await wrapper.vm.deleteWarehouse(warehouse)
+
+    expect(confirmMock).toHaveBeenCalledTimes(2)
+    expect(deleteWarehouseFn).toHaveBeenCalledWith(1)
   })
 })

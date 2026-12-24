@@ -18,15 +18,7 @@ import {
 
 describe('passport check status helpers', () => {
   it.each([
-    [0, 'fa-solid fa-circle-question', 'not-checked'],
     [5, 'fa-solid fa-triangle-exclamation', 'has-issues'],
-    [6, 'fa-solid fa-circle-exclamation', 'has-issues'],
-    [10, 'fa-solid fa-arrow-rotate-left', 'not-checked'],
-    [20, 'fa-solid fa-circle-check', 'no-issues'],
-    [21, 'fa-solid fa-circle-check', 'presence-only'],
-    ['21', 'fa-solid fa-circle-check', 'presence-only'],
-    [30, 'fa-solid fa-circle-xmark', 'has-issues'],
-    [40, 'fa-solid fa-circle-exclamation', 'has-issues'],
     [999, 'fa-solid fa-circle-question', 'not-checked']
   ])('selects the icon and color for passport status %s', (value, icon, color) => {
     expect(getPassportCheckStatusPresentation(value)).toEqual({

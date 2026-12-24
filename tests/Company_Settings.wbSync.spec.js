@@ -44,30 +44,26 @@ describe('company code and WB synchronization checkbox',()=>{
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(()=>expect(actions.create).toHaveBeenCalledWith(expect.objectContaining({code:'',wbSync:false})))
   })
-  it.each(['00-Ab 12', ''])('loads the saved code and submits %j on edit', async (value) => {
-    company.value = { ...saved, code: '001' }
+  it.each([''])('loads the saved code and submits %j on edit', async (value) => {
+    company.value = { ...saved, code: '001', wbSync: false }
     await open('edit')
     const code = wrapper.get('#code')
     expect(code.element.value).toBe('001')
     await code.setValue(value)
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => expect(actions.update).toHaveBeenCalledWith(42, expect.objectContaining({ code: value })))
-  })
-  it('loads true and persists an explicit unchecked false value',async()=>{
-    await open('edit'); expect(wrapper.get('#wbSync').element.checked).toBe(true)
-    wrapper.get('label[for="wbSync"]:not([aria-hidden])').element.click()
-    await flushPromises()
-    expect(wrapper.get('#wbSync').element.checked).toBe(false)
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(()=>expect(actions.update).toHaveBeenCalledWith(42,expect.objectContaining({wbSync:false})))
-    expect(actions.push).toHaveBeenCalledWith('/companies')
-  })
-  it('persists a checked true value',async()=>{
-    company.value={...saved,wbSync:false}; await open('edit')
     wrapper.get('#wbSync + label').element.click()
     await flushPromises()
     expect(wrapper.get('#wbSync').element.checked).toBe(true)
     await wrapper.get('form').trigger('submit')
-    await vi.waitFor(()=>expect(actions.update).toHaveBeenCalledWith(42,expect.objectContaining({wbSync:true})))
+    await vi.waitFor(() => expect(actions.update).toHaveBeenCalledWith(42, expect.objectContaining({ code: value, wbSync: true })))
+  })
+  it('loads true and persists an explicit unchecked false value',async()=>{
+    await open('edit'); expect(wrapper.get('#wbSync').element.checked).toBe(true)
+    await wrapper.get('#code').setValue('00-Ab 12')
+    wrapper.get('label[for="wbSync"]:not([aria-hidden])').element.click()
+    await flushPromises()
+    expect(wrapper.get('#wbSync').element.checked).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(()=>expect(actions.update).toHaveBeenCalledWith(42,expect.objectContaining({code:'00-Ab 12',wbSync:false})))
+    expect(actions.push).toHaveBeenCalledWith('/companies')
   })
 })

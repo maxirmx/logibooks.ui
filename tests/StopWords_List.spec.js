@@ -278,15 +278,6 @@ describe('StopWords_List.vue', () => {
   })
 
   describe('Delete Functionality', () => {
-    it('does not call remove when deletion is cancelled', async () => {
-      mockConfirm.mockResolvedValue(false)
-      const testStopWord = mockStopWords.value[0]
-
-      await wrapper.vm.deleteStopWord(testStopWord)
-
-      expect(removeStopWord).not.toHaveBeenCalled()
-    })
-
     it('handles delete error with 409 status', async () => {
       mockConfirm.mockResolvedValue(true)
       const error = new Error('409 Conflict')
@@ -294,6 +285,9 @@ describe('StopWords_List.vue', () => {
       removeStopWord.mockRejectedValue(error)
 
       const testStopWord = mockStopWords.value[0]
+      mockConfirm.mockResolvedValueOnce(false)
+      await wrapper.vm.deleteStopWord(testStopWord)
+      expect(removeStopWord).not.toHaveBeenCalled()
       await wrapper.vm.deleteStopWord(testStopWord)
 
       expect(removeStopWord).toHaveBeenCalledWith(testStopWord.id)

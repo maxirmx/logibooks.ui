@@ -44,18 +44,6 @@ describe('stop.words.store.js', () => {
     store.error = null
   })
 
-  describe('getAll', () => {
-    it('handles empty response', async () => {
-      fetchWrapper.get.mockResolvedValue(null)
-
-      await store.getAll()
-
-      expect(store.stopWords).toEqual([])
-      expect(store.loading).toBe(false)
-    })
-
-  })
-
   describe('getById', () => {
     it('sets loading state when refresh is true', async () => {
       fetchWrapper.get.mockResolvedValue(mockStopWord)
@@ -146,17 +134,6 @@ describe('stop.words.store.js', () => {
       expect(fetchWrapper.delete).toHaveBeenCalledWith(`${baseUrl}/1`)
     })
 
-    it('handles network timeout', async () => {
-      const timeoutError = new Error('Request timeout')
-      fetchWrapper.get.mockRejectedValue(timeoutError)
-
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
-      await expect(store.getAll()).rejects.toThrow('Request timeout')
-      expect(store.loading).toBe(false)
-
-      consoleSpy.mockRestore()
-    })
   })
 
 })

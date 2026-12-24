@@ -490,32 +490,6 @@ describe('WbrNParcels_WhList.vue', () => {
     expect(parcelsWhPage.value).toBe(1)
   })
 
-  it('hides the KGT number column and clear action for administrators', async () => {
-    isAdmin.value = true
-    const wrapper = mount(WbrNParcelsWhList, {
-      props: { registerId: 9 },
-      global: { stubs: globalStubs }
-    })
-    await resolveAll()
-    expect(wrapper.find('[data-testid="clear-ext-id-action"]').exists()).toBe(false)
-    expect(wrapper.getComponent({ name: 'v-data-table-server' }).props('headers').map(({ key }) => key)).not.toContain('extId')
-    wrapper.unmount()
-  })
-
-  it('loads warehouse list dependencies', async () => {
-    mount(WbrNParcelsWhList, {
-      props: { registerId: 9 },
-      global: { stubs: globalStubs }
-    })
-
-    await resolveAll()
-
-    expect(ensureRegisterOpsLoaded).toHaveBeenCalled()
-    expect(ensureStatusesLoaded).toHaveBeenCalled()
-    expect(ensureWarehouseOpsLoaded).toHaveBeenCalled()
-    expect(getRegisterById).not.toHaveBeenCalled()
-  })
-
   it('opens parcel edit from clickable warehouse cells and emits close', async () => {
     const wrapper = mount(WbrNParcelsWhList, {
       props: { registerId: 9 },

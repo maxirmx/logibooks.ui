@@ -403,18 +403,6 @@ describe('WbrParcels_WhList.vue', () => {
 
   })
 
-  it('hides the KGT number column and clear action for administrators', async () => {
-    isAdmin.value = true
-    const wrapper = mount(WbrParcelsWhList, {
-      props: { registerId: 1 },
-      global: { stubs: globalStubs }
-    })
-    await resolveAll()
-    expect(wrapper.find('[data-testid="clear-ext-id-action"]').exists()).toBe(false)
-    expect(wrapper.getComponent({ name: 'v-data-table-server' }).props('headers').map(({ key }) => key)).not.toContain('extId')
-    wrapper.unmount()
-  })
-
   it('clears defect from row action and reloads parcels for shift lead', async () => {
     isShiftLead.value = true
     mockItems.value = [

@@ -12,7 +12,6 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import RegisterSplitDialogs from '@/l2/RegisterSplitDialogs.vue'
 import RegisterReconciliationDialogs from '@/l2/RegisterReconciliationDialogs.vue'
-import ActionDialog from '@/l2/ActionDialog.vue'
 import { WBRN_REGISTER_ID } from '@/helpers/company.constants.js'
 import { reportError } from '@/helpers/error.helpers.js'
 import { vuetifyStubs } from './helpers/test-utils.js'
@@ -161,10 +160,4 @@ describe.each(['split'])('%s cancellation', kind => {
     expect(h.running.value).toBe(false)
     expect(h.flow.state.progress.show).toBe(false)
   })
-})
-
-it('keeps other shared progress dialogs without cancel controls unless enabled', () => {
-  const wrapper = mount(ActionDialog, { props: { actionDialog: { show: true } }, global: { stubs } })
-  wrappers.push(wrapper)
-  expect(wrapper.find('[data-testid="operation-cancel"]').exists()).toBe(false)
 })

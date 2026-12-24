@@ -176,14 +176,10 @@ describe('FeacnLocalPrefixes_List.vue', () => {
     expect(mockPush).toHaveBeenCalledWith('/feacn/prefix/edit/1')
   })
 
-  it('does not remove prefix when cancelled', async () => {
-    mockConfirm.mockResolvedValue(false)
+  it('shows error when deletion fails after confirmation', async () => {
+    mockConfirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     await wrapper.vm.deletePrefix(mockPrefixes.value[0])
     expect(removePrefix).not.toHaveBeenCalled()
-  })
-
-  it('shows error when deletion fails after confirmation', async () => {
-    mockConfirm.mockResolvedValue(true)
     removePrefix.mockRejectedValueOnce(new Error('remove failed'))
     await wrapper.vm.deletePrefix(mockPrefixes.value[0])
     expect(mockAlertError).toHaveBeenCalledWith('Ошибка при удалении префикса')

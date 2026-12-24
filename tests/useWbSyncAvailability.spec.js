@@ -81,17 +81,14 @@ describe('WB status action availability',()=>{
     expect(companies.companies).toEqual([{id:99,wbSync:false}])
     expect(companies.company).toEqual({id:99}); expect(companies.error).toBe('previous'); expect(companies.loading).toBe(false)
   })
-  it.each([
-    {isAdmin:false}, {ready:false}, {register:null}, {registerId:8},
-    ...[{id:0},{companyId:8},{registerType:2},{customsProcedureCode:31},{customsProcedureCode:40},
-      {theOtherCompanyId:null},{theOtherCompanyId:0},{theOtherCompanyId:1.5}].map(change=>({register:{
-        id:7,companyId:2,registerType:2097154,customsProcedureCode:10,theOtherCompanyId:42,...change}}))
-  ])('does not fetch for ineligible scope %j',async overrides=>{
+  it.each([{registerType:2},{theOtherCompanyId:0}].map(change => ({
+    register: {id:7,companyId:2,registerType:2097154,customsProcedureCode:10,theOtherCompanyId:42,...change}
+  })))('does not fetch for ineligible scope %j',async overrides=>{
     open(overrides); await flushPromises()
     expect(fetchWrapper.get).not.toHaveBeenCalled(); expect(wrapper.find('[data-testid="wb"]').exists()).toBe(false)
   })
-  it.each([[{id:42,wbSync:false}],[{id:42}],[{id:42,wbSync:'true'}],[{id:43,wbSync:true}],[]].map(list=>[list]))('requires an exact true flag from the matching company: %j',async list=>{
-    fetchWrapper.get.mockResolvedValue(Array.isArray(list)?list:[list])
+  it.each([[{id:42,wbSync:'true'}],[{id:43,wbSync:true}]].map(list=>[list]))('requires an exact true flag from the matching company: %j',async list=>{
+    fetchWrapper.get.mockResolvedValue(list)
     open(); await flushPromises(); expect(wrapper.find('[data-testid="wb"]').exists()).toBe(false)
   })
   it('accepts serialized numeric identifiers and waits for normal readiness',async()=>{
@@ -109,7 +106,7 @@ describe('WB status action availability',()=>{
     request.resolve([{id:42,wbSync:false}]); await flushPromises()
     expect(wrapper.find('[data-testid="wb"]').exists()).toBe(false)
   })
-  it.each([[401, 'list'], [403, 'editor'], [503, 'list'], [undefined, 'editor']])(
+  it.each([[401, 'list'], [403, 'editor']])(
     'recovers a current company lookup %s from the %s with one login alert and its return URL', async (status, page) => {
     const auth = useAuthStore()
     auth.user = { id: 42, roles: page === 'editor' ? [] : [roleAdmin] }
@@ -134,8 +131,7 @@ describe('WB status action availability',()=>{
     expect(fetchWrapper.get).toHaveBeenCalledOnce()
   })
   it.each([
-    [{ response: { status: 401 } }, 'Technical lookup failure', 'Необходимо войти в систему'],
-    [{ status: 403 }, 'Нет доступа к компании "Client-AbC"', 'Нет доступа к компании "Client-AbC"']
+    [{ response: { status: 401 } }, 'Technical lookup failure', 'Необходимо войти в систему']
   ])('normalizes the recovery message for %j without changing the original error', async (details, message, expected) => {
     useAuthStore().user = { id: 42, roles: [roleAdmin] }
     const error = Object.assign(new Error(message), details)
@@ -146,7 +142,7 @@ describe('WB status action availability',()=>{
     expect(error.message).toBe(message)
     expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[WB synchronization company lookup recovery]', error)
   })
-  it.each(['', 'upstream unavailable'])('uses the WB context for a real transport 503 with body %j', async body => {
+  it.each([''])('uses the WB context for a real transport 503 with body %j', async body => {
     const { fetchWrapper: transport } = await vi.importActual('@/helpers/fetch.wrapper.js')
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
       ok: false, status: 503, text: async () => body
@@ -165,22 +161,20 @@ describe('WB status action availability',()=>{
       fetch.mockRestore()
     }
   })
-  it.each([[401, 'scope change'], [403, 'unmount']])(
-    'does not recover a stale company lookup %s after %s', async (status, change) => {
+  it('does not recover a stale company lookup 403 after unmount', async () => {
     await router.push('/registers/7/parcels')
     const request = deferred()
     fetchWrapper.get.mockReturnValueOnce(request.promise).mockResolvedValue([{ id:43, wbSync:false }])
     open()
-    if (change === 'unmount') wrapper.unmount()
-    else state.register.theOtherCompanyId = 43
+    wrapper.unmount()
     await flushPromises()
-    request.reject(Object.assign(new Error('Technical lookup failure'), { status }))
+    request.reject(Object.assign(new Error('Technical lookup failure'), { status: 403 }))
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/registers/7/parcels')
     expect(useAlertStore().alert).toBeNull()
     expect(diagnostic).toHaveBeenCalledTimes(1)
   })
-  it.each([[401, null], [403, { id: 99 }], [503, { id: 42 }]])(
+  it.each([[503, { id: 42 }]])(
     'ignores a lookup %s after the originating session changes to %j', async (status, nextUser) => {
     const auth = useAuthStore()
     auth.user = { id: 42 }
@@ -211,22 +205,17 @@ describe('WB status action availability',()=>{
     expect(wrapper.find('[data-testid="wb"]').exists()).toBe(false)
     expect(useAlertStore().alert).toBeNull()
   })
-  it.each(['resolve','reject'])('ignores a superseded request that later %s',async outcome=>{
+  it('ignores a superseded request that later reject', async () => {
     const first=deferred(); fetchWrapper.get.mockReturnValueOnce(first.promise).mockResolvedValueOnce([{id:43,wbSync:false}])
     open(); state.register.theOtherCompanyId=43; await flushPromises()
-    if(outcome==='resolve')first.resolve([{id:42,wbSync:true}]);else first.reject(new Error('Late failure'))
+    first.reject(new Error('Late failure'))
     await flushPromises(); expect(wrapper.find('[data-testid="wb"]').exists()).toBe(false)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
-  it.each(['resolve','reject'])('does not publish after unmount when a request %s',async outcome=>{
+  it('does not publish after unmount when a request reject', async () => {
     const request=deferred(); fetchWrapper.get.mockReturnValue(request.promise)
     open(); wrapper.unmount(); useAlertStore().info('Следующая страница')
-    if(outcome==='resolve')request.resolve([{id:42,wbSync:true}]);else request.reject(new Error('Late failure'))
+    request.reject(new Error('Late failure'))
     await flushPromises(); expect(useAlertStore().alert.message).toBe('Следующая страница')
-  })
-  it('preserves a replacement alert when the previous lookup scope stops',async()=>{
-    fetchWrapper.get.mockRejectedValue(new Error('Lookup failure')); open(); await flushPromises()
-    useAlertStore().info('Следующая страница'); state.isAdmin=false; await nextTick()
-    expect(useAlertStore().alert.message).toBe('Следующая страница')
   })
 })

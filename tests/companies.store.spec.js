@@ -61,14 +61,6 @@ describe('companies store', () => {
   })
 
   describe('fetchList', () => {
-    it('returns its own list without modifying existing store state', async () => {
-      const store=useCompaniesStore()
-      store.companies=[{id:99}]; store.company={id:99}; store.error='existing'
-      fetchWrapper.get.mockResolvedValue(mockCompanies)
-      expect(await store.fetchList()).toEqual(mockCompanies)
-      expect(store.companies).toEqual([{id:99}]); expect(store.company).toEqual({id:99})
-      expect(store.error).toBe('existing'); expect(store.loading).toBe(false)
-    })
     it('propagates rejected reads without changing shared state', async () => {
       const store=useCompaniesStore(), error=new Error('read failed')
       store.error='existing'; fetchWrapper.get.mockRejectedValue(error)

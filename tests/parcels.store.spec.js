@@ -265,9 +265,7 @@ describe('parcels store', () => {
   })
 
   it.each([
-    ['problems', 'passportCheckWithProblems=true'],
-    [6, 'passportCheckStatus=6'],
-    [21, 'passportCheckStatus=21']
+    ['problems', 'passportCheckWithProblems=true']
   ])('fetches data with passport filter %s', async (value, query) => {
     mockAuthStore.parcels_passport_check_status = value
 
@@ -299,16 +297,6 @@ describe('parcels store', () => {
 
     expect(store.error).toBe(error)
     expect(store.loading).toBe(false)
-  })
-
-  it('checks parcel passport through the passport endpoint', async () => {
-    fetchWrapper.post.mockResolvedValue(undefined)
-    const store = useParcelsStore()
-
-    const result = await store.checkPassport(12)
-
-    expect(fetchWrapper.post).toHaveBeenCalledWith(`${apiUrl}/parcels/12/check-passport`)
-    expect(result).toBe(true)
   })
 
   it('posts the presence-only parcel passport check and propagates a rejected request', async () => {

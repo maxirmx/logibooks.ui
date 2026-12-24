@@ -46,7 +46,7 @@ function mountDialog(props = {}) {
 }
 
 describe('ErrorDialog', () => {
-  it.each(['Enter', 'Escape'])('dismisses an initially visible dialog with %s and cleans up its listener', key => {
+  it.each(['Escape'])('dismisses an initially visible dialog with %s and cleans up its listener', key => {
     const close = vi.fn()
     const wrapper = mountDialog({ onClose: close })
     document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))

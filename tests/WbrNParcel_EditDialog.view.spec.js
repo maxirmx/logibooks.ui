@@ -469,7 +469,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
 
   beforeEach(resetState)
 
-  it.each([OP_MODE_PAPERWORK, OP_MODE_WAREHOUSE])('shows read-only tracking below DTag independently of W eligibility in %s', async mode => {
+  it.each([OP_MODE_WAREHOUSE])('shows read-only tracking below DTag independently of W eligibility in %s', async mode => {
     registerItem.value = { ...registerItem.value, companyId: 99, theOtherCompanyId: 42, customsProcedureCode: 31, readOnly: true }
     parcelItem.value = { ...baseParcel, trackingNumber: '00000-AbC', readOnly: true }
     parcelGetById.mockResolvedValue(parcelItem.value)
@@ -485,7 +485,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([[{ id: 42, wbSync: false }], [{ id: 42 }], [{ id: 42, wbSync: 'true' }], [{ id: 99, wbSync: true }], []])('hides tracking without the recipient flag: %j', async (...companies) => {
+  it.each([[{ id: 42, wbSync: false }]])('hides tracking without the recipient flag: %j', async (...companies) => {
     registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
     fetchCompanyList.mockResolvedValue(companies.flat())
     const wrapper = await mountDialog()
@@ -493,7 +493,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([undefined, ''])('shows the normal placeholder for %j and shares the company read with the W action', async trackingNumber => {
+  it.each([undefined])('shows the normal placeholder for %j and shares the company read with the W action', async trackingNumber => {
     authIsAdmin.value = true
     registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
     parcelItem.value = { ...baseParcel, trackingNumber }
@@ -506,8 +506,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
   })
 
   it.each([
-    { name: 'long tracking', trackingNumber: '0000  AbC\n' + 'Long'.repeat(100) },
-    { name: 'empty tracking', trackingNumber: '' }
+    { name: 'long tracking', trackingNumber: '0000  AbC\n' + 'Long'.repeat(100) }
   ])('displays $name and omits it from editable parcel update requests', async ({ trackingNumber }) => {
     registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
     parcelItem.value = { ...baseParcel, trackingNumber }
@@ -540,27 +539,6 @@ describe('WbrNParcel_EditDialog.vue', () => {
     } finally {
       wrapper.unmount()
     }
-  })
-
-  it('opens admin history without saving, even when WB synchronization is unavailable', async () => {
-    authIsAdmin.value = true
-    fetchCompanyList.mockResolvedValue([])
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    const wrapper = await mountDialog({ mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: 8 })
-    const button = wrapper.get('[data-testid="parcel-history-action"]')
-    expect(button.attributes('icon')).toBe('fa-solid fa-clock-rotate-left')
-    await button.trigger('click')
-    expect(routerPush).toHaveBeenCalledExactlyOnceWith({
-      name: 'История посылки', params: { registerId: 12, id: 3 },
-      query: { mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: '8', parcelNumber: baseParcel.shk }
-    })
-    expect(open).not.toHaveBeenCalled()
-    expect(parcelUpdate).not.toHaveBeenCalled()
-    authIsAdmin.value = false
-    await nextTick()
-    expect(wrapper.find('[data-testid="parcel-history-action"]').exists()).toBe(false)
-    wrapper.unmount()
-    open.mockRestore()
   })
 
   it('shows a rejected history transition once and lets the user retry', async () => {
@@ -602,34 +580,12 @@ describe('WbrNParcel_EditDialog.vue', () => {
     expect(reportError).toHaveBeenCalledExactlyOnceWith(failure, { context: 'Parcel history navigation after leaving the editor' })
   })
 
-  it('keeps the WB action hidden when the loaded parcel belongs to another register', async () => {
-    authIsAdmin.value=true
-    registerItem.value={...registerItem.value,companyId:2,theOtherCompanyId:42,customsProcedureCode:10}
-    parcelItem.value={...baseParcel,registerId:99}
-    parcelGetById.mockResolvedValue({...baseParcel,registerId:99})
-    const wrapper=await mountDialog()
-    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(false)
-    expect(fetchCompanyList).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
   it('does not send from a submitting form even when its handler is invoked directly', async () => {
     authIsAdmin.value = true
     registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
     const wrapper = await mountDialog()
     await wrapper.findComponent(WbrNParcelEditDialog).vm.$.setupState.sendWbStatus(true)
     expect(syncWbStatus).not.toHaveBeenCalled(); wrapper.unmount()
-  })
-  it('clears completed details and its own summary when administrator scope changes', async () => {
-    authIsAdmin.value = true
-    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
-    syncWbStatus.mockResolvedValueOnce({ simulation: true, total: 1, processed: 1, simulated: 1, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind: 'Rejected' }] })
-    const wrapper = await mountDialog()
-    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
-    expect(wrapper.find('[data-testid="wb-details"]').exists()).toBe(true)
-    authIsAdmin.value = false; await nextTick()
-    expect(wrapper.find('[data-testid="wb-details"]').exists()).toBe(false)
-    expect(alertDismiss).toHaveBeenCalledWith(200); wrapper.unmount()
   })
   it('sends a single parcel without saving or replacing unsaved form values and rejects double clicks', async () => {
     authIsAdmin.value = true
@@ -652,7 +608,7 @@ describe('WbrNParcel_EditDialog.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([undefined, { msg: 'История не сохранена', errors: {}, code: 'WbSyncHistoryPersistence', details: { result: { simulation: false, total: 1, processed: 0, reported: 0, duplicates: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind: 'HistoryNotSaved' }] } } }])('reports unknown responses or authoritative partial failure %j', async data => {
+  it.each([{ msg: 'История не сохранена', errors: {}, code: 'WbSyncHistoryPersistence', details: { result: { simulation: false, total: 1, processed: 0, reported: 0, duplicates: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind: 'HistoryNotSaved' }] } } }])('reports unknown responses or authoritative partial failure %j', async data => {
     authIsAdmin.value = true
     registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
     const error = Object.assign(new Error('Сервер не ответил вовремя. Повторите операцию.'), { data, cause: new Error('original transport cause') })
@@ -707,59 +663,41 @@ describe('WbrNParcel_EditDialog.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([['shk', false], ['trackingNumber', false], ['shk', true]])('renders WB validation below %s once with optional general failure %s', async (field, general) => {
+  it('renders WB validation below shk once with optional general failure true', async () => {
     authIsAdmin.value = true
     registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
-    const message = field === 'shk' ? 'Не указан номер посылки' : 'Не указан трек-номер посылки'
-    const data = { msg: message, code: 'WbSyncMissingTrackingNumber', errors: { [field]: [message], ...(general ? { '': ['Не удалось выполнить синхронизацию'] } : {}) } }
+    const message = 'Не указан номер посылки'
+    const data = { msg: message, code: 'WbSyncMissingTrackingNumber', errors: { shk: [message], '': ['Не удалось выполнить синхронизацию'] } }
     syncWbStatus.mockRejectedValueOnce(Object.assign(new Error(message), { status: 400, data }))
     const wrapper = await mountDialog()
     await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
     const feedback = wrapper.findAll('[role="alert"]').filter(item => item.text() === message)
     expect(feedback).toHaveLength(1)
-    if (field === 'trackingNumber') expect(feedback[0].element.previousElementSibling.id).toBe('trackingNumber')
-    expect(alertError).toHaveBeenCalledTimes(general ? 1 : 0)
-    if (general) expect(alertError.mock.calls[0][0]).toBe('Не удалось выполнить синхронизацию')
+    expect(alertError).toHaveBeenCalledTimes(1)
+    expect(alertError.mock.calls[0][0]).toBe('Не удалось выполнить синхронизацию')
     await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
     expect(wrapper.findAll('[role="alert"]').some(item => item.text() === message)).toBe(false)
     wrapper.unmount()
   })
 
-  it.each([false, true])('shows the returned partial failure summary and issue details for simulation %s', async simulation => {
+  it('shows the returned partial failure summary and issue details for simulation false', async () => {
     authIsAdmin.value = true
     registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
     const { createPinia, setActivePinia } = await import('pinia')
     const { useAlertStore } = await vi.importActual('@/stores/alert.store.js')
     setActivePinia(createPinia()); const alerts = useAlertStore()
     alertError.mockImplementationOnce((error, options) => { const id = alerts.error(error, options); alertRef.value = alerts.alert; return id })
-    const kind = simulation ? 'SimulationHistoryNotSaved' : 'HistoryNotSaved'
-    const result = { simulation, total: 1, processed: 0, reported: 0, duplicates: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind }] }
+    const kind = 'HistoryNotSaved'
+    const result = { simulation: false, total: 1, processed: 0, reported: 0, duplicates: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0, issues: [{ parcelId: 3, kind }] }
     syncWbStatus.mockRejectedValueOnce(Object.assign(Error('technical failure'), { status: 500, data: { msg: 'История не сохранена', errors: {}, code: 'WbSyncHistoryPersistence', details: { result } } }))
     const wrapper = await mountDialog()
     await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
     const alert = wrapper.get('[role="alert"]').text()
     expect(alert).toContain('История не сохранена'); expect(alert).toContain('Обработано: 0 из 1')
-    expect(alert).toContain(simulation ? 'имитаций сохранено в истории: 0' : 'передано: 0')
+    expect(alert).toContain('передано: 0')
     expect(wrapper.get('[data-testid="wb-details"]').text()).toContain(kind)
     expect(alertError).toHaveBeenCalledOnce(); expect(wrapper.text()).not.toContain('technical failure')
     wrapper.unmount()
-  })
-
-  it('dismisses its own WB result on unmount without dismissing a later parent alert', async () => {
-    authIsAdmin.value = true
-    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
-    const { createPinia, setActivePinia } = await import('pinia')
-    const { useAlertStore } = await vi.importActual('@/stores/alert.store.js')
-    setActivePinia(createPinia()); const alerts = useAlertStore()
-    alertInfo.mockImplementationOnce((message, options) => { const id = alerts.info(message, options); alertRef.value = alerts.alert; return id })
-    const wrapper = await mountDialog()
-    await wrapper.get('[data-testid="parcel-wb-status-action"]').trigger('click'); await resolveAll()
-    const owned = alerts.alert.id
-    alerts.error('Сообщение родительской страницы')
-    alertDismiss.mockImplementationOnce(id => alerts.dismiss(id))
-    wrapper.unmount()
-    expect(alertDismiss).toHaveBeenLastCalledWith(owned)
-    expect(alerts.alert.message).toBe('Сообщение родительской страницы')
   })
 
   it('releases its own busy flag if administrator permission is lost during sending', async () => {

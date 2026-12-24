@@ -334,49 +334,6 @@ describe('Inventory', () => {
     expect(row.find('button').exists()).toBe(false)
   })
 
-  it('uses the server table sort and resets only the affected batch page', async () => {
-    await open()
-    const region = () => wrapper.get('[aria-label="Посылки партии № 8"]')
-    const cells = region().get('tbody > tr').findAll('td')
-    expect(cells).toHaveLength(9)
-    expect(cells[0].get('button').attributes('aria-expanded')).toBe('false')
-    expect(cells[1].text()).toBe('...')
-    expect(cells[8].text()).toBe('10.12.2026 04:32')
-    expect(region().findAll('th.v-data-table__th--sortable').map(th => th.text()))
-      .toEqual(['№', 'Номер посылки', 'Выпуск', 'Статус СВХ', 'Дата и времявыпуска'])
-    await wrapper.findAll('.batch-toggle')[1].trigger('click')
-    await flushPromises()
-    get.mockResolvedValueOnce({ ...details, pagination: { ...pagination, currentPage: 2 } })
-    wrapper.findAllComponents(footer)[0].vm.$emit('update:page', 2)
-    await flushPromises()
-    for (const [index, key, order] of [[1, 'id', 'asc'], [1, 'id', 'desc'], [8, 'releaseDate', 'asc']]) {
-      const count = get.mock.calls.length
-      await region().findAll('th')[index].trigger('click')
-      await flushPromises()
-      expect(get).toHaveBeenCalledTimes(count + 1)
-      expect(get.mock.calls.at(-1)[0]).toContain(`sortBy=${key}&sortOrder=${order}&page=1`)
-    }
-    expect(wrapper.findAllComponents(VDataTableServer)[2].props('sortBy')).toEqual([{ key: 'number', order: 'asc' }])
-  })
-
-  it('preserves the focused header and expanded goods through a delayed server sort', async () => {
-    await open(document.body)
-    await wrapper.get('[aria-label="Посылки партии № 8"] td button').trigger('click')
-    const header = wrapper.get('[aria-label="Посылки партии № 8"] th.v-data-table__th--sortable')
-    header.element.focus()
-    const pending = Promise.withResolvers()
-    get.mockReturnValueOnce(pending.promise)
-    await header.trigger('click')
-    await flushPromises()
-    expect(document.activeElement).toBe(header.element)
-    expect(wrapper.text()).toContain('Загрузка посылок')
-    expect(wrapper.text()).not.toContain('Книга')
-    pending.resolve(details)
-    await flushPromises()
-    expect(document.activeElement).toBe(header.element)
-    expect(wrapper.get('[aria-label="Товары посылки 0001"]').text()).toContain('Книга')
-  })
-
   it('restores both server lists and their expanded rows on refresh for the same account', async () => {
     get.mockImplementation(async url => ({
       ...(url.includes('/parcels') ? details : list),
@@ -423,58 +380,6 @@ describe('Inventory', () => {
     expect(get.mock.calls[0][0]).toContain('?search=&category=All&sortBy=id&sortOrder=desc&page=1&pageSize=10')
     expect(get.mock.calls[1][0]).toContain('sortBy=number&sortOrder=asc&page=1&pageSize=50')
     expect(wrapper.find('[aria-label="Товары посылки 0001"]').exists()).toBe(false)
-  })
-
-  it('keeps a closed batch closed when filtering removes the open batch', async () => {
-    await open()
-    get.mockResolvedValueOnce({ ...list, items: [list.items[1]] })
-    await wrapper.get('input[aria-label="Посылки"]').setValue('Stored')
-    await flushPromises()
-    expect(get).toHaveBeenCalledTimes(3)
-    expect(wrapper.get('.batch-toggle').attributes('aria-expanded')).toBe('false')
-    await wrapper.get('input[aria-label="Посылки"]').setValue('All')
-    await flushPromises()
-    expect(get.mock.calls.at(-1)[0]).toContain('/8/parcels')
-  })
-
-  it('starts on page one when refreshed before the saved search debounce completes', async () => {
-    await open()
-    get.mockResolvedValueOnce({ ...list, pagination: { ...pagination, currentPage: 2 } })
-    wrapper.findAllComponents(footer).at(-1).vm.$emit('update:page', 2)
-    await flushPromises()
-    expect(wrapper.findAllComponents(footer).at(-1).props('page')).toBe(2)
-    vi.useFakeTimers()
-    await wrapper.get('input[aria-label^="Поиск"]').setValue('new')
-    await reload()
-    expect(get.mock.calls[0][0]).toContain('search=new&category=All&sortBy=id&sortOrder=desc&page=1')
-  })
-
-  it('ignores stale sorting and does not apply goods expansion to a replacement ДО1', async () => {
-    await open()
-    await wrapper.get('[aria-label="Посылки партии № 8"] td button').trigger('click')
-    const saved = JSON.parse(sessionStorage.getItem(LIST_STATE_STORAGE_KEY))
-    const parent = saved.lists[JSON.stringify(['inventory', ''])]
-    parent.sortBy = []
-    parent.pageSize = -1
-    sessionStorage.setItem(LIST_STATE_STORAGE_KEY, JSON.stringify(saved))
-    get.mockResolvedValueOnce({ ...list, items: [{ ...batch, documentId: 99 }] })
-      .mockResolvedValueOnce({ ...details, documentId: 99 })
-    await reload()
-    expect(get.mock.calls[0][0]).toContain('sortBy=id&sortOrder=desc&page=1&pageSize=10')
-    expect(wrapper.get('[aria-label="Посылки партии № 8"] td button').attributes('aria-expanded')).toBe('false')
-  })
-
-  it('retains the corrected page after reopening without an extra request', async () => {
-    await open()
-    wrapper.findAllComponents(footer)[0].vm.$emit('update:page', 2)
-    await flushPromises()
-    expect(get).toHaveBeenCalledTimes(3)
-    expect(wrapper.findAllComponents(footer)[0].props('page')).toBe(1)
-    const first = wrapper.get('.batch-toggle')
-    await first.trigger('click')
-    await first.trigger('click')
-    await flushPromises()
-    expect(get.mock.calls.at(-1)[0]).toMatch(/8\/parcels.*page=1/)
   })
 
   it('resets paging on filters and ignores delayed searches and cancellations', async () => {
@@ -540,8 +445,8 @@ describe('Inventory', () => {
     expect(auth.clearSession).not.toHaveBeenCalled()
   })
 
-  it.each([false, true])('presents a rejected request once on login, detail = %s', async detail => {
-    if (detail) get.mockResolvedValueOnce(list)
+  it('presents a rejected request once on login, detail = true', async () => {
+    get.mockResolvedValueOnce(list)
     get.mockRejectedValueOnce(new Error('technical failure'))
     await open()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/login')

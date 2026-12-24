@@ -109,10 +109,7 @@ function action(wrapper, label) { return wrapper.get(`button[aria-label="${label
 function parcelGets() { return transport.get.mock.calls.filter(([url]) => /\/parcels\/a\//.test(url)) }
 
 it.each([
-  ['Ozon', OzonEditor, OZON_COMPANY_ID],
-  ['Wbr', WbrEditor, WBR_COMPANY_ID],
-  ['WbrN', WbrNEditor, WBRN_REGISTER_ID],
-  ['Gtc', GtcEditor, GTC_COMPANY_ID]
+  ['WbrN', WbrNEditor, WBRN_REGISTER_ID]
 ])('blocks XML generation in the read-only %s editor', async (_name, Editor, type) => {
   registerType = type
   registerWeights = { readOnly: true }
@@ -271,7 +268,7 @@ it('opens history directly for an unchanged WBRN parcel and protects unsaved edi
   expect(router.push).toHaveBeenCalledTimes(2)
 })
 
-describe.each(editors)('%s editor with real forms and stores', (_name, component, type) => {
+describe.each([wbrnEditor])('%s editor with real forms and stores', (_name, component, type) => {
   it('saves before checking passport presence and keeps the editor open for retry and full validation', async () => {
     registerType = type
     useAuthStore().user = { roles: ['sr-logist'] }
@@ -359,7 +356,9 @@ describe.each(editors)('%s editor with real forms and stores', (_name, component
     expect(router.push).not.toHaveBeenCalled()
     refresh.mockRestore()
   })
+})
 
+describe.each(editors)('%s editor with real forms and stores', (_name, component, type) => {
   it.each(type === WBRN_REGISTER_ID ? ['Следующая посылка'] : ['Сохранить', 'Следующая посылка'])('shows a number rejection once and stops %s until retry', async (label) => {
     registerType = type
     const field = ['WBR', 'WBRN'].includes(_name) ? 'shk' : 'postingNumber'

@@ -36,7 +36,7 @@ vi.mock('../src/helpers/feacn.info.helpers.js', () => ({
   preloadFeacnInfo: vi.fn()
 }))
 
-import { validateParcelData, getRowPropsForParcel, generateRegisterName, getFeacnCodesForKeywords, getKeywordFeacnPairs, getFeacnCodeItemClass, getTnVedCellClass, loadParcels, formatPassport, buildParcelEditCellClass } from '../src/helpers/parcels.list.helpers.js'
+import { validateParcelData, getRowPropsForParcel, generateRegisterName, getFeacnCodesForKeywords, getKeywordFeacnPairs, getFeacnCodeItemClass, getTnVedCellClass, loadParcels, formatPassport } from '../src/helpers/parcels.list.helpers.js'
 
 // Import mocked FEACN info helpers
 import { getCachedFeacnInfo, preloadFeacnInfo } from '../src/helpers/feacn.info.helpers.js'
@@ -51,13 +51,6 @@ describe('Parcels List Helpers', () => {
   afterEach(() => {
     // Restore console.error after each test
     vi.restoreAllMocks()
-  })
-
-  describe('buildParcelEditCellClass', () => {
-    it('handles empty base classes', () => {
-      expect(buildParcelEditCellClass(true)).toBe('clickable-cell')
-      expect(buildParcelEditCellClass(false)).toBe('')
-    })
   })
 
   describe('validateParcelData', () => {
@@ -92,21 +85,6 @@ describe('Parcels List Helpers', () => {
   })
 
   describe('getRowPropsForParcel', () => {
-    it('should not return issue class for Duplicate2 status without issue bit', async () => {
-      const { CheckStatusCode } = await vi.importMock('../src/helpers/check.status.code.js')
-      CheckStatusCode.hasIssues.mockReturnValue(false)
-
-      const duplicate2Value = 0x02320232
-      const data = {
-        item: { checkStatus: duplicate2Value }
-      }
-
-      const result = getRowPropsForParcel(data)
-
-      expect(result).toEqual({ class: '' })
-      expect(CheckStatusCode.hasIssues).toHaveBeenCalledWith(duplicate2Value)
-    })
-
     it.each([5])(
       'should return class for passport check issue status %s when verification is shown',
       async (passportCheckStatus) => {

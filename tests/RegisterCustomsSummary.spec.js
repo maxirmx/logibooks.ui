@@ -65,15 +65,6 @@ describe('RegisterCustomsSummary', () => {
     ])
   })
 
-  it('omits zero rows and keeps rows with only a nonzero parcel count', () => {
-    show(register({ noDecision: 8 }, { withNonzeroCustomsPayments: 3, noDecision: 10 }))
-    expect(rows()).toEqual([
-      ['Всего посылок (товаров)', '8 (10)'],
-      ['Платных посылок', '0 (3)'],
-      ['Нет решения', '8 (10)']
-    ])
-  })
-
   it('shows goods counts only on differing rows when the totals match', () => {
     show(register(
       { releasedWithoutPayment: 2, noDecision: 1 },

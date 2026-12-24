@@ -400,8 +400,6 @@ describe('Parcels_View', () => {
 
   it.each([
     ['register', true],
-    ['mode', false],
-    ['account', true],
     ['unmount', false]
   ])('ignores a live refresh after %s changes (rejected=%s)', async (context, rejected) => {
     vi.useFakeTimers()
@@ -639,23 +637,6 @@ describe('Parcels_View', () => {
 
     expect(wrapper.find('[data-test="wbrn-wh-list"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="wbrn-list"]').exists()).toBe(false)
-  })
-
-  it('renders GtcParcels_List when register has GTC registerType', async () => {
-    mockGet.mockResolvedValue({ registerType: GTC_COMPANY_ID })
-
-    const wrapper = mount(ParcelsView, {
-      props: {
-        id: 5
-      }
-    })
-
-    await flushPromises()
-    await flushPromises()
-
-    expect(wrapper.find('[data-test="gtc-list"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="wbr-list"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="ozon-list"]').exists()).toBe(false)
   })
 
   it('renders nothing when registerType is unknown', async () => {

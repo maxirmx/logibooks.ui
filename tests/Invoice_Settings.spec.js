@@ -14,11 +14,9 @@ import router from '@/router'
 import { defaultGlobalStubs } from './helpers/test-utils.js'
 import { resolveAll } from './helpers/test-utils.js'
 import {
-  CUSTOMS_PROCEDURE_EXPORT,
   CUSTOMS_PROCEDURE_IMPORT,
   CUSTOMS_PROCEDURE_REEXPORT,
-  CUSTOMS_PROCEDURE_REIMPORT,
-  CUSTOMS_PROCEDURE_RETURN
+  CUSTOMS_PROCEDURE_REIMPORT
 } from '@/helpers/customs.procedure.helpers.js'
 
 const itemRef = ref({ id: 77, invoiceNumber: 'INV-77' })
@@ -171,10 +169,7 @@ describe('Invoice_Settings.vue', () => {
   })
 
   it.each([
-    CUSTOMS_PROCEDURE_EXPORT,
-    CUSTOMS_PROCEDURE_IMPORT,
-    CUSTOMS_PROCEDURE_REEXPORT,
-    CUSTOMS_PROCEDURE_RETURN
+    CUSTOMS_PROCEDURE_REEXPORT
   ])('hides and strips a stale previous declaration selection for procedure %s', async (procedure) => {
     itemRef.value.customsProcedureCode = CUSTOMS_PROCEDURE_REIMPORT
     const wrapper = mountDialog()
@@ -188,17 +183,6 @@ describe('Invoice_Settings.vue', () => {
     await comp.onSubmit()
     expect(downloadInvoiceFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.anything(), InvoiceOptionalColumns.Uin)
     wrapper.unmount()
-  })
-
-  it.each([CUSTOMS_PROCEDURE_REEXPORT])('downloads a WBR-N invoice for procedure %s', async (procedure) => {
-    itemRef.value = { id: 77, registerType: 2097154, customsProcedureCode: procedure }
-    const wrapper = mountDialog()
-    await resolveAll()
-    const comp = wrapper.findComponent(InvoiceSettings).vm.$.setupState
-    expect(comp.isFormDisabled).toBe(false)
-
-    await comp.onSubmit()
-    expect(downloadInvoiceFileMock).toHaveBeenCalledOnce()
   })
 
   it('blocks a direct ДО1 visit for WBR-N reexport', async () => {

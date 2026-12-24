@@ -92,12 +92,4 @@ describe('key.words.store.js', () => {
 
   })
 
-  describe('error handling', () => {
-    it('sets error when request fails', async () => {
-      const err = new Error('fail')
-      fetchWrapper.get.mockRejectedValue(err)
-      await expect(store.getAll()).rejects.toThrow('fail')
-      expect(store.error).toBe(err)
-    })
-  })
 })

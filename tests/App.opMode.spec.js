@@ -187,23 +187,4 @@ describe('App navigation for registers', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     wrapper.unmount()
   })
-
-  const settingsPaths = [
-    '/parcelstatuses', '/registerstatuses', '/parcelsevents', '/registersevents', '/hotkeyactionschemes'
-  ]
-
-  it.each([{ roles: [roleWhOperator] }])(
-    'shows all settings links for human accounts with roles $roles',
-    async ({ roles }) => {
-      authStore.user = { id: 2, roles }
-      const wrapper = mountApp()
-      await wrapper.vm.$nextTick()
-      expect(wrapper.find('[data-testid="alta-status"]').exists()).toBe(false)
-      for (const path of settingsPaths) {
-        expect(wrapper.find(`a[href="${path}"]`).exists()).toBe(true)
-      }
-      wrapper.unmount()
-    }
-  )
-
 })

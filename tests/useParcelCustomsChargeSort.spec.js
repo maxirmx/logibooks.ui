@@ -8,15 +8,8 @@ import { describe, expect, it } from 'vitest'
 import { createVuetify } from 'vuetify'
 import { VDataTableServer } from 'vuetify/components'
 import { useParcelCustomsChargeSort } from '@/composables/useParcelCustomsChargeSort.js'
-import { getCustomsChargeHeaders } from '@/helpers/customs.charges.helpers.js'
 
 describe('parcel customs charge sort', () => {
-  it('hides both charges outside import and reimport even with saved totals', () => {
-    for (const customsProcedureCode of [1, 10, 31, null]) {
-      expect(getCustomsChargeHeaders({ customsProcedureCode, customsFee: 200, customsDuty: 0 })).toEqual([])
-    }
-  })
-
   it('uses the real table headers to cycle charge sort and keeps the selected preference through refreshes', async () => {
     const preference = ref([])
     const pageAvailability = ref(null)

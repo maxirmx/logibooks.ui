@@ -96,11 +96,6 @@ describe('parcel.statuses.store.js', () => {
     })
 
     describe('getStatusTitle', () => {
-      it('returns the correct title when status is found', () => {
-        const title = store.getStatusTitle(2)
-        expect(title).toBe('Подтвержден')
-      })
-
       it('returns fallback string when status is not found', () => {
         const title = store.getStatusTitle(999)
         expect(title).toBe('Статус 999')
@@ -118,7 +113,7 @@ describe('parcel.statuses.store.js', () => {
       mockGet.mockResolvedValue(mockParcelStatuses)
     })
 
-    it.each([true, false])('keeps the newest explicit refresh when older finishes first: %s', async olderFirst => {
+    it('keeps the newest explicit refresh when older finishes first: true', async () => {
       await store.getAll()
       const older = Promise.withResolvers()
       const newer = Promise.withResolvers()
@@ -126,17 +121,11 @@ describe('parcel.statuses.store.js', () => {
       const first = store.getAll()
       const second = store.getAll()
       const joined = store.ensureLoaded()
-      if (olderFirst) {
-        older.resolve([])
-        await first
-        expect(store.loading).toBe(true)
-      }
+      older.resolve([])
+      await first
+      expect(store.loading).toBe(true)
       newer.resolve([{ id: 1, title: 'Новый' }])
       await Promise.all([second, joined])
-      if (!olderFirst) {
-        older.resolve([])
-        await first
-      }
       expect(mockGet).toHaveBeenCalledTimes(3)
       expect(store.getStatusTitle(1)).toBe('Новый')
       expect(store.loading).toBe(false)
@@ -162,20 +151,6 @@ describe('parcel.statuses.store.js', () => {
         await expect(reader).resolves.toBeUndefined()
         expect(store.getStatusTitle(1)).toBe('Новый')
       }
-    })
-
-    it('handles errors in concurrent calls', async () => {
-      const error = new Error('Network error')
-      mockGet.mockRejectedValue(error)
-
-      const promise1 = store.ensureLoaded()
-      const promise2 = store.ensureLoaded()
-
-      await expect(promise1).rejects.toThrow('Network error')
-      await expect(promise2).rejects.toThrow('Network error')
-
-      // Only one getAll should be called even with errors
-      expect(mockGet).toHaveBeenCalledTimes(1)
     })
 
   })

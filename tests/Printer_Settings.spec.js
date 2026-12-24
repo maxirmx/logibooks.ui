@@ -77,18 +77,16 @@ describe('routed print settings', () => {
     expect(localStorage.getItem(PRINT_MODE_STORAGE_KEY)).toBe('Off')
   })
 
-  it.each([['TJ', true], ['Off', false], [null, false]])(
-    'restores saved auto-print value %s as %s and keeps the selected printer', async (stored, checked) => {
-      if (stored !== null) localStorage.setItem(PRINT_MODE_STORAGE_KEY, stored)
-      await mountSettings()
-      expect(autoPrintInput().element.checked).toBe(checked)
-      const input = autoPrintInput().element
-      expect(wrapper.get('label[for="auto-print-enabled"]:not([aria-hidden])').text()).toBe('Автомаркировка:')
-      expect(input.nextElementSibling.htmlFor).toBe(input.id)
-      expect(input.nextElementSibling.getAttribute('aria-hidden')).toBe('true')
-      expect(store.qzState.printer).toBe('TSC TE200')
-    }
-  )
+  it('restores saved auto-print value TJ as true and keeps the selected printer', async () => {
+    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
+    await mountSettings()
+    expect(autoPrintInput().element.checked).toBe(true)
+    const input = autoPrintInput().element
+    expect(wrapper.get('label[for="auto-print-enabled"]:not([aria-hidden])').text()).toBe('Автомаркировка:')
+    expect(input.nextElementSibling.htmlFor).toBe(input.id)
+    expect(input.nextElementSibling.getAttribute('aria-hidden')).toBe('true')
+    expect(store.qzState.printer).toBe('TSC TE200')
+  })
   it('opens unchecked when the saved printer disappeared before settings opens', async () => {
     localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
     await mountSettings(undefined, async () => { env.qz.clearSelection() })

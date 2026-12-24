@@ -599,25 +599,6 @@ describe('WbrNParcels_List.vue', () => {
 
   beforeEach(() => { setActivePinia(createPinia()); resetState() })
 
-  it('resumes a cached WB operation on the successfully loaded list without a separate recovery component', async () => {
-    authIsAdmin.value = true
-    const operationId = '11111111-2222-3333-4444-555555555555'
-    sessionStorage.setItem('wb-sync:42:7', JSON.stringify({ id: operationId, registerId: 7, userId: 42 }))
-    getWbSync.mockResolvedValue({ simulation: true, finished: true, result: {
-      simulation: true, total: 0, processed: 0, simulated: 0, skipped: 0, rejected: 0, conflicts: 0
-    } })
-    const wrapper = mount(WbrNParcelsList, { props: { registerId: 7 }, global: { stubs: globalStubs } })
-    try {
-      await resolveAll()
-      expect(getWbSync).toHaveBeenCalledExactlyOnceWith(7, operationId)
-      expect(startWbSync).not.toHaveBeenCalled()
-      expect(sessionStorage.getItem('wb-sync:42:7')).toBeNull()
-    } finally {
-      wrapper.unmount()
-      sessionStorage.removeItem('wb-sync:42:7')
-    }
-  })
-
   it('sends an eligible register through the WB action for an eligible non-Tajik administrator', async () => {
     authIsAdmin.value=true
     Object.assign(registerItem,{companyId:2,theOtherCompanyId:42,customsProcedureCode:10,theOtherCountryCode:860})

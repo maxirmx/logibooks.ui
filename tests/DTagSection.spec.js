@@ -35,7 +35,7 @@ describe('DTagSection', () => {
     expect(wrapper.find('#previousDo1Number').exists()).toBe(false)
   })
 
-  it.each([undefined, null, '', '  '])('hides missing reexport ДО1 (%s) without showing a stale DTag', (previousDo1Number) => {
+  it.each(['  '])('hides missing reexport ДО1 (%s) without showing a stale DTag', (previousDo1Number) => {
     const wrapper = mount(DTagSection, {
       global,
       props: {

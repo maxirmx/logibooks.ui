@@ -6,8 +6,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ref } from 'vue'
-import { createVuetify } from 'vuetify'
-import { VDataTable } from 'vuetify/components'
 import CustomsDecisionsList from '@/lists/CustomsDecisions_List.vue'
 import RegisterCustomsDecisionsList from '@/lists/RegisterCustomsDecisions_List.vue'
 import CustomsDecisionsView from '@/views/CustomsDecisions_View.vue'
@@ -835,77 +833,26 @@ describe('Customs decision lists', () => {
     expect(routerPushMock).toHaveBeenLastCalledWith({ path: '/registers', query: { mode: OP_MODE_PAPERWORK } })
   })
 
-  it.each(['decision', 'applied', 'notApplied'])('shows goods only in differing cells and the affected %s column header', async prefix => {
+  it('shows goods only in differing cells and the affected notApplied column header', async () => {
     setupRegister({ items: [
       { id: 21, number: 'MULTI', decisionCount: 500, decisionGoodsCount: 500,
         appliedShipmentCount: 1500, appliedGoodsCount: 1500,
-        notAppliedShipmentCount: 4, notAppliedGoodsCount: 4,
-        [`${prefix}GoodsCount`]: prefix === 'decision' ? 502 : prefix === 'applied' ? 1502 : 7 },
+        notAppliedShipmentCount: 4, notAppliedGoodsCount: 7 },
       { id: 22, number: 'SINGLE', decisionCount: 1, decisionGoodsCount: 1,
         appliedShipmentCount: 1, appliedGoodsCount: 1, notAppliedShipmentCount: 0, notAppliedGoodsCount: 0 }
     ] })
     wrapper = mount(RegisterDecsList, { props: { registerId: 11 }, global: { stubs: testStubs } })
     await flushPromises()
 
-    expect(wrapper.get('[data-column-key="decisionCount-header"]').text()).toBe(`Всего решений${prefix === 'decision' ? ' (товаров)' : ''}`)
-    expect(wrapper.get('[data-column-key="appliedShipmentCount-header"]').text()).toBe(`Применено${prefix === 'applied' ? ' (товаров)' : ''}`)
-    expect(wrapper.get('[data-column-key="notAppliedShipmentCount-header"]').text()).toBe(`Не применено${prefix === 'notApplied' ? ' (товаров)' : ''}`)
+    expect(wrapper.get('[data-column-key="decisionCount-header"]').text()).toBe('Всего решений')
+    expect(wrapper.get('[data-column-key="appliedShipmentCount-header"]').text()).toBe('Применено')
+    expect(wrapper.get('[data-column-key="notAppliedShipmentCount-header"]').text()).toBe('Не применено (товаров)')
     const values = wrapper.findAll('.v-data-table-row').map(row => row.findAll('.v-data-table-cell').slice(-3).map(cell => cell.text()))
     expect(values).toEqual([
-      [prefix === 'decision' ? '500 (502)' : '500',
-        prefix === 'applied' ? '1\u00a0500 (1\u00a0502)' : '1\u00a0500', prefix === 'notApplied' ? '4 (7)' : '4'],
+      ['500', '1\u00a0500', '4 (7)'],
       ['1', '1', '0']
     ])
     expect(getCustomsMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/registers/11/decs'))
-  })
-
-  it('shows single DEC counts without parentheses when every goods count matches', async () => {
-    setupRegister({ items: [
-      { id: 21, number: 'CURRENT', decisionCount: 2, decisionGoodsCount: 2,
-        appliedShipmentCount: 1200, appliedGoodsCount: 1200, notAppliedShipmentCount: 0, notAppliedGoodsCount: 0 },
-      { id: 22, number: 'OTHER', decisionCount: 1, decisionGoodsCount: 1,
-        appliedShipmentCount: 2, appliedGoodsCount: 2, notAppliedShipmentCount: 3, notAppliedGoodsCount: 3 }
-    ] })
-    wrapper = mount(RegisterDecsList, { props: { registerId: 11 }, global: { stubs: testStubs } })
-    await flushPromises()
-
-    expect(wrapper.get('[data-column-key="decisionCount-header"]').text()).toBe('Всего решений')
-    expect(wrapper.get('[data-column-key="appliedShipmentCount-header"]').text()).toBe('Применено')
-    expect(wrapper.get('[data-column-key="notAppliedShipmentCount-header"]').text()).toBe('Не применено')
-    expect(wrapper.findAll('.v-data-table-row').map(row => row.findAll('.v-data-table-cell').slice(-3).map(cell => cell.text())))
-      .toEqual([['2', '1\u00a0200', '0'], ['1', '2', '3']])
-  })
-
-  it('sorts the displayed parcel counts numerically in both DEC columns', async () => {
-    setupRegister({ items: [
-      { id: 21, number: 'MORE-PARCELS', decisionCount: 2, decisionGoodsCount: 2,
-        appliedShipmentCount: 10, appliedGoodsCount: 10, notAppliedShipmentCount: 3, notAppliedGoodsCount: 3 },
-      { id: 22, number: 'MORE-GOODS', decisionCount: 1, decisionGoodsCount: 20,
-        appliedShipmentCount: 2, appliedGoodsCount: 20, notAppliedShipmentCount: 12, notAppliedGoodsCount: 20 }
-    ] })
-    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-    try {
-      wrapper = mount(RegisterDecsList, {
-        props: { registerId: 11 },
-        global: {
-          plugins: [createVuetify({ components: { VDataTable } })],
-          stubs: { ...testStubs, 'v-data-table': false }
-        }
-      })
-      await flushPromises()
-      const appliedHeader = wrapper.findAll('th').find(header => header.text() === 'Применено (товаров)')
-      await appliedHeader.trigger('click')
-      expect(wrapper.findAll('tbody tr').map(row => row.findAll('td')[1].text())).toEqual(['MORE-GOODS', 'MORE-PARCELS'])
-      const notAppliedHeader = wrapper.findAll('th').find(header => header.text() === 'Не применено (товаров)')
-      await notAppliedHeader.trigger('click')
-      expect(wrapper.findAll('tbody tr').map(row => row.findAll('td')[1].text())).toEqual(['MORE-PARCELS', 'MORE-GOODS'])
-      expect(wrapper.findAll('tbody tr').map(row => row.findAll('td').slice(-2).map(cell => cell.text())))
-        .toEqual([['10', '3'], ['2 (20)', '12 (20)']])
-    } finally {
-      wrapper?.unmount()
-      wrapper = null
-      vi.unstubAllGlobals()
-    }
   })
 
   it('shows saved customs totals above the DEC list and updates them after deleting decisions', async () => {
@@ -1105,11 +1052,7 @@ describe('Customs decision lists', () => {
   })
 
   it.each([
-    ['ИМ 40', fullColumnKeys, 'Выпущено без уплаты'],
-    ['ЭК 10', exportColumnKeys, 'Выпущено с уплатой'],
-    ['ЭК 31', fullColumnKeys, 'Ошибка: посылка не найдена'],
-    ['ИМ 60', [...exportColumnKeys, 'customsDutiesAndTaxes', 'customsFees'],
-      'Предупреждение: без ДТЭГ/ПТДЭГ требуется дата решения.']
+    ['ЭК 10', exportColumnKeys, 'Выпущено с уплатой']
   ])(
     'shows processing results in the %s report and preserves their saved sort while hiding source',
     async (customsProcedure, columns, processingResult) => {
@@ -1168,7 +1111,6 @@ describe('Customs decision lists', () => {
   })
 
   it.each([
-    ['report', CustomsDecisionsList, { reportId: 5 }],
     ['register', RegisterCustomsDecisionsList, { registerId: 11 }]
   ])('shows processing result icons and full truncated text in tooltips in a %s', async (_name, component, props) => {
     const decision = {

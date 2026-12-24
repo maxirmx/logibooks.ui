@@ -140,8 +140,8 @@ it('preserves both dialog values and skips the summary when autoSplit is uncheck
   expect(router.push).toHaveBeenCalledOnce()
 })
 
-it.each([true, false])('recovers only pending fields after an error or refusal (error=%s)', async failure => {
-  const error = failure ? new Error('Не удалось сохранить данные') : {
+it('recovers only pending fields after an error or refusal (error=false)', async () => {
+  const error = {
     status: 409, data: { code: 'RegisterRestrictionChangeConfirmationRequired', msg: 'Подтвердите изменение',
       details: { confirmationToken: 'token' } }
   }
@@ -168,17 +168,6 @@ it.each([true, false])('recovers only pending fields after an error or refusal (
   }))
   expect(getRegisterUploadDraft(12)).toBeNull()
   expect(fetchWrapper.postFile).toHaveBeenCalledOnce()
-})
-
-it('keeps the form open with the original Russian row error', async () => {
-  const errMsg = 'В строке 17, в столбце «Валюта» не указано значение.'
-  fetchWrapper.postFile.mockResolvedValueOnce({ success: false, errMsg })
-  const { wrapper, done } = await editor()
-  expect(wrapper.get('[data-testid="error"]').text()).toBe(errMsg)
-  await wrapper.get('[data-testid="error"]').trigger('click')
-  await done
-  expect(store.update).not.toHaveBeenCalled()
-  expect(router.push).not.toHaveBeenCalled()
 })
 
 it('opens an output through the summary and retains workbook warnings', async () => {

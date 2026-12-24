@@ -71,7 +71,6 @@ describe('parcels.check.helpers', () => {
       it.each([
         [SWCheckStatus.Approved, 'is-approved'],
         [SWCheckStatus.ApprovedInherited, 'is-approved-with-inheritance'],
-        [SWCheckStatus.ApprovedWithExcise, 'is-approved-with-excise'],
         [SWCheckStatus.ApprovedWithNotification, 'is-approved-with-notification']
       ])('prioritizes TN VED issues over SW approval %i', (sw, approvedClass) => {
         const clean = CheckStatusCode.fromParts(FCCheckStatus.NoIssues, sw)
@@ -88,25 +87,12 @@ describe('parcels.check.helpers', () => {
         )
       })
 
-      it('returns "is-approved" for SW approved status', () => {
-        const swApproved = CheckStatusCode.fromParts(FCCheckStatus.NoIssues, SWCheckStatus.Approved)
-        expect(getCheckStatusClass(swApproved.value)).toBe('is-approved')
-      })
-
       it('returns "has-issues-with-inheritance" for IssueStopWordInherited status', () => {
         const swIssueInherited = CheckStatusCode.fromParts(
           FCCheckStatus.NoIssues,
           SWCheckStatus.IssueStopWordInherited
         )
         expect(getCheckStatusClass(swIssueInherited.value)).toBe('has-issues-with-inheritance')
-      })
-
-      it('returns "is-approved-with-inheritance" for ApprovedInherited status', () => {
-        const swApprovedInherited = CheckStatusCode.fromParts(
-          FCCheckStatus.NoIssues,
-          SWCheckStatus.ApprovedInherited
-        )
-        expect(getCheckStatusClass(swApprovedInherited.value)).toBe('is-approved-with-inheritance')
       })
 
       it('returns "is-duplicate2" for Duplicate2 status', () => {

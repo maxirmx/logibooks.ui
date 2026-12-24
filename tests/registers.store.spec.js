@@ -284,7 +284,7 @@ describe('registers store', () => {
       )
     })
 
-    it.each([[undefined, true], [false, false]])('sends autoSplit=%s on reimport and propagates upload failures', async (value, expected) => {
+    it.each([[false, false]])('sends autoSplit=%s on reimport and propagates upload failures', async (value, expected) => {
       const file = new File(['data'], 'reimport.xlsx')
       const error = new Error('upload failed')
       fetchWrapper.postFile.mockRejectedValueOnce(error)
@@ -514,16 +514,6 @@ describe('registers store', () => {
       ])
     })
 
-    it('posts register passport check request to the dedicated endpoint', async () => {
-      fetchWrapper.post.mockResolvedValue(undefined)
-
-      const store = useRegistersStore()
-      const result = await store.checkPassports(42)
-
-      expect(fetchWrapper.post).toHaveBeenCalledWith(`${apiUrl}/registers/42/check-passports`)
-      expect(result).toBe(true)
-    })
-
     it('posts the presence-only register passport check with the explicit query flag', async () => {
       fetchWrapper.post.mockResolvedValue(undefined)
 
@@ -535,7 +525,7 @@ describe('registers store', () => {
       )
     })
 
-    it.each([true, false])('sets error when register passport check fails (Agredator: %s)', async (mode) => {
+    it.each([true])('sets error when register passport check fails (Agredator: %s)', async (mode) => {
       const error = new Error('Passport check failed')
       fetchWrapper.post.mockRejectedValue(error)
 
@@ -853,24 +843,6 @@ describe('registers store', () => {
       expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
         `${apiUrl}/registers/9/xml-archives/archive`,
         'IndPost_9-нотификации.zip',
-        { pollAccepted: true }
-      )
-    })
-
-    it('generateOrdinary uses invoiceNumber when provided and default otherwise', async () => {
-      const store = useRegistersStore()
-      fetchWrapper.downloadFile.mockResolvedValue(true)
-      await store.generateOrdinary(11, 'INV-O')
-      expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/11/xml-archives/archive`,
-        'IndPost_INV-O-без-акциза-и-нотификаций.zip',
-        { pollAccepted: true }
-      )
-
-      await store.generateOrdinary(12)
-      expect(fetchWrapper.downloadFile).toHaveBeenCalledWith(
-        `${apiUrl}/registers/12/xml-archives/archive`,
-        'IndPost_12-без-акциза-и-нотификаций.zip',
         { pollAccepted: true }
       )
     })

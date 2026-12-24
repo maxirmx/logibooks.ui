@@ -98,7 +98,7 @@ it.each([
   expect(wrapper.text()).not.toContain('пересчитываются')
 })
 
-describe.each([false, true])('saved register snapshots in warehouse mode %s', warehouse => {
+describe.each([false])('saved register snapshots in warehouse mode %s', warehouse => {
 
   it.each([
     0

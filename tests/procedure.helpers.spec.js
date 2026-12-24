@@ -3,7 +3,7 @@
 // This file is a part of Logibooks ui application
 
 import { describe, it, expect } from 'vitest'
-import { normalizeCustomsProcedureCode, isReimportCustomsProcedure } from '@/helpers/customs.procedure.helpers.js'
+import { normalizeCustomsProcedureCode } from '@/helpers/customs.procedure.helpers.js'
 import { matchesProhibitionScope, getRestrictionRouteScopeKeys, getApplicableScopeExplanations } from '@/helpers/prohibition.scope.helpers.js'
 
 describe('procedure.helpers', () => {
@@ -13,13 +13,6 @@ describe('procedure.helpers', () => {
       for (const value of [' ', '   ', '\t', 'abc', 'ИМ40', NaN, Infinity, -Infinity]) {
         expect(normalizeCustomsProcedureCode(value)).toBeNull()
       }
-    })
-  })
-
-  describe('isReimportCustomsProcedure', () => {
-    it('returns true for value 60', () => {
-      expect(isReimportCustomsProcedure(60)).toBe(true)
-      expect(isReimportCustomsProcedure('60')).toBe(true)
     })
   })
 

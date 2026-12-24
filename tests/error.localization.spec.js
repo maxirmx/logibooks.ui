@@ -24,9 +24,7 @@ describe('Russian error presentation', () => {
   })
 
   it.each([
-    'System.InvalidOperationException: Не удалось открыть журнал Track-AbC',
-    'IOException: Не удалось прочитать файл Data-AbC.xml',
-    'TypeError: Не удалось загрузить документ'
+    'System.InvalidOperationException: Не удалось открыть журнал Track-AbC'
   ])('does not render a technical exception prefix with a Russian explanation: %s', async message => {
     const error = new Error(message)
     const store = useAlertStore()

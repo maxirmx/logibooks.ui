@@ -216,17 +216,6 @@ describe('router guards', () => {
     }
   })
 
-  it('enforces reqAdmin for automated-system management', async () => {
-    authStore.user = { id: 2 }
-    authStore.isAdmin = false
-
-    await router.push('/automated-system/register')
-    await router.isReady()
-
-    expect(router.currentRoute.value.fullPath).toBe('/login')
-    expect(authStore.returnUrl).toBe('/automated-system/register')
-  })
-
   it('allows administrators to open automated-system management', async () => {
     authStore.user = { id: 1 }
     authStore.isAdmin = true

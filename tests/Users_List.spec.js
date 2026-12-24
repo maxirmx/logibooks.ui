@@ -356,7 +356,7 @@ describe('Users_List.vue', () => {
     })
 
     it('uses the automated-system name in deletion confirmation', async () => {
-      confirmMock.mockResolvedValue(true)
+      confirmMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
       const system = {
         id: 9,
         firstName: '',
@@ -366,20 +366,13 @@ describe('Users_List.vue', () => {
       }
 
       await wrapper.vm.deleteUser(system)
+      expect(mockUsersStore.delete).not.toHaveBeenCalled()
+      await wrapper.vm.deleteUser(system)
+      expect(mockUsersStore.delete).toHaveBeenCalledWith(system.id)
 
       expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
         content: 'Удалить автоматизированную систему "Production 1C" ?'
       }))
-    })
-
-    it('does not delete user when confirmation is declined', async () => {
-      confirmMock.mockResolvedValue(false)
-      const userItem = { id: 1, firstName: 'John', lastName: 'Doe' }
-
-      await wrapper.vm.deleteUser(userItem)
-
-      expect(confirmMock).toHaveBeenCalled()
-      expect(mockUsersStore.delete).not.toHaveBeenCalled()
     })
 
     it('handles error when delete fails', async () => {

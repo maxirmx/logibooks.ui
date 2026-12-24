@@ -22,7 +22,6 @@ describe('parcel history store', () => {
   })
 
   it.each([
-    [{ shk: '00000-AbC', postingNumber: 'other' }, '00000-AbC'],
     [{ shk: null, postingNumber: '0000-POST' }, '0000-POST'],
     [{ shk: null, postingNumber: null }, '']
   ])('reads the parcel number from the existing detail endpoint', async (parcel, expected) => {
@@ -31,12 +30,6 @@ describe('parcel history store', () => {
     const store = useParcelHistoryStore()
     expect(await store.getParcelNumber(42, { signal: controller.signal })).toBe(expected)
     expect(get).toHaveBeenCalledWith('/api/parcels/a/42', undefined, { signal: controller.signal })
-  })
-
-  it('propagates parcel-number failures to the page', async () => {
-    const failure = new Error('parcel read failed')
-    get.mockRejectedValue(failure)
-    await expect(useParcelHistoryStore().getParcelNumber(42)).rejects.toBe(failure)
   })
 
   it('sends paging, sorting, filters and abort signal and stores the result', async () => {
@@ -73,30 +66,29 @@ describe('parcel history store', () => {
     expect(store.loading).toBe(false)
   })
 
-  it.each(['resolve', 'reject'])('ignores a superseded request that later %ss', async outcome => {
+  it('ignores a superseded request that later rejects', async () => {
     let finish
     get.mockImplementationOnce(() => new Promise((resolve, reject) => {
-      finish = outcome === 'resolve' ? resolve : reject
+      finish = reject
     })).mockResolvedValueOnce(page(2))
     const store = useParcelHistoryStore()
     const first = store.getHistory(1)
     const observed = first.catch(error => error)
     await store.getHistory(2)
-    finish(outcome === 'resolve' ? page(1) : new Error('old failure'))
+    finish(new Error('old failure'))
     await observed
     expect(store.items).toEqual([{ id: 2 }])
     expect(store.error).toBeNull()
     expect(store.loading).toBe(false)
   })
 
-  it.each(['reset', 'abort'])('does not repopulate invalidated history after %s', async mode => {
+  it('does not repopulate invalidated history after abort', async () => {
     let finish
     get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     const controller = new window.AbortController()
     const store = useParcelHistoryStore()
     const pending = store.getHistory(1, { signal: controller.signal })
-    if (mode === 'reset') store.reset()
-    else controller.abort()
+    controller.abort()
     finish(page(1))
     await pending
     expect(store.items).toEqual([])

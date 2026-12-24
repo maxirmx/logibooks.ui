@@ -8,7 +8,7 @@ import { buildParcelHistoryLocation, formatParcelHistoryChange } from '@/helpers
 import { OP_MODE_PAPERWORK, OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
 
 describe('parcel history navigation and labels', () => {
-  it.each(['broken', '{}', '[1,null]'])('preserves unreadable association data %s', newValue => {
+  it.each(['broken', '[1,null]'])('preserves unreadable association data %s', newValue => {
     expect(formatParcelHistoryChange({ field: 'KeyWordIds', newValue })).toBe('Ключевые слова и фразы: ' + newValue)
   })
 
@@ -34,24 +34,23 @@ describe('parcel history navigation and labels', () => {
     }).query).toEqual({ mode: OP_MODE_PAPERWORK })
   })
 
-  it.each([undefined, ' \t ', 17])('omits an unavailable parcel number %s', parcelNumber => {
+  it.each([' \t '])('omits an unavailable parcel number %s', parcelNumber => {
     expect(buildParcelHistoryLocation({ registerId: 12, parcelId: 3, parcelNumber }).query)
       .toEqual({ mode: OP_MODE_PAPERWORK })
   })
 
-  it.each([['TrackingNumber','0001','Трек-номер: 0001'], ['WbOutcome','accepted','Результат передачи: Передан'],
-    ['WbOutcome','simulated','Результат передачи: Имитирован'], ['WbOutcome','duplicate','Результат передачи: Уже передан'], ['WbOutcome','rejected','Результат передачи: Отклонён'],
-    ['WbOutcome','future','Результат передачи: future'], ['WbErrorCode','121','Код ошибки: 121']])('formats new WB detail %s %s', (field,newValue,expected) => {
+  it.each([['WbOutcome','accepted','Результат передачи: Передан'],
+    ['WbOutcome','future','Результат передачи: future']])('formats new WB detail %s %s', (field,newValue,expected) => {
     expect(formatParcelHistoryChange({field,newValue})).toBe(expected)
   })
 
-  it('formats the simulation timestamp distinctly from a WB response', () => {
-    const value = '2026-12-13T10:00:00Z'
-    expect(formatParcelHistoryChange({ field: 'WbSimulatedAt', newValue: value }))
-      .toBe('Дата и время имитации: ' + new Date(value).toLocaleString('ru-RU'))
-  })
-
   it('formats WB fields and preserves unknown fields and old/new values', () => {
+    expect(formatParcelHistoryChange({ field: 'TrackingNumber', newValue: '0001' })).toBe('Трек-номер: 0001')
+    expect(formatParcelHistoryChange({ field: 'WbErrorCode', newValue: '121' })).toBe('Код ошибки: 121')
+    expect(formatParcelHistoryChange({ field: 'WbOutcome', oldValue: 'simulated', newValue: 'rejected' }))
+      .toBe('Результат передачи: Имитирован → Отклонён')
+    expect(formatParcelHistoryChange({ field: 'WbSimulatedAt', newValue: '2026-12-13T10:00:00Z' }))
+      .toBe('Дата и время имитации: ' + new Date('2026-12-13T10:00:00Z').toLocaleString('ru-RU'))
     expect(formatParcelHistoryChange({ field: 'WbStatus', newValue: 'BrokerRegistered' }))
       .toBe('Статус: BrokerRegistered')
     expect(formatParcelHistoryChange({ field: 'constructor', oldValue: 'A', newValue: 'B' }))

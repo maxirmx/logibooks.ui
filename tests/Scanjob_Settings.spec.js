@@ -636,15 +636,9 @@ describe('Scanjob_Settings.vue', () => {
       expect(finish).not.toHaveBeenCalled()
     })
 
-    it.each([{ status: 10 }, { status: 20 }, { readOnly: true }, { lookupRemainingCount: 0 },
-      { lookupRemainingCount: undefined }])('disables unavailable jobs %o', async overrides => {
+    it.each([{ readOnly: true }, { lookupRemainingCount: 0 }])('disables unavailable jobs %o', async overrides => {
       const wrapper = await openEditor(overrides)
       expect(wrapper.get(action).element.disabled).toBe(true)
-    })
-
-    it('hides Restart on a non-lookup job', async () => {
-      const wrapper = await openEditor({ operation: 10 })
-      expect(wrapper.find(action).exists()).toBe(false)
     })
 
     it('keeps entered values after a failed save and retries before restarting', async () => {

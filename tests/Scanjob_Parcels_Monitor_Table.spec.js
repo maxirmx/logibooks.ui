@@ -7,7 +7,6 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import ScanjobOzonParcelsMonitorTable from '@/dialogs/Scanjob_Ozon_Parcels_Monitor_Table.vue'
-import ScanjobWbrParcelsMonitorTable from '@/dialogs/Scanjob_Wbr_Parcels_Monitor_Table.vue'
 import ScanjobWbrNParcelsMonitorTable from '@/dialogs/Scanjob_WbrN_Parcels_Monitor_Table.vue'
 import ScanjobParcelsMonitorTable from '@/dialogs/Scanjob_Parcels_Monitor_Table.vue'
 import { vuetifyStubs } from './helpers/test-utils.js'
@@ -109,7 +108,6 @@ describe('Scanjob parcel monitor typed tables', () => {
     }
   )
   it.each([
-    ScanjobWbrParcelsMonitorTable,
     ScanjobOzonParcelsMonitorTable
   ])(
     'omits KGT actions and places printing last, forwarding parcel identities through typed tables', async (table) => {

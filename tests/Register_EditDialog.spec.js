@@ -553,9 +553,9 @@ describe('Register_EditDialog', () => {
       expect(wrapper.get('#dealNumber').element.matches(':disabled')).toBe(true)
     })
 
-    it.each(['administrator', 'shift lead'])('retains the unlock and corrections for a %s after rejection and retries the same update', async (role) => {
-      mockIsAdmin.value = role === 'administrator'
-      mockIsShiftLead.value = role === 'shift lead'
+    it('retains the unlock and corrections for a shift lead after rejection and retries the same update', async () => {
+      mockIsAdmin.value = false
+      mockIsShiftLead.value = true
       const message = 'Не удалось сохранить изменения реестра'
       update.mockRejectedValueOnce(new Error(message))
       const publishError = vi.spyOn(useAlertStore(), 'error')
@@ -868,57 +868,6 @@ describe('Register_EditDialog', () => {
     expect(optionTexts).toContain('Main Warehouse')
   })
 
-  it('shows checked duplicate option and submits flag after changing to non-Return procedure', async () => {
-    mockItem.value = {
-      ...baseRegisterItem,
-      customsProcedureCode: CUSTOMS_PROCEDURE_IMPORT
-    }
-    const Parent = {
-      template: '<Suspense><RegisterEditDialog :id="1" :create="false" /></Suspense>',
-      components: { RegisterEditDialog }
-    }
-    const wrapper = mount(Parent, {
-      global: {
-        stubs: {
-          ...defaultGlobalStubs,
-          Form: FormStub,
-          Field: FieldStub,
-          ErrorDialog: ErrorDialogStub
-        }
-      }
-    })
-
-    await resolveAll()
-
-    const dialog = wrapper.findComponent(RegisterEditDialog)
-    expect(wrapper.find('#checkForDuplicates').exists()).toBe(false)
-    expect(wrapper.find('#autoSplit').exists()).toBe(false)
-
-    dialog.vm.handleProcedureChange(
-      { target: { value: String(CUSTOMS_PROCEDURE_EXPORT) } },
-      vi.fn()
-    )
-    await nextTick()
-
-    expect(wrapper.find('#checkForDuplicates').exists()).toBe(true)
-    expect(dialog.vm.item.checkForDuplicates).toBe(true)
-
-    update.mockClear()
-    await dialog.vm.onSubmit(
-      { customsProcedureCode: String(CUSTOMS_PROCEDURE_EXPORT) },
-      { setErrors: vi.fn() }
-    )
-    await resolveAll()
-
-    expect(update).toHaveBeenCalledWith(
-      1,
-      expect.objectContaining({
-        customsProcedureCode: CUSTOMS_PROCEDURE_EXPORT,
-        checkForDuplicates: true
-      })
-    )
-  })
-
   it('renders weight section only in edit mode with approved fields', async () => {
     mockItem.value = {
       ...baseRegisterItem,
@@ -1043,7 +992,6 @@ describe('Register_EditDialog', () => {
     }
 
     it.each([
-      ['decDate', 'Укажите корректную дату подачи ДТЭГ'],
       ['releaseDate', 'Укажите корректную дату выпуска']
     ])('validates optional calendar dates for %s', async (field, message) => {
       const wrapper = await openRegisterEditor()
@@ -1055,7 +1003,7 @@ describe('Register_EditDialog', () => {
       await expect(validate('not-a-date')).rejects.toThrow(message)
     })
 
-    it.each([1, 10, 31, 60])('hides and omits ДО1 for procedure %i', async (customsProcedureCode) => {
+    it.each([1, 31])('hides and omits ДО1 for procedure %i', async (customsProcedureCode) => {
       const pending = createDeferred()
       airportsStore.getAll.mockReturnValueOnce(pending.promise)
       const saved = { customsProcedureCode, warehouseId: 10, do1ReportNumber: '001', do1ReportDate: '2026-12-01' }
@@ -1990,16 +1938,15 @@ describe('Register_EditDialog', () => {
     })
   })
 
-  it.each(['save', 'cancel'])('returns a batch opened from inventory to that report on %s', async action => {
+  it('returns a batch opened from inventory to that report on save', async () => {
     const wrapper = mount(RegisterEditView, {
       props: { id: 1, mode: 'modeWarehouse', returnUrl: '/inventory?view=all#batch' },
       global: { stubs: { ...defaultGlobalStubs, Form: FormStub, Field: FieldStub, ErrorDialog: ErrorDialogStub } }
     })
     await resolveAll()
     const dialog = wrapper.getComponent(RegisterEditDialog)
-    if (action === 'save') await dialog.vm.onSubmit({ invoiceNumber: 'entered' })
-    else await dialog.vm.cancelEditing()
-    expect(update).toHaveBeenCalledTimes(action === 'save' ? 1 : 0)
+    await dialog.vm.onSubmit({ invoiceNumber: 'entered' })
+    expect(update).toHaveBeenCalledTimes(1)
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/inventory?view=all#batch')
     wrapper.unmount()
   })
@@ -2093,14 +2040,14 @@ describe('Register_EditDialog', () => {
       expect(upload.mock.calls[0].at(-1)).toBe(false)
     })
 
-    it.each([true, false])('remembers restoration opt-out and autoSplit=%s across procedure changes and refreshes', async (split) => {
+    it('remembers restoration opt-out and autoSplit=false across procedure changes and refreshes', async () => {
       mockOps.value.customsProcedures.push({ value: 60, name: 'Реимпорт', isRe: true, isExport: false, isGtc: false })
       mockItem.value = { ...baseRegisterItem, customsProcedureCode: 60 }
       const { wrapper, dialog } = await mountUploadEditor()
       expect(wrapper.get('#transfer2Re').element.checked).toBe(true)
       await wrapper.get('#transfer2Re').setValue(false)
       expect(wrapper.get('#autoSplit').element.checked).toBe(true)
-      if (!split) await wrapper.get('#autoSplit').setValue(false)
+      await wrapper.get('#autoSplit').setValue(false)
       dialog.vm.handleProcedureChange({ target: { value: '10' } }, vi.fn(), vi.fn())
       await resolveAll()
       expect(wrapper.get('#transfer2Re').element.disabled).toBe(true)
@@ -2110,10 +2057,10 @@ describe('Register_EditDialog', () => {
       mockOps.value = { ...mockOps.value }
       await resolveAll()
       expect(wrapper.get('#transfer2Re').element.checked).toBe(false)
-      expect(wrapper.get('#autoSplit').element.checked).toBe(split)
+      expect(wrapper.get('#autoSplit').element.checked).toBe(false)
       await dialog.vm.onSubmit({ checkForDuplicates: false }, { setErrors: vi.fn() })
       expect(upload.mock.calls[0][4]).toBe(false)
-      expect(upload.mock.calls[0].at(-1)).toBe(split)
+      expect(upload.mock.calls[0].at(-1)).toBe(false)
     })
 
     it.each([

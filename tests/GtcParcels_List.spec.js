@@ -5,11 +5,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { expectParcelReadOnlyNotice } from './helpers/parcelReadOnlyNotice.js'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
+import { fetchWrapper } from '@/helpers/fetch.wrapper.js'
 import { createPinia } from 'pinia'
 import GtcParcels_List from '@/lists/GtcParcels_List.vue'
 import ParcelNumberExt from '@/components/ParcelNumberExt.vue'
 import ActionButton from '@/components/ActionButton.vue'
 import { vuetifyStubs, resolveAll } from './helpers/test-utils.js'
+
+vi.mock('@/helpers/fetch.wrapper.js', () => ({ fetchWrapper: { get: vi.fn() } }))
 
 const confirmMock = vi.hoisted(() => vi.fn())
 const scopedMocks = vi.hoisted(() => ({
@@ -192,6 +195,7 @@ function createMockItem(overrides = {}) {
 describe('GtcParcels_List.vue', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    fetchWrapper.get.mockReset().mockResolvedValue([])
     mockItems.value = [createMockItem()]
     registerItem.value = { dealNumber: 'D-1' }
     parcelsPage.value = 1
@@ -252,6 +256,8 @@ describe('GtcParcels_List.vue', () => {
   })
 
   it('loads and edits parcels inside the exact box scope', async () => {
+    const failure = new Error('Order lookup failed')
+    fetchWrapper.get.mockRejectedValueOnce(failure)
     const wrapper = mount(GtcParcels_List, {
       props: {
         registerId: 1,
@@ -263,6 +269,7 @@ describe('GtcParcels_List.vue', () => {
     })
     await resolveAll()
 
+    expect(alertError).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Ошибка при загрузке данных' })
     wrapper.vm.editParcel(mockItems.value[0])
 
     expect(scopedMocks.loadParcels).toHaveBeenCalledWith(
@@ -285,6 +292,8 @@ describe('GtcParcels_List.vue', () => {
   })
 
   it('resets pagination, reloads, and forwards clearing when box scope changes', async () => {
+    const orders = Promise.withResolvers()
+    fetchWrapper.get.mockReturnValueOnce(orders.promise)
     parcelsPage.value = 3
     const wrapper = mount(GtcParcels_List, {
       props: { registerId: 1, mode: 'modeWarehouse' },
@@ -319,6 +328,9 @@ describe('GtcParcels_List.vue', () => {
     expect(wrapper.emitted('clear-box-scope')).toHaveLength(1)
 
     wrapper.unmount()
+    orders.reject(new Error('Order lookup failed after teardown'))
+    await resolveAll()
+    expect(alertError).not.toHaveBeenCalled()
   })
 
   it('handles read-only, partial, and conflicting bulk assignments', async () => {

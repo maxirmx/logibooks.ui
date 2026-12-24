@@ -5,8 +5,8 @@
 
 import DataTablePaginationFooter from '@/components/DataTablePaginationFooter.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
-import { runWithAlert } from '@/helpers/notification.helpers.js'
-import { onMounted, ref, watchEffect } from 'vue'
+import { getCurrentScope, onMounted, ref, watch, watchEffect } from 'vue'
+import { reportError } from '@/helpers/error.helpers.js'
 import { storeToRefs } from 'pinia'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
@@ -28,11 +28,15 @@ const parcelStatusStore = useParcelStatusesStore()
 const authStore = useAuthStore()
 const alertStore = useAlertStore()
 
-const { items_bn, loading } = storeToRefs(parcelsStore)
 const { parcels_number, parcels_bn_per_page, parcels_bn_page, parcels_bn_sort_by } =
   storeToRefs(authStore)
 
-const runningAction = ref(false)
+const scope = getCurrentScope()
+const results = ref([])
+const loading = ref(false)
+const inputNumber = ref()
+let searchVersion = 0
+let searchAlertId
 
 const headers = [
   { title: '№', key: 'id', align: 'center', width: '170px' },
@@ -106,36 +110,56 @@ function getCellClass(useTruncate) {
   return useTruncate ? 'truncated-cell clickable-cell' : 'clickable-cell'
 }
 
-function normalizedNumber() {
-  return parcels_number.value?.trim() || ''
+function editNumber(value) {
+  inputNumber.value = value ?? ''
+  parcels_number.value = inputNumber.value
+  results.value = []
 }
 
-async function loadParcelsByNumber() {
-  if (runningAction.value || loading.value) return
-  const number = normalizedNumber()
+function loadParcelsByNumber() {
+  if (loading.value) return
+  return search(inputNumber.value.trim())
+}
+
+async function search(number, { restored = false } = {}) {
+  const version = ++searchVersion
+  const isCurrent = () => scope.active && version === searchVersion
+  results.value = []
+  parcels_bn_page.value = 1
+  if (searchAlertId != null) alertStore.dismiss(searchAlertId)
   if (!number) {
-    alertStore.error('Введите номер посылки')
+    loading.value = false
+    if (!restored) searchAlertId = alertStore.error('Введите номер посылки')
     return
   }
-  runningAction.value = true
+  loading.value = true
   try {
-    await parcelsStore.getByNumber(number)
+    const rows = await parcelsStore.getByNumber(number)
+    if (isCurrent()) results.value = rows ?? []
   } catch (err) {
-    const message =
-      err?.response?.data?.message || err?.message || 'Ошибка при загрузке информации о посылках'
-    alertStore.error(message)
+    if (isCurrent()) {
+      searchAlertId = alertStore.error(err, { fallback: 'Ошибка при загрузке информации о посылках' })
+    } else {
+      reportError(err, { context: 'Parcel number search after leaving the page or changing the filter' })
+    }
   } finally {
-    runningAction.value = false
+    if (isCurrent()) loading.value = false
   }
 }
 
+// A restored filter can arrive after mount. Edits already match the input and wait for Find.
+watch(parcels_number, value => {
+  if (value === inputNumber.value) return
+  inputNumber.value = value ?? ''
+  return search(inputNumber.value.trim(), { restored: true })
+}, { immediate: true })
+
 onMounted(async () => {
-  parcels_bn_page.value = 1
-  await runWithAlert(() => parcelStatusStore.ensureLoaded(), {
-    fallback: 'Не удалось загрузить статусы посылок'
-  })
-  if (normalizedNumber()) {
-    await loadParcelsByNumber()
+  try {
+    await parcelStatusStore.ensureLoaded()
+  } catch (err) {
+    if (scope.active) alertStore.error(err, { fallback: 'Не удалось загрузить статусы посылок' })
+    else reportError(err, { context: 'Parcel statuses after leaving parcel number search' })
   }
 })
 
@@ -149,18 +173,19 @@ defineExpose({
     <div class="header-with-actions">
       <h1 class="primary-heading">Поиск посылки по номеру</h1>
       <div class="header-actions-row">
-        <div v-if="runningAction || loading" class="header-actions header-actions-group">
+        <div v-if="loading" class="header-actions header-actions-group">
           <span class="spinner-border spinner-border-m"></span>
         </div>
         <div class="header-actions header-actions-group parcels-number-search-actions">
           <v-text-field
-            v-model="authStore.parcels_number"
+            :model-value="inputNumber"
+            @update:model-value="editNumber"
             density="compact"
             class="parcels-number-input"
             label="Номер посылки"
             variant="outlined"
             hide-details
-            :disabled="runningAction || loading"
+            :disabled="loading"
             @keydown.enter="loadParcelsByNumber"
           />
           <ActionButton
@@ -168,7 +193,7 @@ defineExpose({
             iconSize="2x"
             icon="fa-solid fa-magnifying-glass"
             :item="null"
-            :disabled="runningAction || loading"
+            :disabled="loading"
             data-testid="parcels-by-number-search"
             @click="loadParcelsByNumber"
           />
@@ -185,7 +210,7 @@ defineExpose({
         v-model:items-per-page="parcels_bn_per_page"
         v-model:page="parcels_bn_page"
         :headers="headers"
-        :items="items_bn"
+        :items="results"
         v-model:sort-by="parcels_bn_sort_by"
         :loading="loading"
         density="compact"

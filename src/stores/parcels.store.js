@@ -146,7 +146,6 @@ function buildApproveQueryParams(approvalMode) {
 
 export const useParcelsStore = defineStore('parcels', () => {
   const items = ref([])
-  const items_bn = ref([])
   const item = ref({})
   const itemLoading = ref(false)
   const itemError = ref(null)
@@ -178,7 +177,6 @@ export const useParcelsStore = defineStore('parcels', () => {
     const patch = parcel => Number(parcel?.registerId) === Number(registerId)
       ? pendingWeightProjection(parcel) : parcel
     items.value = items.value.map(patch)
-    items_bn.value = items_bn.value.map(patch)
     item.value = patch(item.value)
     useRegistersStore().invalidateDerived(registerId)
   }
@@ -398,21 +396,10 @@ export const useParcelsStore = defineStore('parcels', () => {
     }
   }
 
-  async function getByNumber(number) {
-    const authStore = useAuthStore()
-    const searchNumber = number ?? authStore.parcels_number
-    loading.value = true
-    error.value = null
-    try {
-      const params = buildParcelsNumberParams(searchNumber)
-      const response = await fetchWrapper.get(`${baseUrl}/by-number?${params.toString()}`)
-      items_bn.value = response || []
-    } catch (err) {
-      error.value = err
-      throw err
-    } finally {
-      loading.value = false
-    }
+  // The number filter persists, but each search page owns its rows and loading state.
+  function getByNumber(number) {
+    const params = buildParcelsNumberParams(number ?? useAuthStore().parcels_number)
+    return fetchWrapper.get(`${baseUrl}/by-number?${params.toString()}`)
   }
 
   function isCurrentListResponse(responseData) {
@@ -760,7 +747,6 @@ export const useParcelsStore = defineStore('parcels', () => {
 
   return {
     items,
-    items_bn,
     item,
     itemLoading,
     itemError,

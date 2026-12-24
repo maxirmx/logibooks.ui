@@ -134,7 +134,7 @@ const fieldLabels = {
   TransportationTypeCode: 'Тип транспорта',
   CustomsProcedureCode: 'Таможенная процедура',
   IncotermsCode: 'Условия поставки',
-  LookupByArticle: 'Поиск по артикулу',
+  LookupByArticle: 'Использовать для подбора кода ТН ВЭД и анализа стоп-слов',
   InspectionsCount: 'Количество досмотренных посылок',
   WithTransit: 'Транзит',
   ExportedTo1C: 'Выгрузка в 1С',

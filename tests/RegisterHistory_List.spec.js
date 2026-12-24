@@ -422,6 +422,7 @@ describe('RegisterHistory_List.vue', () => {
       { field: 'TransportationTypeCode', oldValue: '1', newValue: '2' },
       { field: 'CustomsProcedureCode', oldValue: '10', newValue: '40' },
       { field: 'IncotermsCode', oldValue: '2', newValue: '1' },
+      { field: 'LookupByArticle', oldValue: 'False', newValue: 'True' },
       { field: 'WarehouseId', oldValue: '1', newValue: '2' }
     ]
 
@@ -444,6 +445,7 @@ describe('RegisterHistory_List.vue', () => {
       'Условия поставки: CPT — Перевозка оплачена до → FCA — Франко перевозчик'
     )
     expect(text).toContain('Склад: Склад Север → Склад Юг')
+    expect(text).toContain('Использовать для подбора кода ТН ВЭД и анализа стоп-слов: Нет → Да')
     expect(text).not.toContain('Контрагент: 11 → 5')
     expect(text).not.toContain(`Тип реестра: 1 → ${WBRN_REGISTER_ID}`)
   })

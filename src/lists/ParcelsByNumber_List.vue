@@ -6,7 +6,7 @@
 import DataTablePaginationFooter from '@/components/DataTablePaginationFooter.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { runWithAlert } from '@/helpers/notification.helpers.js'
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watchEffect } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
@@ -41,7 +41,7 @@ const headers = [
   { title: 'Описание', key: 'productName', align: 'center', minWidth: '300px' },
   { title: 'Код ТН ВЭД', key: 'tnVed', align: 'center', width: '170px' },
   { title: 'ДТЭГ/ПТДЭГ', key: 'dTag', align: 'center', width: '170px' },
-  { title: 'Комментарий', key: 'dTagComment', align: 'center', width: '170px' },
+  { title: 'Номер ДО1', key: 'do1Number', align: 'center', width: '220px' },
   {
     title: 'Предшествующий ДТЭГ/ПТДЭГ',
     key: 'previousDTagComment',
@@ -58,7 +58,7 @@ const truncatedKeys = [
   'productName',
   'tnVed',
   'dTag',
-  'dTagComment',
+  'do1Number',
   'previousDTagComment'
 ]
 
@@ -66,6 +66,13 @@ const clickableColumns = [
   { key: 'id', useTruncate: false },
   ...truncatedKeys.map((key) => ({ key, useTruncate: true }))
 ]
+
+// Session storage can restore the removed comment sort even after mount.
+watchEffect(() => {
+  if (parcels_bn_sort_by.value.some(sort => (sort.key ?? sort) === 'dTagComment')) {
+    parcels_bn_sort_by.value = [{ key: 'id', order: 'asc' }]
+  }
+})
 
 function getRegisterId(item) {
   return item?.registerId

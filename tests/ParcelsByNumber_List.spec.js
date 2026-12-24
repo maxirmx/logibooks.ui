@@ -3,13 +3,15 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
-import { ref } from 'vue'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { nextTick, ref } from 'vue'
 import ParcelsByNumberList from '@/lists/ParcelsByNumber_List.vue'
 import { vuetifyStubs } from './helpers/test-utils.js'
 import { CheckStatusCode } from '@/helpers/check.status.code.js'
 import { OP_MODE_PAPERWORK } from '@/helpers/op.mode.js'
+
+enableAutoUnmount(afterEach)
 
 vi.mock('@/router', () => ({
   default: {
@@ -118,7 +120,7 @@ describe('ParcelsByNumber_List.vue', () => {
         productName: 'Product',
         tnVed: 'TN',
         dTag: 'DT',
-        dTagComment: 'Comment',
+        do1Number: '10002010/311026/0000001',
         previousDTagComment: 'Prev'
       }
     ]
@@ -142,7 +144,8 @@ describe('ParcelsByNumber_List.vue', () => {
     expect(router.push).toHaveBeenCalledWith('/register/edit/7')
   })
 
-  it('keeps the previous declaration visible and opens the parcel from search results', async () => {
+  it('replaces the comment with the ДО1 number and keeps the previous declaration clickable', async () => {
+    parcelsBnSortBy.value = [{ key: 'dTagComment', order: 'desc' }]
     mockItems.value = [
       {
         id: 100,
@@ -154,6 +157,7 @@ describe('ParcelsByNumber_List.vue', () => {
         statusId: 3,
         checkStatus: CheckStatusCode.NotChecked.value,
         dTag: 'DT-100',
+        do1Number: '10002010/311026/0000002',
         dTagComment: 'Comment-100',
         previousDTagComment: 'Prev-100'
       }
@@ -181,6 +185,18 @@ describe('ParcelsByNumber_List.vue', () => {
       }
     })
 
+    const header = wrapper.get('.v-data-table-header-row').text()
+    expect(header).toContain('Номер ДО1')
+    expect(header).not.toContain('Комментарий')
+    expect(wrapper.text()).not.toContain('Comment-100')
+    expect(parcelsBnSortBy.value).toEqual([{ key: 'id', order: 'asc' }])
+
+    const do1 = wrapper.get('[data-testid="parcels-by-number-cell-do1Number-100"]')
+    expect(do1.text()).toBe('10002010/311026/0000002')
+    await do1.trigger('click')
+    expect(router.push).toHaveBeenCalledWith(expectedNavigation)
+    router.push.mockClear()
+
     const previous = wrapper.get('[data-testid="parcels-by-number-cell-previousDTagComment-100"]')
     expect(previous.text()).toBe('Prev-100')
     await previous.trigger('click')
@@ -194,6 +210,22 @@ describe('ParcelsByNumber_List.vue', () => {
 
     await wrapper.find('[data-testid="parcels-by-number-cell-checkStatus-100"]').trigger('click')
     expect(router.push).toHaveBeenCalledWith(expectedNavigation)
+  })
+
+  it('leaves missing ДО1 numbers blank and handles a delayed restore of the old sort', async () => {
+    parcelsBnSortBy.value = [{ key: 'do1Number', order: 'desc' }]
+    mockItems.value = [{ id: 101, do1Number: null, dTagComment: 'Comment-101' }]
+
+    const wrapper = mount(ParcelsByNumberList, {
+      global: { stubs: { ...vuetifyStubs, ActionButton: actionButtonStub } }
+    })
+
+    expect(wrapper.get('[data-testid="parcels-by-number-cell-do1Number-101"]').text()).toBe('')
+    expect(parcelsBnSortBy.value).toEqual([{ key: 'do1Number', order: 'desc' }])
+
+    parcelsBnSortBy.value = ['dTagComment']
+    await nextTick()
+    expect(parcelsBnSortBy.value).toEqual([{ key: 'id', order: 'asc' }])
   })
 
   it('shows alert when number is empty', async () => {

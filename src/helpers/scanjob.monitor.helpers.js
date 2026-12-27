@@ -2,6 +2,7 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
+import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { ozonRegisterColumnTitles } from '@/helpers/ozon.register.mapping.js'
 import { scanjobCheckStatusText } from '@/helpers/scanjob.check-status.helpers.js'
 import { wbrRegisterColumnTitles } from '@/helpers/wbr.register.mapping.js'
@@ -103,6 +104,15 @@ export function scanjobMonitorLocation(scanjobId, mode) {
     name: mode === scanjobMonitorMode.Lookup ? 'scanjob-monitor-lookup' : 'scanjob-monitor-register',
     params: { id: scanjobId }
   }
+}
+
+export async function navigateToScanjobMonitor(router, scanjobId, mode) {
+  const failure = await router.push(scanjobMonitorLocation(scanjobId, mode))
+  if (isNavigationFailure(failure, NavigationFailureType.cancelled | NavigationFailureType.duplicated)) {
+    // The monitor is already open, or another navigation has taken over.
+    return
+  }
+  if (failure) throw failure
 }
 
 export function supportsLookupMonitor(job) {

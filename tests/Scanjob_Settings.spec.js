@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { ref } from 'vue'
+import { createMemoryHistory, createRouter, isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import { createPinia, setActivePinia } from 'pinia'
 import ScanjobSettings from '@/dialogs/Scanjob_Settings.vue'
@@ -105,6 +106,7 @@ vi.mock('@/stores/scanjobs.store.js', () => ({
     ops: mockOps,
     ensureOpsLoaded,
     getById,
+    readJob: getById,
     create,
     update,
     start,
@@ -786,6 +788,137 @@ describe('Scanjob_Settings.vue', () => {
         expect(update).not.toHaveBeenCalled()
         expect(finish).not.toHaveBeenCalled()
       }
+    })
+
+    async function openSort() {
+      getById.mockResolvedValue({ ...mockScanjob, operation: 15, allowFinish: true })
+      const wrapper = mountComponent({ mode: 'edit', scanjobId: 11 })
+      await resolveAll()
+      getFinishOptions.mockResolvedValueOnce({ canMarkUnscannedAsNotFound: true, targetRegisterStatus: null, canVerifyRedZone: true })
+      confirmMock.mockImplementationOnce(async ({ contentComponentProps: props }) => {
+        props.onChange('verifyRedZone', true)
+        return true
+      })
+      return wrapper
+    }
+
+    it.each([
+      ['empty', 'Сортировка завершена. Нет изъятий для проверки.'],
+      ['unavailable', 'Сортировка завершена. Не удалось запустить проверку изъятий.'],
+      ['unconfirmed', 'Запуск проверки изъятий не подтверждён'],
+      ['started', 'Запуск проверки изъятий не подтверждён']
+    ])('keeps sorting complete when verification returns %s without an ID', async (outcome, text) => {
+      const wrapper = await openSort()
+      finish.mockResolvedValueOnce({ outcome })
+      getById.mockResolvedValueOnce({ ...mockScanjob, status: 20, allowFinish: false })
+      await wrapper.vm.$.setupState.finishScanjob()
+      await resolveAll()
+      expect(update).toHaveBeenCalledBefore(finish)
+      expect(finish).toHaveBeenCalledExactlyOnceWith(11, {
+        markUnscannedAsNotFound: true, updateRegisterStatus: false, verifyRedZone: true
+      })
+      expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain(text)
+      expect(wrapper.get('[data-testid="scanjob-finish-action"]').element.disabled).toBe(true)
+      expect(routerPush).not.toHaveBeenCalled()
+    })
+
+    it.each(['duplicated', 'cancelled', 'aborted'])('handles a %s Lookup navigation after sorting', async kind => {
+      const wrapper = await openSort()
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: ['/jobs', '/lookup'].map(path => ({ path, component: {} }))
+      })
+      await router.push(kind === 'duplicated' ? '/lookup' : '/jobs')
+      if (kind === 'aborted') router.beforeEach(() => false)
+      const pending = router.push('/lookup')
+      if (kind === 'cancelled') await router.push('/jobs')
+      const failure = await pending
+      expect(isNavigationFailure(failure, NavigationFailureType[kind])).toBe(true)
+
+      finish.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 92 })
+      routerPush.mockResolvedValueOnce(failure)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        await wrapper.vm.$.setupState.finishScanjob()
+        await resolveAll()
+        expect(routerPush).toHaveBeenCalledExactlyOnceWith({ name: 'scanjob-monitor-lookup', params: { id: 92 } })
+        const region = wrapper.find('[data-testid="page-alert-region"]')
+        if (kind === 'aborted') {
+          expect(region.text()).toContain('Задание №92 запущено, но открыть его не удалось')
+          expect(log).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure)
+        } else {
+          expect(region.exists()).toBe(false)
+          expect(log).not.toHaveBeenCalled()
+        }
+      } finally {
+        log.mockRestore()
+      }
+    })
+
+    it.each(['navigation', 'refresh', 'response'])('preserves the verification result on %s failure', async stage => {
+      const wrapper = await openSort()
+      const error = new Error('Injected failure')
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        if (stage === 'response') finish.mockRejectedValueOnce(error)
+        else if (stage === 'refresh') {
+          finish.mockResolvedValueOnce({ outcome: 'empty' })
+          getById.mockRejectedValueOnce(error)
+        } else {
+          finish.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 92 })
+          routerPush.mockRejectedValueOnce(error)
+        }
+        await wrapper.vm.$.setupState.finishScanjob()
+        await resolveAll()
+        const text = wrapper.get('[data-testid="page-alert-region"]').text()
+        if (stage === 'navigation') {
+          expect(routerPush).toHaveBeenCalledExactlyOnceWith({ name: 'scanjob-monitor-lookup', params: { id: 92 } })
+          expect(text).toContain('Задание №92 запущено, но открыть его не удалось')
+        } else {
+          expect(routerPush).not.toHaveBeenCalled()
+          expect(text).toContain(stage === 'response' ? 'Проверьте список заданий' :
+            'Нет изъятий для проверки. Не удалось обновить данные.')
+        }
+        expect(log).toHaveBeenCalledExactlyOnceWith(expect.any(String), error)
+        expect(finish).toHaveBeenCalledOnce()
+      } finally {
+        log.mockRestore()
+      }
+    })
+
+    it.each(['save', 'finish', 'refresh'])('ignores a late %s rejection after leaving settings', async stage => {
+      const wrapper = await openSort()
+      finish.mockResolvedValue({ outcome: 'empty' })
+      let rejectRequest
+      const request = { save: update, finish, refresh: getById }[stage]
+      request.mockImplementationOnce(() => new Promise((_, reject) => { rejectRequest = reject }))
+      const pending = wrapper.vm.$.setupState.finishScanjob()
+      await resolveAll()
+      wrapper.unmount()
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        rejectRequest(new Error('Connection lost'))
+        await pending
+        expect(routerPush).not.toHaveBeenCalled()
+        expect(alertError).not.toHaveBeenCalled()
+        expect(log).toHaveBeenCalledOnce()
+        if (stage === 'save') expect(finish).not.toHaveBeenCalled()
+      } finally {
+        log.mockRestore()
+      }
+    })
+
+    it('does not open the monitor after leaving settings', async () => {
+      const wrapper = await openSort()
+      let complete
+      finish.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+      const pending = wrapper.vm.$.setupState.finishScanjob()
+      await resolveAll()
+      wrapper.unmount()
+      complete({ outcome: 'started', lookupJobId: 98 })
+      await pending
+      expect(routerPush).not.toHaveBeenCalled()
+      expect(alertError).not.toHaveBeenCalled()
     })
 
     describe('read-only completion conflicts', () => {

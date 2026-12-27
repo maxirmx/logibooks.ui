@@ -705,11 +705,16 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     }
   }
 
+  // A completion refresh belongs to its editor, even if a different monitor opens during the request.
+  function readJob(id) {
+    return fetchWrapper.get(`${baseUrl}/${id}`)
+  }
+
   async function getById(id) {
     loading.value = true
     error.value = null
     try {
-      scanjob.value = await fetchWrapper.get(`${baseUrl}/${id}`)
+      scanjob.value = await readJob(id)
       return scanjob.value
     } catch (err) {
       error.value = err
@@ -729,11 +734,12 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     let refreshed = null
     if (Number(scanjob.value?.id) === numericId) {
       try {
-        refreshed = await fetchWrapper.get(`${baseUrl}/${numericId}`)
-        scanjob.value = refreshed
+        refreshed = await readJob(numericId)
       } catch (refreshError) {
-        scanjob.value = { ...scanjob.value, readOnly: true }
         reportError(refreshError, { context: 'scanjobs conflict refresh' })
+      }
+      if (Number(scanjob.value?.id) === numericId) {
+        scanjob.value = refreshed ?? { ...scanjob.value, readOnly: true }
       }
     }
     const index = items.value.findIndex((job) => Number(job.id) === numericId)
@@ -841,13 +847,14 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     }
   }
 
-  async function finish(id, { markUnscannedAsNotFound = true, updateRegisterStatus = true } = {}) {
+  async function finish(id, { markUnscannedAsNotFound = true, updateRegisterStatus = true, verifyRedZone = false } = {}) {
     loading.value = true
     error.value = null
     try {
       const query = new URLSearchParams({ markUnscannedAsNotFound, updateRegisterStatus })
-      await fetchWrapper.post(`${baseUrl}/${id}/finish?${query}`)
-      return true
+      if (verifyRedZone) query.set('verifyRedZone', 'true')
+      const result = await fetchWrapper.post(`${baseUrl}/${id}/finish?${query}`)
+      return verifyRedZone ? result : true
     } catch (err) {
       error.value = err
       await markScanJobReadOnly(id, err)
@@ -900,6 +907,7 @@ export const useScanjobsStore = defineStore('scanjobs', () => {
     monitorClosed,
     getAll,
     getById,
+    readJob,
     getInProgress,
     scanParcel,
     scanBox,

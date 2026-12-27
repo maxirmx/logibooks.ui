@@ -6,7 +6,7 @@ import { getCurrentScope, markRaw, reactive } from 'vue'
 import router from '@/router'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { reportError } from '@/helpers/error.helpers.js'
-import { scanjobMonitorLocation, scanjobMonitorMode } from '@/helpers/scanjob.monitor.helpers.js'
+import { navigateToScanjobMonitor, scanjobMonitorMode } from '@/helpers/scanjob.monitor.helpers.js'
 import ScanjobFinishConfirmationContent from '@/components/ScanjobFinishConfirmationContent.vue'
 
 export function useScanjobFinishConfirmation(store, confirm) {
@@ -89,8 +89,7 @@ export function useScanjobFinishConfirmation(store, confirm) {
     if (choices.verifyRedZone && result?.outcome === 'started' &&
         Number.isInteger(result.lookupJobId) && result.lookupJobId > 0) {
       try {
-        const failure = await router.push(scanjobMonitorLocation(result.lookupJobId, scanjobMonitorMode.Lookup))
-        if (failure) throw failure
+        await navigateToScanjobMonitor(router, result.lookupJobId, scanjobMonitorMode.Lookup)
       } catch (error) {
         reportError(error, { context: 'Opening red zone lookup' })
         if (current()) alerts.error(`Задание №${result.lookupJobId} запущено, но открыть его не удалось`)

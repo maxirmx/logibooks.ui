@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { ref } from 'vue'
+import { createMemoryHistory, createRouter, isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { createVuetify } from 'vuetify'
 import { createPinia, setActivePinia } from 'pinia'
 import ScanjobSettings from '@/dialogs/Scanjob_Settings.vue'
@@ -821,6 +822,39 @@ describe('Scanjob_Settings.vue', () => {
       expect(routerPush).not.toHaveBeenCalled()
     })
 
+    it.each(['duplicated', 'cancelled', 'aborted'])('handles a %s Lookup navigation after sorting', async kind => {
+      const wrapper = await openSort()
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: ['/jobs', '/lookup'].map(path => ({ path, component: {} }))
+      })
+      await router.push(kind === 'duplicated' ? '/lookup' : '/jobs')
+      if (kind === 'aborted') router.beforeEach(() => false)
+      const pending = router.push('/lookup')
+      if (kind === 'cancelled') await router.push('/jobs')
+      const failure = await pending
+      expect(isNavigationFailure(failure, NavigationFailureType[kind])).toBe(true)
+
+      finish.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 92 })
+      routerPush.mockResolvedValueOnce(failure)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        await wrapper.vm.$.setupState.finishScanjob()
+        await resolveAll()
+        expect(routerPush).toHaveBeenCalledExactlyOnceWith({ name: 'scanjob-monitor-lookup', params: { id: 92 } })
+        const region = wrapper.find('[data-testid="page-alert-region"]')
+        if (kind === 'aborted') {
+          expect(region.text()).toContain('Задание №92 запущено, но открыть его не удалось')
+          expect(log).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure)
+        } else {
+          expect(region.exists()).toBe(false)
+          expect(log).not.toHaveBeenCalled()
+        }
+      } finally {
+        log.mockRestore()
+      }
+    })
+
     it.each(['navigation', 'refresh', 'response'])('preserves the verification result on %s failure', async stage => {
       const wrapper = await openSort()
       const error = new Error('Injected failure')
@@ -832,7 +866,7 @@ describe('Scanjob_Settings.vue', () => {
           getById.mockRejectedValueOnce(error)
         } else {
           finish.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 92 })
-          routerPush.mockResolvedValueOnce(error)
+          routerPush.mockRejectedValueOnce(error)
         }
         await wrapper.vm.$.setupState.finishScanjob()
         await resolveAll()

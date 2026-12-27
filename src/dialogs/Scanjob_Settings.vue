@@ -66,7 +66,7 @@ const parcelStatusesStore = useParcelStatusesStore()
 const alertStore = useAlertStore()
 const authStore = useAuthStore()
 const confirm = useAppConfirm()
-const finishConfirmation = useScanjobFinishConfirmation(scanJobsStore.getFinishOptions, confirm)
+const finishConfirmation = useScanjobFinishConfirmation(scanJobsStore, confirm)
 const { ops } = storeToRefs(scanJobsStore)
 const { companies } = storeToRefs(companiesStore)
 
@@ -498,7 +498,7 @@ function handleReadOnlyConflict(error) {
 }
 
 // Save without redirecting, returns true on success
-async function saveScanjobQuiet() {
+async function saveScanjobQuiet(current) {
   if (readOnly.value) {
     alertStore.error('Изменения запрещены для выбранного реестра')
     return false
@@ -557,6 +557,7 @@ async function saveScanjobQuiet() {
       await scanJobsStore.create(payload)
     } else {
       await scanJobsStore.update(props.scanjobId, payload)
+      if (current && !current()) return false
       currentScanjob.value = {
         ...currentScanjob.value, ...payload,
         lookupParcelIds: payload.lookupParcelIds ?? [],
@@ -565,7 +566,8 @@ async function saveScanjobQuiet() {
     }
     return true
   } catch (error) {
-    reportSaveError(error)
+    if (current && !current()) reportError(error, { context: 'Saving a previous scan job before completion' })
+    else reportSaveError(error)
     return false
   }
 }
@@ -607,10 +609,14 @@ function cancel() {
   router.back()
 }
 
-async function refreshScanjobStatus() {
+async function refreshScanjobStatus(current) {
   if (!props.scanjobId) return
-  const updated = await scanJobsStore.getById(props.scanjobId)
+  const updated = current
+    ? await scanJobsStore.readJob(props.scanjobId)
+    : await scanJobsStore.getById(props.scanjobId)
+  if (current && !current()) return
   if (!updated) {
+    if (current) throw new Error('Missing completed scan job after refresh')
     alertStore.error('Не удалось обновить задание на сканирование')
     return
   }
@@ -665,33 +671,18 @@ async function pauseScanjob() {
 async function finishScanjob() {
   if (settingsBusy.value || isCreate.value || readOnly.value) return
   runningAction.value = true
-  let completed = false
   try {
-    const choices = await finishConfirmation.request({
+    await finishConfirmation.finish({
       id: props.scanjobId,
       name: name.value || currentScanjob.value?.name || props.scanjobId,
       operation: Number(operation.value)
+    }, {
+      beforeFinish: saveScanjobQuiet,
+      markCompleted,
+      refresh: refreshScanjobStatus,
+      isCurrent: id => id === props.scanjobId,
+      handleReadOnlyConflict
     })
-    if (!choices) return
-    const saved = await saveScanjobQuiet()
-    if (!saved) return
-    await scanJobsStore.finish(props.scanjobId, choices)
-    completed = true
-    finishConfirmation.reset()
-    markCompleted()
-    await refreshScanjobStatus()
-  } catch (error) {
-    if (completed) {
-      alertStore.error('Задание завершено, но не удалось обновить данные. Обновите страницу.')
-    } else if (handleReadOnlyConflict(error)) {
-      return
-    } else if (error.status === 403 || error.message?.includes('403')) {
-      alertStore.error('Нет прав для завершения сканирования')
-    } else if (error.status === 404 || error.message?.includes('404')) {
-      alertStore.error('Задание на сканирование не найдено')
-    } else {
-      alertStore.error(error, { fallback: 'Ошибка при завершении сканирования' })
-    }
   } finally {
     runningAction.value = false
   }

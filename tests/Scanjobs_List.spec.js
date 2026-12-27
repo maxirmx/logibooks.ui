@@ -663,6 +663,24 @@ describe('Scanjobs_List.vue', () => {
 
 
   describe('independent completion workflow', () => {
+    it('opens Lookup by default for an eligible Sort even with the boxes preference', async () => {
+      const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
+      await flushPromises()
+      getAllScanjobs.mockClear()
+      getFinishOptions.mockResolvedValueOnce({ canMarkUnscannedAsNotFound: false, targetRegisterStatus: null, canVerifyRedZone: true })
+      confirmMock.mockResolvedValueOnce(true)
+      finishScanjobFn.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 71 })
+      const job = { id: 1, name: 'Сортировка', operation: 15 }
+      await wrapper.vm.finishScanjob(job)
+      expect(finishScanjobFn).toHaveBeenCalledWith(1, {
+        markUnscannedAsNotFound: false, updateRegisterStatus: false, verifyRedZone: true
+      })
+      expect(job.allowFinish).toBe(false)
+      expect(mockPush).toHaveBeenCalledExactlyOnceWith({ name: 'scanjob-monitor-lookup', params: { id: 71 } })
+      expect(getAllScanjobs).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
     it.each([
       false
     ])('uses simple confirmation from the list, accepted: %s', async (accepted) => {
@@ -675,6 +693,24 @@ describe('Scanjobs_List.vue', () => {
       expect(confirmMock.mock.calls[0][0]).not.toHaveProperty('contentComponent')
       if (accepted) expect(finishScanjobFn).toHaveBeenCalledWith(1, { markUnscannedAsNotFound: false, updateRegisterStatus: false })
       else expect(finishScanjobFn).not.toHaveBeenCalled()
+    })
+
+    it('preserves «Не проверять» when retrying a failed Sort completion', async () => {
+      const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
+      const job = { id: 1, name: 'Сортировка', operation: 15 }
+      getFinishOptions.mockResolvedValue({ canMarkUnscannedAsNotFound: false, targetRegisterStatus: null, canVerifyRedZone: true })
+      confirmMock.mockImplementationOnce(async ({ contentComponentProps }) => {
+        contentComponentProps.onChange('verifyRedZone', false)
+        return true
+      }).mockResolvedValueOnce(true)
+      finishScanjobFn.mockRejectedValueOnce(Object.assign(new Error('Нет доступа'), { status: 403 })).mockResolvedValueOnce(true)
+      await wrapper.vm.finishScanjob(job)
+      expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Нет прав для завершения')
+      await wrapper.vm.finishScanjob(job)
+      const choices = { markUnscannedAsNotFound: false, updateRegisterStatus: false, verifyRedZone: false }
+      expect(finishScanjobFn.mock.calls).toEqual([[1, choices], [1, choices]])
+      expect(mockPush).not.toHaveBeenCalled()
+      wrapper.unmount()
     })
 
     it('retains both disabled choices when a failed completion is retried', async () => {

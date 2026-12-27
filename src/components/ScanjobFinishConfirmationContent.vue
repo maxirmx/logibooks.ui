@@ -3,35 +3,46 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   options: { type: Object, required: true },
   choices: { type: Object, required: true }
 })
 defineEmits(['change'])
+
+const groups = computed(() => {
+  const { canMarkUnscannedAsNotFound, targetRegisterStatus, canVerifyRedZone } = props.options
+  return [
+    canMarkUnscannedAsNotFound && {
+      field: 'markUnscannedAsNotFound', name: 'finishUnscannedParcels',
+      labelId: 'finish-parcels-label', title: 'Неотсканированные посылки:',
+      yes: 'Отметить как ненайденные', no: 'Не отмечать'
+    },
+    targetRegisterStatus && {
+      field: 'updateRegisterStatus', name: 'finishRegisterStatus',
+      labelId: 'finish-register-label', title: 'Статус реестра:',
+      yes: `Изменить на «${targetRegisterStatus.title}»`, no: 'Не изменять'
+    },
+    canVerifyRedZone && {
+      field: 'verifyRedZone', name: 'finishVerifyRedZone',
+      labelId: 'finish-verification-label', title: 'Изъятия:',
+      yes: 'Проверить', no: 'Не проверять'
+    }
+  ].filter(Boolean)
+})
 </script>
 
 <template>
-  <div v-if="options.canMarkUnscannedAsNotFound" class="form-group-0" role="group" aria-labelledby="finish-parcels-label">
-    <div id="finish-parcels-label" class="label-0">Неотсканированные посылки:</div>
+  <div v-for="group in groups" :key="group.field" class="form-group-0" role="group" :aria-labelledby="group.labelId">
+    <div :id="group.labelId" class="label-0">{{ group.title }}</div>
     <div class="radio-group">
-      <label v-for="mark in [true, false]" :key="String(mark)" class="radio-styled">
-        <input type="radio" name="finishUnscannedParcels" :value="String(mark)"
-          :checked="choices.markUnscannedAsNotFound === mark"
-          @change="$emit('change', 'markUnscannedAsNotFound', mark)" />
+      <label v-for="value in [true, false]" :key="String(value)" class="radio-styled">
+        <input type="radio" :name="group.name" :value="String(value)"
+          :checked="choices[group.field] === value"
+          @change="$emit('change', group.field, value)" />
         <span class="radio-mark"></span>
-        {{ mark ? 'Отметить как ненайденные' : 'Не отмечать' }}
-      </label>
-    </div>
-  </div>
-  <div v-if="options.targetRegisterStatus" class="form-group-0" role="group" aria-labelledby="finish-register-label">
-    <div id="finish-register-label" class="label-0">Статус реестра:</div>
-    <div class="radio-group">
-      <label v-for="update in [true, false]" :key="String(update)" class="radio-styled">
-        <input type="radio" name="finishRegisterStatus" :value="String(update)"
-          :checked="choices.updateRegisterStatus === update"
-          @change="$emit('change', 'updateRegisterStatus', update)" />
-        <span class="radio-mark"></span>
-        {{ update ? `Изменить на «${options.targetRegisterStatus.title}»` : 'Не изменять' }}
+        {{ value ? group.yes : group.no }}
       </label>
     </div>
   </div>

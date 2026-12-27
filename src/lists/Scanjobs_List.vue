@@ -6,7 +6,6 @@
 import DataTablePaginationFooter from '@/components/DataTablePaginationFooter.vue'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import router from '@/router'
 import { storeToRefs } from 'pinia'
 import { useScanjobsStore } from '@/stores/scanjobs.store.js'
@@ -22,7 +21,7 @@ import { itemsPerPageOptions } from '@/helpers/items.per.page.js'
 import { useDebouncedFilterSync } from '@/composables/useDebouncedFilterSync.js'
 import { mdiMagnify } from '@mdi/js'
 import { getErrorMessage, reportError } from '@/helpers/error.helpers.js'
-import { scanjobMonitorLocation, scanjobMonitorMode, supportsLookupMonitor } from '@/helpers/scanjob.monitor.helpers.js'
+import { navigateToScanjobMonitor, scanjobMonitorMode, supportsLookupMonitor } from '@/helpers/scanjob.monitor.helpers.js'
 
 import RegisterInvoiceCell from '@/components/RegisterInvoiceCell.vue'
 import SenderRecipientCell from '@/components/SenderRecipientCell.vue'
@@ -36,7 +35,7 @@ const companiesStore = useCompaniesStore()
 const authStore = useAuthStore()
 const alertStore = useAlertStore()
 const confirm = useAppConfirm()
-const finishConfirmation = useScanjobFinishConfirmation(scanJobsStore.getFinishOptions, confirm)
+const finishConfirmation = useScanjobFinishConfirmation(scanJobsStore, confirm)
 
 const { items, loading, ops, totalCount } = storeToRefs(scanJobsStore)
 const { companies } = storeToRefs(companiesStore)
@@ -81,12 +80,7 @@ function openEditDialog(scanJob) {
 async function openScanjobMonitor(scanJob) {
   const mode = supportsLookupMonitor(scanJob) ? authStore.scanjobmonitor_mode : scanjobMonitorMode.Boxes
   try {
-    const failure = await router.push(scanjobMonitorLocation(scanJob.id, mode))
-    if (isNavigationFailure(failure, NavigationFailureType.cancelled | NavigationFailureType.duplicated)) {
-      // The monitor is already open, or another navigation is in progress.
-      return
-    }
-    if (failure) throw failure
+    await navigateToScanjobMonitor(router, scanJob.id, mode)
   } catch (error) {
     const message = 'Не удалось открыть монитор сканирования'
     reportError(error, { context: message })
@@ -166,25 +160,11 @@ async function pauseScanjob(scanJob) {
 async function finishScanjob(scanJob) {
   if (runningAction.value || scanJob?.readOnly) return
   runningAction.value = true
-  let completed = false
   try {
-    const choices = await finishConfirmation.request(scanJob)
-    if (!choices) return
-    await scanJobsStore.finish(scanJob.id, choices)
-    completed = true
-    finishConfirmation.reset()
-    Object.assign(scanJob, { status: 20, allowStart: false, allowPause: false, allowFinish: false })
-    await loadScanjobs()
-  } catch (error) {
-    if (completed) {
-      alertStore.error('Задание завершено, но не удалось обновить данные. Обновите страницу.')
-    } else if (error.status === 403 || error.message?.includes('403')) {
-      alertStore.error('Нет прав для завершения сканирования')
-    } else if (error.status === 404 || error.message?.includes('404')) {
-      alertStore.error('Задание на сканирование не найдено')
-    } else {
-      alertStore.error(error, { fallback: 'Ошибка при завершении сканирования' })
-    }
+    await finishConfirmation.finish(scanJob, {
+      markCompleted: () => Object.assign(scanJob, { status: 20, allowStart: false, allowPause: false, allowFinish: false }),
+      refresh: loadScanjobs
+    })
   } finally {
     runningAction.value = false
   }

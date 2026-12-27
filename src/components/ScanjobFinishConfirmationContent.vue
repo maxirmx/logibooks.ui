@@ -35,4 +35,9 @@ defineEmits(['change'])
       </label>
     </div>
   </div>
+  <div v-if="options.canVerifyRedZone" class="form-group-0">
+    <input id="verifyRedZone" type="checkbox" class="checkbox checkbox-styled"
+      :checked="choices.verifyRedZone" @change="$emit('change', 'verifyRedZone', $event.target.checked)" />
+    <label for="verifyRedZone">Проверка изъятий</label>
+  </div>
 </template>

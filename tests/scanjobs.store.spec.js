@@ -199,6 +199,49 @@ describe('scanjobs store', () => {
   })
 
   describe('getById', () => {
+    it('does not publish a late completion refresh over the active monitor', async () => {
+      const store = useScanjobsStore()
+      let complete
+      fetchWrapper.get.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+      const pending = store.readJob(11)
+      const active = { id: 22, registerId: 83 }
+      fetchWrapper.get.mockResolvedValueOnce(active)
+      await store.getById(22)
+      complete({ id: 11, status: 20 })
+      expect(await pending).toEqual({ id: 11, status: 20 })
+      expect(store.scanjob).toEqual(active)
+      const failure = new Error('Refresh failed')
+      fetchWrapper.get.mockRejectedValueOnce(failure)
+      await expect(store.readJob(11)).rejects.toBe(failure)
+      expect(store.error).toBeNull()
+      expect(store.scanjob).toEqual(active)
+    })
+
+    it.each([true, false])('keeps the active job when an old conflict refresh finishes, success: %s', async success => {
+      const store = useScanjobsStore()
+      store.scanjob = { id: 11 }
+      store.items = [{ id: 11 }]
+      const conflict = Object.assign(new Error('Изменения запрещены'), { status: 409 })
+      fetchWrapper.post.mockRejectedValueOnce(conflict)
+      let complete
+      fetchWrapper.get.mockImplementationOnce(() => new Promise((resolve, reject) => {
+        complete = success ? resolve : reject
+      }))
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        const pending = store.finish(11, { verifyRedZone: true })
+        await vi.waitFor(() => expect(complete).toBeTypeOf('function'))
+        store.scanjob = { id: 22 }
+        complete(success ? { id: 11, readOnly: true } : new Error('Refresh failed'))
+        await expect(pending).rejects.toBe(conflict)
+        expect(store.scanjob).toEqual({ id: 22 })
+        expect(store.items[0].readOnly).toBe(true)
+        expect(log).toHaveBeenCalledTimes(success ? 0 : 1)
+      } finally {
+        log.mockRestore()
+      }
+    })
+
     it('preserves previous scanjob value on fetch error', async () => {
       const error = new Error('Not found')
       fetchWrapper.get.mockResolvedValueOnce(mockScanjob).mockRejectedValueOnce(error)
@@ -411,6 +454,18 @@ describe('scanjobs store', () => {
   })
 
   describe('finish', () => {
+    it('requests verification explicitly, returns the outcome and propagates transport errors', async () => {
+      const result = { outcome: 'started', lookupJobId: 81 }
+      const error = new Error('Connection lost')
+      fetchWrapper.post.mockResolvedValueOnce(result).mockRejectedValueOnce(error)
+      const store = useScanjobsStore()
+      expect(await store.finish(17, { verifyRedZone: true })).toEqual(result)
+      expect(fetchWrapper.post).toHaveBeenCalledWith(
+        `${apiUrl}/scanjobs/17/finish?markUnscannedAsNotFound=true&updateRegisterStatus=true&verifyRedZone=true`)
+      await expect(store.finish(17, { verifyRedZone: true })).rejects.toBe(error)
+      expect(store.error).toEqual(error)
+    })
+
     it('handles finish error 404 Not Found', async () => {
       const error = new Error('404 Not Found')
       fetchWrapper.post.mockRejectedValue(error)

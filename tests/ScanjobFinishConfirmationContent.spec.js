@@ -20,6 +20,17 @@ function render(options = { canMarkUnscannedAsNotFound: true, targetRegisterStat
 }
 
 describe('completion radio groups', () => {
+  it('only offers the optional verification when enabled and works without radio groups', async () => {
+    expect(render().find('#verifyRedZone').exists()).toBe(false)
+    const wrapper = render({ canVerifyRedZone: true, targetRegisterStatus: null })
+    expect(wrapper.text()).toBe('Проверка изъятий')
+    const checkbox = wrapper.get('#verifyRedZone')
+    expect(checkbox.element.checked).toBe(false)
+    await checkbox.setValue(true)
+    await checkbox.setValue(false)
+    expect(wrapper.emitted('change')).toEqual([['verifyRedZone', true], ['verifyRedZone', false]])
+  })
+
   it('renders the configured status and independently operates both real radio groups', async () => {
     const wrapper = render()
     const mark = wrapper.findAll('input[name="finishUnscannedParcels"]')

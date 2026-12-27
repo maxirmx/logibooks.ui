@@ -663,6 +663,28 @@ describe('Scanjobs_List.vue', () => {
 
 
   describe('independent completion workflow', () => {
+    it('opens the new Lookup directly even with the boxes preference and no other options', async () => {
+      const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
+      await flushPromises()
+      getAllScanjobs.mockClear()
+      getFinishOptions.mockResolvedValueOnce({ canMarkUnscannedAsNotFound: false, targetRegisterStatus: null, canVerifyRedZone: true })
+      confirmMock.mockImplementationOnce(async ({ contentComponentProps: props }) => {
+        expect(props.choices.verifyRedZone).toBe(false)
+        props.onChange('verifyRedZone', true)
+        return true
+      })
+      finishScanjobFn.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 71 })
+      const job = { id: 1, name: 'Сортировка', operation: 15 }
+      await wrapper.vm.finishScanjob(job)
+      expect(finishScanjobFn).toHaveBeenCalledWith(1, {
+        markUnscannedAsNotFound: false, updateRegisterStatus: false, verifyRedZone: true
+      })
+      expect(job.allowFinish).toBe(false)
+      expect(mockPush).toHaveBeenCalledExactlyOnceWith({ name: 'scanjob-monitor-lookup', params: { id: 71 } })
+      expect(getAllScanjobs).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
     it.each([
       false
     ])('uses simple confirmation from the list, accepted: %s', async (accepted) => {

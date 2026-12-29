@@ -37,8 +37,6 @@ import {
   createCheckStatusFilterOptions
 } from '@/helpers/check.status.code.js'
 import { formatPrice } from '@/helpers/number.formatters.js'
-import { getErrorMessage } from '@/helpers/error.helpers.js'
-import { canChangeParcelWeights } from '@/helpers/weight.correction.helpers.js'
 import { ensureHttps } from '@/helpers/url.helpers.js'
 import {
   isImportCustomsProcedure,
@@ -67,14 +65,12 @@ import ParcelStatusLabel from '@/components/ParcelStatusLabel.vue'
 import CorrectedWeightDisplay from '@/components/CorrectedWeightDisplay.vue'
 import PassportCheckStatusIndicator from '@/components/PassportCheckStatusIndicator.vue'
 import ActionButton from '@/components/ActionButton.vue'
-import { EXCEL_ARCHIVE_FILE_ACCEPT, openExcelFilePicker, resetExcelFileInput } from '@/helpers/excel.file.helpers.js'
+import RegisterWeightUpdate from '@/l2/RegisterWeightUpdate.vue'
 import RegisterHeaderActionsBar from '@/components/RegisterHeaderActionsBar.vue'
 import FeacnCodeSelector from '@/components/FeacnCodeSelector.vue'
 import FeacnCodeCurrent from '@/components/FeacnCodeCurrent.vue'
 import ParcelNumberExt from '@/components/ParcelNumberExt.vue'
 import RegisterActionsDialogs from '@/l2/RegisterActionsDialogs.vue'
-import ActionDialog from '@/l2/ActionDialog.vue'
-import ErrorDialog from '@/l2/ErrorDialog.vue'
 import AssignTnvedDialog from '@/l2/AssignTnvedDialog.vue'
 import ParcelStatusBulkChangeDialog from '@/l2/ParcelStatusBulkChangeDialog.vue'
 import PaginationFooter from '@/components/PaginationFooter.vue'
@@ -82,7 +78,6 @@ import ParcelFilterSelectors from '@/components/ParcelFilterSelectors.vue'
 import { useDebouncedFilterSync } from '@/composables/useDebouncedFilterSync.js'
 import { useParcelSelectionRestore } from '@/composables/useParcelSelectionRestore.js'
 import { useParcelMultiSelect } from '@/composables/useParcelMultiSelect.js'
-import { useActionDialog } from '@/composables/useActionDialog.js'
 
 const props = defineProps({
   registerId: { type: Number, required: true }
@@ -173,99 +168,9 @@ const showAssignTnvedDialog = ref(false)
 const showParcelStatusBulkDialog = ref(false)
 const bulkStatusProgressVisible = ref(false)
 const assignTnvedProgressVisible = ref(false)
-const weightUpdateFileInput = ref(null)
-const weightChangesAllowed = computed(() => canChangeParcelWeights(registersStore.item))
-const weightUpdateErrorDialog = ref({
-  show: false,
-  title: '',
-  message: '',
-  missingHeaders: [],
-  missingColumns: []
-})
-const {
-  actionDialogState: weightUpdateActionDialogState,
-  showActionDialog: showWeightUpdateActionDialog,
-  hideActionDialog: hideWeightUpdateActionDialog
-} = useActionDialog()
 
 async function handleParcelStatusBulkUpdated() {
   await loadParcelsWrapper()
-}
-
-function openWeightUpdateFileDialog() {
-  if (
-    !authStore.isSrLogistPlus ||
-    registersStore.item?.readOnly === true ||
-    !weightChangesAllowed.value ||
-    runningAction.value ||
-    loading.value ||
-    isInitializing.value
-  ) {
-    return
-  }
-
-  openExcelFilePicker(weightUpdateFileInput.value)
-}
-
-function hideWeightUpdateError() {
-  weightUpdateErrorDialog.value.show = false
-}
-
-function showWeightUpdateError(error) {
-  const payload = error?.data ?? error
-  weightUpdateErrorDialog.value = {
-    show: true,
-    title: 'Ошибка обновления посылок',
-    message:
-      payload?.errMsg ||
-      getErrorMessage(error, 'Не удалось обновить вес посылок из файла реестра'),
-    missingHeaders: payload?.missingHeaders || [],
-    missingColumns: payload?.missingColumns || []
-  }
-}
-
-async function onWeightUpdateFileSelected(event) {
-  const input = event?.target
-  const file = input?.files?.[0]
-  if (
-    !file ||
-    !authStore.isSrLogistPlus ||
-    registersStore.item?.readOnly === true ||
-    !weightChangesAllowed.value ||
-    runningAction.value ||
-    loading.value ||
-    isInitializing.value
-  ) {
-    resetExcelFileInput(input)
-    return
-  }
-
-  runningAction.value = true
-  showWeightUpdateActionDialog('update-register-weights')
-  try {
-    const result = await registersStore.updateWeightsFromFile(props.registerId, file)
-    if (!isComponentMounted.value) return
-
-    if (result?.success === false) {
-      showWeightUpdateError(result)
-      return
-    }
-
-    try {
-      await fetchRegister()
-    } catch (error) {
-      alertStore.error(error, { fallback: 'Веса обновлены, но не удалось обновить реестр' })
-      return
-    }
-
-    await loadParcelsWrapper()
-  } catch (error) {
-    if (isComponentMounted.value) showWeightUpdateError(error)
-  } finally {
-    resetExcelFileInput(input)
-    hideWeightUpdateActionDialog()
-    runningAction.value = false
-  }
 }
 
 const maxPage = computed(() =>
@@ -299,6 +204,7 @@ const pageOptions = computed(() => buildPageOptions(maxPage.value, parcels_page.
 
 const registerLoading = computed(() => Boolean(registersStore.item?.loading))
 const runningAction = ref(false)
+const weightUpdate = ref(null)
 const isInitializing = ref(true)
 const parcelsLoaded = useListPageBounds(parcels_page, maxPage,
   () => !loading.value && !isInitializing.value && !unref(parcelsStore.error),
@@ -682,9 +588,10 @@ function getGenericTemplateHeaders() {
         :disabled="generalActionsDisabled"
         :mutation-disabled="registersStore.item?.readOnly === true"
         :loading="runningAction || loading || isInitializing"
-        :progress-dialog-visible="validationState?.show || actionDialogState?.show || bulkStatusProgressVisible || assignTnvedProgressVisible || weightUpdateActionDialogState.show"
+        :progress-dialog-visible="validationState?.show || actionDialogState?.show || bulkStatusProgressVisible || assignTnvedProgressVisible || weightUpdate?.progressVisible"
         :show-passport-check="showPassportVerification"
         :show-weight-update="true"
+        @update-weights-from-file="weightUpdate.open()"
         @validate-sw="validateRegisterSwHeader"
         @validate-sw-ex="validateRegisterSwHeaderEx"
         @validate-fc="validateRegisterFcHeader"
@@ -701,20 +608,16 @@ function getGenericTemplateHeaders() {
         @check-passports="checkPassportsHeader"
         @finish-passport-check="finishPassportCheckHeader"
         @bulk-change-parcel-status="showParcelStatusBulkDialog = true"
-        @update-weights-from-file="openWeightUpdateFileDialog"
         @freeze-check-status="freezeCheckStatusAndRefetch"
         @freeze-tnved-order="freezeTnVedOrderAndRefetch"
         @close="closeList"
       />
     </div>
-    <input
-      v-if="authStore.isSrLogistPlus"
-      ref="weightUpdateFileInput"
-      type="file"
-      :accept="EXCEL_ARCHIVE_FILE_ACCEPT"
-      data-testid="ozon-weight-update-file-input"
-      style="display: none"
-      @change="onWeightUpdateFileSelected"
+    <RegisterWeightUpdate
+      ref="weightUpdate"
+      :register-id="props.registerId"
+      :disabled="generalActionsDisabled || runningAction || loading || isInitializing"
+      @running="runningAction = $event"
     />
     <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />
@@ -1037,15 +940,6 @@ function getGenericTemplateHeaders() {
       @update:show="showParcelStatusBulkDialog = $event"
       @progress-visible="bulkStatusProgressVisible = $event"
       @updated="handleParcelStatusBulkUpdated"
-    />
-    <ActionDialog :action-dialog="weightUpdateActionDialogState" />
-    <ErrorDialog
-      :show="weightUpdateErrorDialog.show"
-      :title="weightUpdateErrorDialog.title"
-      :message="weightUpdateErrorDialog.message"
-      :missing-headers="weightUpdateErrorDialog.missingHeaders"
-      :missing-columns="weightUpdateErrorDialog.missingColumns"
-      @close="hideWeightUpdateError"
     />
   </div>
 </template>

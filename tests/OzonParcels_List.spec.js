@@ -271,6 +271,16 @@ const globalStubs = {
 describe('OzonParcels_List.vue – multi-select', () => {
   let wrapper
 
+  async function selectWeights({ target }) {
+    const input = wrapper.get('[data-testid="register-weight-update-file-input"]')
+    Object.defineProperty(input.element, 'files', { configurable: true, value: target.files })
+    Object.defineProperty(input.element, 'value', {
+      configurable: true, get: () => target.value, set: value => { target.value = value }
+    })
+    await input.trigger('change')
+    await resolveAll()
+  }
+
   beforeEach(async () => {
     vi.clearAllMocks()
     mockBulkAssignTnved.mockResolvedValue(true)
@@ -355,7 +365,7 @@ describe('OzonParcels_List.vue – multi-select', () => {
   })
 
   it('opens the register file picker directly from the header', async () => {
-    const input = wrapper.get('[data-testid="ozon-weight-update-file-input"]')
+    const input = wrapper.get('[data-testid="register-weight-update-file-input"]')
     const click = vi.spyOn(input.element, 'click').mockImplementation(() => {})
 
     await wrapper.get('[data-testid="register-header-actions"]').trigger('click')
@@ -380,7 +390,7 @@ describe('OzonParcels_List.vue – multi-select', () => {
     const file = new File(['data'], 'duplicate-weights.xlsx')
     const input = { files: [file], value: file.name }
 
-    await wrapper.vm.onWeightUpdateFileSelected({ target: input })
+    await selectWeights({ target: input })
     await wrapper.vm.$nextTick()
 
     expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(message)
@@ -392,7 +402,7 @@ describe('OzonParcels_List.vue – multi-select', () => {
 
     await wrapper.findComponent({ name: 'ErrorDialog' }).get('button').trigger('click')
     const retryInput = { files: [file], value: file.name }
-    await wrapper.vm.onWeightUpdateFileSelected({ target: retryInput })
+    await selectWeights({ target: retryInput })
     expect(mockUpdateWeightsFromFile).toHaveBeenCalledTimes(2)
     expect(retryInput.value).toBe('')
     expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(message)
@@ -412,7 +422,7 @@ describe('OzonParcels_List.vue – multi-select', () => {
     })
     mockUpdateWeightsFromFile.mockRejectedValueOnce(error)
 
-    await wrapper.vm.onWeightUpdateFileSelected({ target: firstInput })
+    await selectWeights({ target: firstInput })
     await wrapper.vm.$nextTick()
 
     const errorDialog = wrapper.findComponent({ name: 'ErrorDialog' })
@@ -424,7 +434,7 @@ describe('OzonParcels_List.vue – multi-select', () => {
     expect(firstInput.value).toBe('')
 
     const retryInput = { files: [file], value: 'broken.xlsx' }
-    await wrapper.vm.onWeightUpdateFileSelected({ target: retryInput })
+    await selectWeights({ target: retryInput })
     expect(mockUpdateWeightsFromFile).toHaveBeenCalledTimes(2)
     expect(retryInput.value).toBe('')
   })
@@ -432,11 +442,11 @@ describe('OzonParcels_List.vue – multi-select', () => {
   it('blocks the file picker and upload for a read-only register', async () => {
     mockRegisterItem.value = { dealNumber: 'D-1', readOnly: true }
     await wrapper.vm.$nextTick()
-    const input = wrapper.get('[data-testid="ozon-weight-update-file-input"]')
+    const input = wrapper.get('[data-testid="register-weight-update-file-input"]')
     const click = vi.spyOn(input.element, 'click').mockImplementation(() => {})
 
     await wrapper.get('[data-testid="register-header-actions"]').trigger('click')
-    await wrapper.vm.onWeightUpdateFileSelected({
+    await selectWeights({
       target: { files: [new File(['data'], 'weights.xlsx')], value: 'weights.xlsx' }
     })
 

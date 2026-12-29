@@ -210,7 +210,7 @@ export const useParcelsStore = defineStore('parcels', () => {
   async function refreshVisibleDerived(registerId) {
     if (lastListRequest && Number(lastListRequest.registerId) === Number(registerId)) {
       const result = await getAll(registerId, { ...lastListRequest.options, updateStore: true })
-      if (responseProjectionMetadata.get(result).requestSequence !== listRequestSequence) return
+      if (!isCurrentListResponse(result)) return
       const current = items.value.find(row => Number(row.id) === Number(item.value?.id))
       if (current && (Object.hasOwn(current, 'customsFee') || Object.hasOwn(current, 'customsDuty'))) {
         item.value = { ...item.value, customsFee: current.customsFee, customsDuty: current.customsDuty,
@@ -325,6 +325,8 @@ export const useParcelsStore = defineStore('parcels', () => {
     const revision = projectionRevision
     lastListRequest = { registerId, options }
     const authStore = useAuthStore()
+    const accountId = authStore.user?.id
+    const ownsList = () => requestSequence === listRequestSequence && accountId === authStore.user?.id
     const requestedFilterId = authStore.parcels_filter_id
     const checkStatusWatermark = liveCheckStatusArrival
     if (updateStore) {
@@ -345,7 +347,7 @@ export const useParcelsStore = defineStore('parcels', () => {
       })
 
       const chargeSortAvailability = readCustomsChargeSortAvailability(registerId, showMarkedByPartner, response)
-      if (updateStore && requestSequence === listRequestSequence) {
+      if (updateStore && ownsList()) {
         items.value = responseItems
         customsChargeSortAvailability.value = chargeSortAvailability
         totalCount.value = response.pagination?.totalCount || 0
@@ -363,20 +365,20 @@ export const useParcelsStore = defineStore('parcels', () => {
         }
       }
       responseCheckStatusWatermarks.set(result, checkStatusWatermark)
-      responseProjectionMetadata.set(result, { revision, requestSequence, registerId, chargeSortAvailability })
+      responseProjectionMetadata.set(result, { revision, requestSequence, registerId, accountId, chargeSortAvailability })
       return result
     } catch (err) {
-      if (requestSequence === listRequestSequence && (err?.status ?? err?.response?.status) === 404 &&
+      if (ownsList() && (err?.status ?? err?.response?.status) === 404 &&
           requestedFilterId != null && authStore.parcels_filter_id === requestedFilterId) {
         const filterId = requestedFilterId
         try {
           await useParcelFiltersStore().getById(filterId)
         } catch (filterError) {
           if ((filterError?.status ?? filterError?.response?.status) !== 404) {
-            if (requestSequence === listRequestSequence) error.value = filterError
+            if (ownsList()) error.value = filterError
             throw filterError
           }
-          if (requestSequence === listRequestSequence && authStore.parcels_filter_id === filterId) {
+          if (ownsList() && authStore.parcels_filter_id === filterId) {
             const previousSelection = authStore.parcels_filter_id
             authStore.setParcelFilterId(null)
             if (previousSelection !== null && authStore.parcels_filter_id === null) {
@@ -387,7 +389,7 @@ export const useParcelsStore = defineStore('parcels', () => {
           }
         }
       }
-      if (requestSequence === listRequestSequence) error.value = err
+      if (ownsList()) error.value = err
       throw err
     } finally {
       if (updateStore && listLoadingRequestSequence === requestSequence) {
@@ -403,7 +405,8 @@ export const useParcelsStore = defineStore('parcels', () => {
   }
 
   function isCurrentListResponse(responseData) {
-    return responseProjectionMetadata.get(responseData)?.requestSequence === listRequestSequence
+    const metadata = responseProjectionMetadata.get(responseData)
+    return metadata?.requestSequence === listRequestSequence && metadata.accountId === useAuthStore().user?.id
   }
 
   function isCurrentListFailure(failure) {
@@ -413,7 +416,7 @@ export const useParcelsStore = defineStore('parcels', () => {
   function updateItems(responseData) {
     if (responseData) {
       const metadata = responseProjectionMetadata.get(responseData)
-      if (metadata && metadata.requestSequence !== listRequestSequence) return
+      if (metadata && !isCurrentListResponse(responseData)) return
       if (metadata) customsChargeSortAvailability.value = metadata.chargeSortAvailability
       const checkStatusWatermark =
         responseCheckStatusWatermarks.get(responseData) ?? liveCheckStatusArrival
@@ -485,7 +488,7 @@ export const useParcelsStore = defineStore('parcels', () => {
     seedFeacnInfo(result.feacnInfo)
     responseCheckStatusWatermarks.set(page, checkStatusWatermark)
     const chargeSortAvailability = readCustomsChargeSortAvailability(registerId, false, page)
-    responseProjectionMetadata.set(page, { revision, requestSequence: nextSequence, registerId, chargeSortAvailability })
+    responseProjectionMetadata.set(page, { revision, requestSequence: nextSequence, registerId, accountId, chargeSortAvailability })
     applyPage(page.pagination.currentPage)
     updateItems(page)
     return 'applied'

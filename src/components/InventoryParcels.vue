@@ -30,8 +30,8 @@ const parcelHeaders = [
   { title: 'ФИО', key: 'recipient', sortable: false },
   { title: 'Вес, кг', key: 'weight', sortable: false },
   { title: 'Выпуск', key: 'released' },
-  { title: 'Статус СВХ', key: 'zone' },
-  { title: 'Дата и время выпуска', key: 'releaseDate' }
+  { title: 'Дата и время выпуска', key: 'releaseDate' },
+  { title: 'Статус СВХ', key: 'zone' }
 ]
 const state = useListState('inventoryParcels', {
   ...inventoryPageFields(parcelHeaders, 50, 'number', 'asc'),
@@ -147,11 +147,11 @@ function rowProps(item) {
           <td>{{ item.recipient }}</td>
           <td>{{ weight(item.weight) }}</td>
           <td>{{ item.released ? 'Да' : 'Нет' }}</td>
-          <td>{{ zoneLabels[item.zone] ?? 'Неизвестно' }}</td>
           <td>
             <template v-if="item.releaseDate">{{ item.releaseDate.split('-').reverse().join('.') }} {{ item.releaseTime ?? '—' }}</template>
             <template v-else>—</template>
           </td>
+          <td>{{ zoneLabels[item.zone] ?? 'Неизвестно' }}</td>
         </component>
       </template>
       <template #expanded-row="{ item: parcel, columns }">

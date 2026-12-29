@@ -25,7 +25,7 @@ const register = ref({})
 const loading = ref(false)
 const downloadSelectedStickers = vi.fn()
 const downloadRegisterStickers = vi.fn()
-const boxesStore = reactive({ boxes: rows, loading, getAll: getBoxes, downloadSelectedStickers, downloadRegisterStickers })
+const boxesStore = reactive({ boxes: rows, loading, getAll: getBoxes, clearVisibleList: vi.fn(), downloadSelectedStickers, downloadRegisterStickers })
 const registersStore = reactive({ item: register, loading: ref(false), getById: getRegister,
   ensureOpsLoaded: vi.fn().mockResolvedValue(true), getTransportationDocument: () => 'AWB' })
 vi.mock('@/stores/scanjobs.store.js', () => ({ useScanjobsStore: () => api }))

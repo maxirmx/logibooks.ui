@@ -3,13 +3,15 @@
 // All rights reserved.
 // This file is a part of Logibooks UI application
 
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useActionDialog } from '@/composables/useActionDialog.js'
 import { getErrorMessage, reportError } from '@/helpers/error.helpers.js'
 import { EXCEL_ARCHIVE_FILE_ACCEPT, openExcelFilePicker, takeSelectedExcelFile } from '@/helpers/excel.file.helpers.js'
 import { canChangeParcelWeights } from '@/helpers/weight.correction.helpers.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useAuthStore } from '@/stores/auth.store.js'
+import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
 import ActionDialog from '@/l2/ActionDialog.vue'
 import ErrorDialog from '@/l2/ErrorDialog.vue'
@@ -19,14 +21,33 @@ const props = defineProps({
   disabled: Boolean
 })
 const emit = defineEmits(['running'])
+const route = useRoute()
 const registers = useRegistersStore()
+const parcels = useParcelsStore()
 const auth = useAuthStore()
 const alerts = useAlertStore()
 const input = ref(null)
 const failure = ref(null)
 const { actionDialogState, showActionDialog, hideActionDialog } = useActionDialog()
-let mounted = true
-onUnmounted(() => { mounted = false })
+let scope = 0
+
+function finishUpload() {
+  hideActionDialog()
+  emit('running', false)
+}
+
+watch([() => props.registerId, () => auth.user?.id], () => {
+  ++scope
+  failure.value = null
+  if (actionDialogState.show) finishUpload()
+}, { flush: 'sync' })
+onBeforeUnmount(() => { ++scope })
+
+function displaysWeights(id) {
+  if (route.name === 'Коробки') return Number(route.params.registerId) === id
+  return ['Посылки', 'Настройки инвойса', 'Настройки формы ДО1', 'Настройки CMR', 'Редактирование реестра'].includes(route.name) &&
+    Number(route.params.id) === id
+}
 
 function allowed() {
   return auth.isSrLogistPlus && !props.disabled && !actionDialogState.show &&
@@ -51,29 +72,41 @@ async function selectFile(event) {
   if (!file || !allowed()) return
 
   const id = props.registerId
+  const accountId = auth.user?.id
+  const uploadScope = scope
+  const originParams = route.params
+  const replacementVisible = () => route.params !== originParams && displaysWeights(id)
   emit('running', true)
   showActionDialog('update-register-weights')
   let updated = false
   try {
     const result = await registers.updateWeightsFromFile(id, file)
     if (result?.success === false) {
-      if (mounted && id === props.registerId) showError(result)
+      if (uploadScope === scope) showError(result)
+      return
+    }
+
+    if (accountId !== auth.user?.id) return
+    // A replacement list or form for this register also needs the committed weights.
+    if (uploadScope !== scope && !replacementVisible()) {
+      parcels.invalidateDerived(id)
       return
     }
 
     updated = true
-    await registers.refreshDerived(id, { afterMutation: true })
+    const options = { afterMutation: true }
+    if (route.name === 'Редактирование реестра') options.preserveEdits = true
+    await registers.refreshDerived(id, options)
   } catch (error) {
-    if (!mounted || id !== props.registerId) {
-      reportError(error, { context: 'Register weight update after navigation' })
-    } else if (updated) {
+    if (updated && accountId === auth.user?.id && (uploadScope === scope || replacementVisible())) {
       alerts.error(error, { fallback: 'Веса обновлены, но не удалось обновить данные реестра' })
-    } else {
+    } else if (uploadScope === scope) {
       showError(error)
+    } else {
+      reportError(error, { context: 'Register weight update after navigation' })
     }
   } finally {
-    hideActionDialog()
-    emit('running', false)
+    if (uploadScope === scope) finishUpload()
   }
 }
 

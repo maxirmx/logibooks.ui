@@ -500,19 +500,11 @@ export const useRegistersStore = defineStore('registers', () => {
     }
   }
 
-  async function updateWeightsFromFile(registerId, file) {
-    loading.value = true
-    error.value = null
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      return await fetchWrapper.postFile(`${baseUrl}/${registerId}/weights/upload`, formData)
-    } catch (err) {
-      error.value = err
-      throw err
-    } finally {
-      loading.value = false
-    }
+  function updateWeightsFromFile(registerId, file) {
+    // The upload dialog owns progress and errors. A later page may already be using the list state.
+    const formData = new FormData()
+    formData.append('file', file)
+    return fetchWrapper.postFile(`${baseUrl}/${registerId}/weights/upload`, formData)
   }
 
   function invalidateDerived(id) {
@@ -522,15 +514,23 @@ export const useRegistersStore = defineStore('registers', () => {
     useBoxesStore().invalidateDerived(id)
   }
 
-  function refreshDerived(id, { afterMutation = false } = {}) {
+  function refreshDerived(id, { afterMutation = false, preserveEdits = false } = {}) {
     const key = Number(id)
     if (!Number.isInteger(key) || key <= 0) return Promise.resolve()
+    const auth = useAuthStore()
+    const accountId = auth.user?.id
     if (afterMutation) useParcelsStore().invalidateDerived(key)
     const existing = derivedRefreshes.get(key)
-    if (existing) { existing.dirty ||= existing.revision !== (projectionRevisions.get(key) ?? 0); return existing.promise }
-    const state = { dirty: false, promise: null, revision: projectionRevisions.get(key) ?? 0 }
+    if (existing && existing.accountId === accountId) {
+      existing.preserveEdits ||= preserveEdits
+      existing.dirty ||= existing.revision !== (projectionRevisions.get(key) ?? 0)
+      return existing.promise
+    }
+    const state = { accountId, preserveEdits, dirty: false, promise: null, revision: projectionRevisions.get(key) ?? 0 }
+    const ownsRefresh = () => auth.user?.id === accountId && derivedRefreshes.get(key) === state
     state.promise = Promise.resolve().then(async () => {
       do {
+        if (!ownsRefresh()) return
         state.dirty = false
         try {
           const sequence = itemRequestSequence
@@ -546,14 +546,21 @@ export const useRegistersStore = defineStore('registers', () => {
           const registerWatermark = getRegisterSnapshotWatermark()
           const passportCheckStateWatermark = livePassportCheckStateArrival
           const response = await fetchWrapper.get(`${baseUrl}/${id}`)
-          if (!response || revision !== (projectionRevisions.get(Number(id)) ?? 0)) continue
+          if (!ownsRefresh() || !response || revision !== (projectionRevisions.get(Number(id)) ?? 0)) continue
           const register = mergeRegisterSnapshot(mergeLivePassportCheckState(response, passportCheckStateWatermark), registerWatermark)
           setDestinationField(register)
           // A successful terminal snapshot supersedes older reads, including loading/error
           // detail placeholders. A newer list/filter change or detail navigation keeps ownership.
           if (sequence === itemRequestSequence && isCurrent()) {
             ++itemRequestSequence
-            item.value = register
+            // The register editor binds its draft to item. Only replace its read-only weight fields.
+            if (state.preserveEdits && item.value.id != null) {
+              item.value.totalWeightKg = register.totalWeightKg
+              item.value.totalWeightKgToRelease = register.totalWeightKgToRelease
+              item.value.derivedTotalsPending = register.derivedTotalsPending
+            } else {
+              item.value = register
+            }
           }
           const appliedToList = listSequence === listRequestSequence &&
             items.value.some(row => Number(row?.id) === key)
@@ -563,16 +570,16 @@ export const useRegistersStore = defineStore('registers', () => {
           if (appliedToList) {
             items.value = items.value.map(row => Number(row?.id) === key ? register : row)
           }
-          await useBoxesStore().refreshDerived(id)
+          await useBoxesStore().refreshDerived(id, ownsRefresh)
           // The visible parcel page must follow the authoritative register/box refresh.
-          await useParcelsStore().refreshVisibleDerived(id)
+          if (ownsRefresh()) await useParcelsStore().refreshVisibleDerived(id)
         } catch (error) {
           if (!state.dirty) throw error
           reportError(error, { context: `Superseded snapshot refresh for register ${id}` })
         }
       } while (state.dirty)
     }).finally(() => {
-      derivedRefreshes.delete(key)
+      if (derivedRefreshes.get(key) === state) derivedRefreshes.delete(key)
     })
     derivedRefreshes.set(key, state)
     return state.promise

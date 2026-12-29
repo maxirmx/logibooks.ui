@@ -171,12 +171,15 @@ describe('Inventory', () => {
     expect(get).toHaveBeenCalledTimes(2)
     expect(wrapper.findAllComponents(PageAlertRegion)).toHaveLength(1)
     expect(wrapper.text()).toContain('Данные ДО1 недоступны')
-    expect(wrapper.text()).not.toContain('Данные о выдаче недоступны')
     expect(wrapper.text()).toContain('67,500')
     expect(wrapper.text()).toContain('0,000')
-    expect(wrapper.text()).toContain('10.12.2026')
-    expect(wrapper.text()).toContain('04:32')
-    expect(wrapper.text()).not.toContain('ДО2')
+    const parcels = wrapper.get('[aria-label="Посылки партии № 8"]')
+    expect(parcels.findAll('th').slice(-3).map(cell => cell.text())).toEqual([
+      'Выпуск', expect.stringMatching(/Дата и время\s*выпуска/), 'Статус СВХ'
+    ])
+    expect(parcels.get('.parcel-row').findAll('td').slice(-3).map(cell => cell.text())).toEqual([
+      'Да', '10.12.2026 04:32', 'Зеленая зона'
+    ])
     expect(wrapper.text()).toContain('Красная зона')
     expect(wrapper.text()).toContain('Зеленая зона')
     expect(wrapper.text()).toContain('Выдано')

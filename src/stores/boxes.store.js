@@ -15,9 +15,16 @@ export const useBoxesStore = defineStore('boxes', () => {
   const loading = ref(false)
   const error = ref(null)
   const revisions = new Map()
+  let operationSequence = 0
   let requestSequence = 0
   let detailSequence = 0
   let visibleRegisterId = null
+
+  function clearVisibleList(registerId) {
+    if (visibleRegisterId !== registerId) return
+    visibleRegisterId = null
+    ++requestSequence
+  }
 
   function invalidateDerived(registerId) {
     revisions.set(Number(registerId), (revisions.get(Number(registerId)) ?? 0) + 1)
@@ -27,8 +34,8 @@ export const useBoxesStore = defineStore('boxes', () => {
     box.value = patch(box.value)
   }
 
-  async function refreshDerived(registerId) {
-    if (Number(visibleRegisterId) === Number(registerId)) await getAll(registerId)
+  async function refreshDerived(registerId, ownsRefresh) {
+    if (Number(visibleRegisterId) === Number(registerId)) await getAll(registerId, ownsRefresh)
   }
 
   function pendingSnapshot(entry) {
@@ -37,31 +44,33 @@ export const useBoxesStore = defineStore('boxes', () => {
     return { ...entry, weightKg: current?.weightKg ?? null, derivedTotalsPending: true }
   }
 
-  async function run(operation) {
+  async function run(operation, ownsRefresh = () => true) {
+    const operationId = ++operationSequence
     loading.value = true
     error.value = null
     try {
       return await operation()
     } catch (err) {
-      error.value = err
+      if (operationId === operationSequence && ownsRefresh()) error.value = err
       throw err
     } finally {
-      loading.value = false
+      if (operationId === operationSequence) loading.value = false
     }
   }
 
-  async function getAll(registerId) {
+  async function getAll(registerId, ownsRefresh = () => true) {
     visibleRegisterId = registerId
     const sequence = ++requestSequence
+    const ownsList = () => sequence === requestSequence && ownsRefresh()
     const snapshot = revisions.get(Number(registerId)) ?? 0
     return run(async () => {
       const response = await fetchWrapper.get(
         `${baseUrl}?registerId=${encodeURIComponent(registerId)}`
       )
       const result = response.map(entry => snapshot === (revisions.get(Number(registerId)) ?? 0) ? entry : pendingSnapshot(entry))
-      if (sequence === requestSequence) boxes.value = result
+      if (ownsList()) boxes.value = result
       return result
-    })
+    }, ownsList)
   }
 
   async function getById(id) {
@@ -126,6 +135,7 @@ export const useBoxesStore = defineStore('boxes', () => {
     loading,
     error,
     getAll,
+    clearVisibleList,
     invalidateDerived,
     refreshDerived,
     getById,

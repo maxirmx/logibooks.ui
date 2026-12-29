@@ -297,17 +297,20 @@ describe('registers store', () => {
   })
 
   describe('updateWeightsFromFile method', () => {
-    it('stores and rethrows weight upload errors', async () => {
+    it('propagates weight upload errors without changing the register list state', async () => {
       const error = new Error('weight upload failed')
       fetchWrapper.postFile.mockRejectedValue(error)
 
       const store = useRegistersStore()
+      const listError = new Error('list failed')
+      store.error = listError
+      store.loading = true
       await expect(
         store.updateWeightsFromFile(42, new File(['data'], 'ozon.xlsx'))
       ).rejects.toThrow('weight upload failed')
 
-      expect(store.error).toBe(error)
-      expect(store.loading).toBe(false)
+      expect(store.error).toBe(listError)
+      expect(store.loading).toBe(true)
     })
   })
 

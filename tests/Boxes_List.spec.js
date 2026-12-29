@@ -29,6 +29,7 @@ const routerPush = vi.hoisted(() => vi.fn())
 const boxesStore = {
   boxes: mockBoxes,
   loading: mockBoxesLoading,
+  clearVisibleList: vi.fn(),
   getAll: boxesGetAll
 }
 
@@ -158,6 +159,7 @@ describe('Boxes_List.vue', () => {
     action.vm.$emit('click')
     expect(printBoxLabel).toHaveBeenCalledWith({ boxId: 7, template: 'WBR_BOX' })
     wrapper.unmount()
+    expect(boxesStore.clearVisibleList).toHaveBeenCalledWith(42)
   })
 
   it('binds persisted controls and searches by code', async () => {

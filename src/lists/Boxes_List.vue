@@ -3,7 +3,7 @@
 // All rights reserved.
 // This file is a part of Logibooks ui application
 
-import { provide, computed, onMounted, ref, toRef } from 'vue'
+import { provide, computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
 import DataTablePaginationFooter from '@/components/DataTablePaginationFooter.vue'
 import BoxScanAction from '@/components/BoxScanAction.vue'
 import { useManualBoxScan } from '@/composables/useManualBoxScan.js'
@@ -151,6 +151,7 @@ function loadData() {
 }
 
 onMounted(loadData)
+onBeforeUnmount(() => boxesStore.clearVisibleList(props.registerId))
 
 defineExpose({
   manualScan, selection,

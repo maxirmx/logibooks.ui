@@ -185,8 +185,14 @@ describe.each(formCases)('$name detail', ({ view, list, field, value, change, pa
     expect(readField(wrapper, field, value)).toBe(value)
     expect(wrapper.get(field).element.matches(':disabled')).toBe(true)
     expect(getAction(wrapper, 'Сохранить')).toBeUndefined()
-    await wrapper.get('form').trigger('submit')
-    await resolveAll()
+    // VeeValidate debounces schema validation before invoking the submit handler.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await wrapper.get('form').trigger('submit')
+      await vi.runAllTimersAsync()
+    } finally {
+      vi.useRealTimers()
+    }
     expect(transport.put).not.toHaveBeenCalled()
 
     const close = getAction(wrapper, 'Закрыть')

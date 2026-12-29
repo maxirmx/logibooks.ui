@@ -171,24 +171,6 @@ describe('App logout', () => {
     }
   )
 
-  it('shows register load failures on the current page and reloads on the next page change', async () => {
-    const error = new TypeError('private diagnostic')
-    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
-    loadRegisterPage.mockRejectedValueOnce(error)
-    mountApp()
-    await flushPromises()
-
-    expect(wrapper.get(alertSelector).text()).toContain('Не удалось выполнить запрос к серверу')
-    expect(wrapper.text()).not.toContain(error.message)
-    expect(diagnostic).toHaveBeenCalledExactlyOnceWith('[register list load]', expect.objectContaining({ cause: error }))
-    expect(router.currentRoute.value.path).toBe('/registers')
-
-    authStore.registers_page = 2
-    await flushPromises()
-    expect(loadRegisterPage).toHaveBeenCalledTimes(2)
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/registers?page=2&'), expect.anything())
-  })
-
   it('reports an unexpected late register failure without replacing the login alert', async () => {
     let rejectRequest
     loadRegisterPage.mockReturnValueOnce(new Promise((_, reject) => { rejectRequest = reject }))

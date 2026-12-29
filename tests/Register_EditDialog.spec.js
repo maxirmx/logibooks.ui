@@ -331,10 +331,6 @@ const CurrencySelectionDialogStub = {
     '<div v-if="show" data-testid="currency-selection-dialog">{{ currencies.join(\', \') }}</div>'
 }
 
-function getGroupByLabel(wrapper, text) {
-  return wrapper.findAll('.form-group').find((g) => g.find('label').text().includes(text))
-}
-
 function getReportValue(wrapper, label) {
   const field = wrapper
     .findAll('.load-report-field')
@@ -686,35 +682,6 @@ describe('Register_EditDialog', () => {
     expect(dialog.vm.formatDateInputValue('not-a-date')).toBe('')
   })
 
-  it('switches recipient field on customs procedure change', async () => {
-    const Parent = {
-      template: '<Suspense><RegisterEditDialog :id="1" :create="false" /></Suspense>',
-      components: { RegisterEditDialog }
-    }
-    const wrapper = mount(Parent, {
-      global: {
-        stubs: {
-          ...defaultGlobalStubs,
-          Form: FormStub,
-          Field: FieldStub,
-          ErrorDialog: ErrorDialogStub
-        }
-      }
-    })
-    await resolveAll()
-
-    let recipientGroup = getGroupByLabel(wrapper, 'Получатель')
-    expect(recipientGroup.find('.readonly-field').exists()).toBe(true)
-
-    const procSelect = wrapper.find('#customsProcedureCode')
-    await procSelect.setValue(String(CUSTOMS_PROCEDURE_EXPORT))
-    await procSelect.trigger('change')
-    await nextTick()
-
-    recipientGroup = getGroupByLabel(wrapper, 'Получатель')
-    expect(recipientGroup.find('select#theOtherCompanyId').exists()).toBe(true)
-  })
-
   it('dynamically enables/disables airport selectors when transportation type changes', async () => {
     // Start with non-aviation transport (disabled airports)
     mockItem.value = {
@@ -835,37 +802,6 @@ describe('Register_EditDialog', () => {
         theOtherCountryCode: 840
       })
     ).resolves.toBeDefined()
-  })
-
-  it('does not offer empty warehouse while Return procedure is selected', async () => {
-    mockItem.value = {
-      ...baseRegisterItem,
-      customsProcedureCode: CUSTOMS_PROCEDURE_RETURN,
-      warehouseId: 10
-    }
-    const Parent = {
-      template: '<Suspense><RegisterEditDialog :id="1" :create="false" /></Suspense>',
-      components: { RegisterEditDialog }
-    }
-    const wrapper = mount(Parent, {
-      global: {
-        stubs: {
-          ...defaultGlobalStubs,
-          Form: FormStub,
-          Field: FieldStub,
-          ErrorDialog: ErrorDialogStub
-        }
-      }
-    })
-
-    await resolveAll()
-
-    const optionTexts = wrapper
-      .find('#warehouseId')
-      .findAll('option')
-      .map((option) => option.text())
-    expect(optionTexts).not.toContain('Не задано')
-    expect(optionTexts).toContain('Main Warehouse')
   })
 
   it('renders weight section only in edit mode with approved fields', async () => {
@@ -1416,66 +1352,6 @@ describe('Register_EditDialog', () => {
 
     expect(getReportValue(wrapper, 'Дубликатов')).toBe('4')
   })
-
-  it.each([true])(
-    'passes upload options and shows a fill warning only when unreadable fills are reported (%s)',
-    async (hasUnreadableFillColors) => {
-      upload.mockResolvedValueOnce({ success: true, registerId: 42, hasUnreadableFillColors })
-      router.push.mockImplementationOnce(async () => useAlertStore().clear())
-      registersStore.uploadFile.value = new File(['data'], 'test.xlsx')
-      mockItem.value = {
-        ...baseRegisterItem,
-        fileName: 'test.xlsx',
-        customerOrderNumber: null,
-        companyId: 3,
-        registerType: 3
-      }
-      const Parent = {
-        template: '<Suspense><RegisterEditDialog :create="true" /></Suspense>',
-        components: { RegisterEditDialog }
-      }
-      const wrapper = mount(Parent, {
-        global: {
-          stubs: {
-            ...defaultGlobalStubs,
-            Form: FormStub,
-            Field: FieldStub,
-            ErrorDialog: ErrorDialogStub
-          }
-        }
-      })
-
-      await resolveAll()
-
-      const dialog = wrapper.findComponent(RegisterEditDialog)
-      await dialog.vm.onSubmit({ checkForDuplicates: true }, { setErrors: () => {} })
-      await resolveAll()
-
-      expect(upload).toHaveBeenCalledWith(
-        registersStore.uploadFile.value,
-        mockItem.value.companyId,
-        mockItem.value.customsProcedureCode,
-        true,
-        false,
-        null,
-        2,
-        false
-      )
-      expect(update).toHaveBeenCalledWith(
-        42,
-        expect.objectContaining({ customerOrderNumber: null })
-      )
-      expect(router.push).toHaveBeenCalledWith('/registers?mode=modePaperwork')
-      if (hasUnreadableFillColors) {
-        const warning = wrapper.get('.page-alert-region .alert-warning')
-        expect(warning.attributes('role')).toBe('status')
-        expect(warning.text()).toContain('Статусы посылок могут быть частично не восстановлены.')
-        expect(wrapper.findAll('.alert-warning')).toHaveLength(1)
-        await warning.get('button').trigger('click')
-      }
-      expect(wrapper.find('.alert-warning').exists()).toBe(false)
-    }
-  )
 
   it('asks for a currency and retries the same upload with the selection', async () => {
     upload

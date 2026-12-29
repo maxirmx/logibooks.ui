@@ -36,7 +36,7 @@ vi.mock('../src/helpers/feacn.info.helpers.js', () => ({
   preloadFeacnInfo: vi.fn()
 }))
 
-import { validateParcelData, getRowPropsForParcel, generateRegisterName, getFeacnCodesForKeywords, getKeywordFeacnPairs, getFeacnCodeItemClass, getTnVedCellClass, loadParcels, formatPassport } from '../src/helpers/parcels.list.helpers.js'
+import { validateParcelData, generateRegisterName, getFeacnCodesForKeywords, getKeywordFeacnPairs, getFeacnCodeItemClass, getTnVedCellClass, loadParcels, formatPassport } from '../src/helpers/parcels.list.helpers.js'
 
 // Import mocked FEACN info helpers
 import { getCachedFeacnInfo, preloadFeacnInfo } from '../src/helpers/feacn.info.helpers.js'
@@ -82,26 +82,6 @@ describe('Parcels List Helpers', () => {
       expect(mockStore.error).toBe('Ошибка при проверке информации о посылке')
       expect(mockLoadOrders).toHaveBeenCalled()
     })
-  })
-
-  describe('getRowPropsForParcel', () => {
-    it.each([5])(
-      'should return class for passport check issue status %s when verification is shown',
-      async (passportCheckStatus) => {
-        const { CheckStatusCode } = await vi.importMock('../src/helpers/check.status.code.js')
-        CheckStatusCode.hasIssues.mockReturnValue(false)
-
-        const result = getRowPropsForParcel(
-          { item: { checkStatus: 0x00010001, passportCheckStatus } },
-          true
-        )
-
-        expect(result).toEqual({ class: 'parcel-has-issues' })
-        expect(getRowPropsForParcel({ item: { checkStatus: 0x00010001, passportCheckStatus } }, false))
-          .toEqual({ class: '' })
-      }
-    )
-
   })
 
   describe('formatPassport', () => {

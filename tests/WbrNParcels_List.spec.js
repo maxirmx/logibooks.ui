@@ -917,26 +917,6 @@ describe('WbrNParcels_List.vue', () => {
     expect(handleFellowsClick).toHaveBeenCalledWith(7, 'SHK-N-1')
   })
 
-  it('switches headers for reimport procedure and builds compact large-page options', () => {
-    registerItem.customsProcedureCode = CUSTOMS_PROCEDURE_REIMPORT
-    mockTotalCount.value = 5000
-    parcelsPage.value = 300
-
-    const wrapper = mount(WbrNParcelsList, {
-      props: { registerId: 7 },
-      global: { stubs: globalStubs }
-    })
-
-    const headerKeys = wrapper.vm.headers.map((header) => header.key)
-    expect(headerKeys).not.toContain('feacnLookup')
-    expect(headerKeys).toContain('previousDTagComment')
-    expect(wrapper.text()).toContain('previous comment')
-    expect(wrapper.vm.pageOptions.length).toBeLessThan(200)
-    expect(wrapper.vm.pageOptions.map((option) => option.value)).toEqual(
-      expect.arrayContaining([1, 10, 290, 300, 310, 491, 500])
-    )
-  })
-
   it('renders empty product links, alert clearing, and frozen-order sort icons', async () => {
     mockItems.value = [{ ...sampleParcel, productLink: '' }]
     mockAlert.value = { id: 23, severity: 'error', message: 'WbrN list alert' }

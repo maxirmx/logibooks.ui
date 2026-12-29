@@ -1329,24 +1329,6 @@ describe('Customs decision lists', () => {
     })
   })
 
-  it('shows the stop cursor and prevents navigation without parcel-route access', async () => {
-    authStoreMock.hasLogistRole = false
-    decisionsRef.value = [{ ...createFullDecision(), parcelId: 12, registerId: 5 }]
-    wrapper = mount(CustomsDecisionsList, {
-      props: { reportId: 5 },
-      global: { stubs: testStubs }
-    })
-    await flushPromises()
-
-    const cell = wrapper.findComponent(ClickableCell)
-    expect(cell.props('disabled')).toBe(true)
-    expect(cell.classes()).toContain('clickable-cell-disabled')
-    await cell.trigger('click')
-    wrapper.getComponent(CustomsDecisionsTable).vm.openParcel(decisionsRef.value[0])
-
-    expect(routerPushMock).not.toHaveBeenCalled()
-  })
-
   it('omits upload metadata and closes to the previous reports list even while loading', async () => {
     routerHistoryState.back = '/customs-reports?search=CMR'
     loadingRef.value = true

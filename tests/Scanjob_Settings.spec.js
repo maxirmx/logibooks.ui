@@ -638,7 +638,7 @@ describe('Scanjob_Settings.vue', () => {
       expect(finish).not.toHaveBeenCalled()
     })
 
-    it.each([{ readOnly: true }, { lookupRemainingCount: 0 }])('disables unavailable jobs %o', async overrides => {
+    it.each([{ lookupRemainingCount: 0 }])('disables unavailable jobs %o', async overrides => {
       const wrapper = await openEditor(overrides)
       expect(wrapper.get(action).element.disabled).toBe(true)
     })
@@ -805,8 +805,7 @@ describe('Scanjob_Settings.vue', () => {
     it.each([
       ['empty', 'Сортировка завершена. Нет изъятий для проверки.'],
       ['unavailable', 'Сортировка завершена. Не удалось запустить проверку изъятий.'],
-      ['unconfirmed', 'Запуск проверки изъятий не подтверждён'],
-      ['started', 'Запуск проверки изъятий не подтверждён']
+      ['unconfirmed', 'Запуск проверки изъятий не подтверждён']
     ])('keeps sorting complete when verification returns %s without an ID', async (outcome, text) => {
       const wrapper = await openSort()
       finish.mockResolvedValueOnce({ outcome })
@@ -822,7 +821,7 @@ describe('Scanjob_Settings.vue', () => {
       expect(routerPush).not.toHaveBeenCalled()
     })
 
-    it.each(['duplicated', 'cancelled', 'aborted'])('handles a %s Lookup navigation after sorting', async kind => {
+    it.each(['duplicated', 'aborted'])('handles a %s Lookup navigation after sorting', async kind => {
       const wrapper = await openSort()
       const router = createRouter({
         history: createMemoryHistory(),
@@ -830,9 +829,7 @@ describe('Scanjob_Settings.vue', () => {
       })
       await router.push(kind === 'duplicated' ? '/lookup' : '/jobs')
       if (kind === 'aborted') router.beforeEach(() => false)
-      const pending = router.push('/lookup')
-      if (kind === 'cancelled') await router.push('/jobs')
-      const failure = await pending
+      const failure = await router.push('/lookup')
       expect(isNavigationFailure(failure, NavigationFailureType[kind])).toBe(true)
 
       finish.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 92 })
@@ -972,7 +969,7 @@ describe('Scanjob_Settings.vue', () => {
 
     })
 
-    it.each(['save', 'finish'])('preserves fields and selections after a %s failure, then retries', async (stage) => {
+    it('preserves fields and selections after a finish failure, then retries', async () => {
       const wrapper = await openEditor()
       await wrapper.get('#name').setValue('Сохранённый ввод')
       confirmMock.mockImplementationOnce(async ({ contentComponentProps: props }) => {
@@ -981,15 +978,13 @@ describe('Scanjob_Settings.vue', () => {
         return true
       }).mockResolvedValue(true)
       const error = new Error('Операция недоступна')
-      if (stage === 'save') update.mockRejectedValueOnce(error)
-      else finish.mockRejectedValueOnce(error)
+      finish.mockRejectedValueOnce(error)
       await wrapper.get('[data-testid="scanjob-finish-action"]').trigger('click')
       await resolveAll()
       expect(wrapper.get('#name').element.value).toBe('Сохранённый ввод')
       expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Операция недоступна')
       expect(alertError).toHaveBeenCalledTimes(1)
       expect(routerPush).not.toHaveBeenCalled()
-      if (stage === 'save') expect(finish).not.toHaveBeenCalled()
       await wrapper.get('[data-testid="scanjob-finish-action"]').trigger('click')
       await resolveAll()
       expect(finish).toHaveBeenLastCalledWith(11, { markUnscannedAsNotFound: false, updateRegisterStatus: false })

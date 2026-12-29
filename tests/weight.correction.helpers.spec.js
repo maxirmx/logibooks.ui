@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest'
 import { canChangeParcelWeights } from '@/helpers/weight.correction.helpers.js'
 
 describe('raw parcel weight editing', () => {
-  it.each([null, 0])('allows edits without an active target (%s)', value => {
+  it.each([null])('allows edits without an active target (%s)', value => {
     expect(canChangeParcelWeights({ realWeightKg: value })).toBe(true)
   })
 

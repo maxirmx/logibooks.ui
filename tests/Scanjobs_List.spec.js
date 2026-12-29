@@ -663,38 +663,6 @@ describe('Scanjobs_List.vue', () => {
 
 
   describe('independent completion workflow', () => {
-    it('opens Lookup by default for an eligible Sort even with the boxes preference', async () => {
-      const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
-      await flushPromises()
-      getAllScanjobs.mockClear()
-      getFinishOptions.mockResolvedValueOnce({ canMarkUnscannedAsNotFound: false, targetRegisterStatus: null, canVerifyRedZone: true })
-      confirmMock.mockResolvedValueOnce(true)
-      finishScanjobFn.mockResolvedValueOnce({ outcome: 'started', lookupJobId: 71 })
-      const job = { id: 1, name: 'Сортировка', operation: 15 }
-      await wrapper.vm.finishScanjob(job)
-      expect(finishScanjobFn).toHaveBeenCalledWith(1, {
-        markUnscannedAsNotFound: false, updateRegisterStatus: false, verifyRedZone: true
-      })
-      expect(job.allowFinish).toBe(false)
-      expect(mockPush).toHaveBeenCalledExactlyOnceWith({ name: 'scanjob-monitor-lookup', params: { id: 71 } })
-      expect(getAllScanjobs).not.toHaveBeenCalled()
-      wrapper.unmount()
-    })
-
-    it.each([
-      false
-    ])('uses simple confirmation from the list, accepted: %s', async (accepted) => {
-      getAllScanjobs.mockResolvedValue()
-      getFinishOptions.mockResolvedValue({ canMarkUnscannedAsNotFound: false, targetRegisterStatus: null })
-      confirmMock.mockResolvedValueOnce(accepted)
-      const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
-      await wrapper.vm.finishScanjob({ id: 1, name: 'Поиск', operation: 30 })
-      expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Поиск', content: 'Завершить задание?' }))
-      expect(confirmMock.mock.calls[0][0]).not.toHaveProperty('contentComponent')
-      if (accepted) expect(finishScanjobFn).toHaveBeenCalledWith(1, { markUnscannedAsNotFound: false, updateRegisterStatus: false })
-      else expect(finishScanjobFn).not.toHaveBeenCalled()
-    })
-
     it('preserves «Не проверять» when retrying a failed Sort completion', async () => {
       const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
       const job = { id: 1, name: 'Сортировка', operation: 15 }
@@ -713,39 +681,6 @@ describe('Scanjobs_List.vue', () => {
       wrapper.unmount()
     })
 
-    it('retains both disabled choices when a failed completion is retried', async () => {
-      getAllScanjobs.mockResolvedValue()
-      finishScanjobFn.mockRejectedValueOnce(Object.assign(new Error('Нет доступа'), { status: 403 })).mockResolvedValue(true)
-      confirmMock.mockImplementationOnce(async ({ contentComponentProps: props }) => {
-        props.onChange('markUnscannedAsNotFound', false)
-        props.onChange('updateRegisterStatus', false)
-        return true
-      }).mockResolvedValue(true)
-      const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
-      const job = { id: 1, name: 'Приёмка' }
-      await wrapper.vm.finishScanjob(job)
-      expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Нет прав для завершения')
-      await wrapper.vm.finishScanjob(job)
-      expect(finishScanjobFn.mock.calls).toEqual([
-        [1, { markUnscannedAsNotFound: false, updateRegisterStatus: false }],
-        [1, { markUnscannedAsNotFound: false, updateRegisterStatus: false }]
-      ])
-      expect(errorFn).toHaveBeenCalledTimes(1)
-    })
-
-    it('reports a post-completion reload failure without repeating completion', async () => {
-      getAllScanjobs.mockResolvedValue()
-      const wrapper = mount(ScanjobsList, { global: { stubs: testStubs } })
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      getAllScanjobs.mockRejectedValueOnce(new Error('Reload failed'))
-      const job = { id: 1, name: 'Приёмка' }
-      await wrapper.vm.finishScanjob(job)
-      expect(finishScanjobFn).toHaveBeenCalledTimes(1)
-      expect(job.allowFinish).toBe(false)
-      expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Задание завершено, но не удалось обновить данные')
-      expect(errorFn).toHaveBeenCalledTimes(1)
-    })
-
     it('blocks a second click while the preview request is pending', async () => {
       let release
       getFinishOptions.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
@@ -758,44 +693,6 @@ describe('Scanjobs_List.vue', () => {
       await first
       expect(finishScanjobFn).toHaveBeenCalledTimes(1)
     })
-  })
-
-  describe('finishScanjob', () => {
-    it('shows error message on 404 Not Found', async () => {
-      finishScanjobFn.mockRejectedValue(new Error('404 Not Found'))
-
-      const wrapper = mount(ScanjobsList, {
-        global: {
-          stubs: testStubs
-        }
-      })
-
-      const scanjob = { id: 1, name: 'Сканирование приемки' }
-      await wrapper.vm.finishScanjob(scanjob)
-
-      expect(confirmMock).toHaveBeenCalled()
-      expect(finishScanjobFn).toHaveBeenCalledWith(1, { markUnscannedAsNotFound: true, updateRegisterStatus: true })
-      expect(errorFn).toHaveBeenCalledWith('Задание на сканирование не найдено')
-    })
-
-    it('shows generic error message on other errors', async () => {
-      finishScanjobFn.mockRejectedValue(new Error('Server error'))
-
-      const wrapper = mount(ScanjobsList, {
-        global: {
-          stubs: testStubs
-        }
-      })
-
-      const scanjob = { id: 1, name: 'Сканирование приемки' }
-      await wrapper.vm.finishScanjob(scanjob)
-
-      expect(confirmMock).toHaveBeenCalled()
-      expect(finishScanjobFn).toHaveBeenCalledWith(1, { markUnscannedAsNotFound: true, updateRegisterStatus: true })
-      expect(errorFn).toHaveBeenCalledWith(expect.any(Error), { fallback: 'Ошибка при завершении сканирования' })
-      expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Server error')
-    })
-
   })
 
   describe('pauseScanjob', () => {

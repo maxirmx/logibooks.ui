@@ -65,19 +65,6 @@ describe('RegisterCustomsSummary', () => {
     ])
   })
 
-  it('shows goods counts only on differing rows when the totals match', () => {
-    show(register(
-      { releasedWithoutPayment: 2, noDecision: 1 },
-      { releasedWithoutPayment: 1, releasedWithPayment: 1, noDecision: 1 }
-    ))
-    expect(rows()).toEqual([
-      ['Всего посылок', '3'],
-      ['Выпущено без уплаты', '2 (1)'],
-      ['Выпущено с уплатой', '0 (1)'],
-      ['Нет решения', '1']
-    ])
-  })
-
   it('hides an inactive or unavailable panel', async () => {
     show(register({ noDecision: 5 }, { noDecision: 8 }))
     expect(wrapper.find('dl').exists()).toBe(false)

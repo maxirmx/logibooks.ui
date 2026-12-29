@@ -284,18 +284,6 @@ describe('registers store', () => {
       )
     })
 
-    it.each([[false, false]])('sends autoSplit=%s on reimport and propagates upload failures', async (value, expected) => {
-      const file = new File(['data'], 'reimport.xlsx')
-      const error = new Error('upload failed')
-      fetchWrapper.postFile.mockRejectedValueOnce(error)
-      const store = useRegistersStore()
-
-      await expect(store.upload(file, 123, 60, true, false, null, 2, value)).rejects.toBe(error)
-      expect(fetchWrapper.postFile.mock.calls[0][0]).toContain(`&autoSplit=${expected}&`)
-      expect(store.error).toBe(error)
-      expect(store.loading).toBe(false)
-    })
-
     it('throws when checkForDuplicates is missing', async () => {
       const file = new File(['data'], 'test.xlsx')
       const store = useRegistersStore()

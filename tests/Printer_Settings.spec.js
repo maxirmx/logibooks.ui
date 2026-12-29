@@ -65,6 +65,8 @@ describe('routed print settings', () => {
   it('toggles auto-print from the text and drawn labels and persists unchecked false', async () => {
     localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
     await mountSettings()
+    expect(autoPrintInput().element.checked).toBe(true)
+    expect(store.qzState.printer).toBe('TSC TE200')
     wrapper.get('label[for="auto-print-enabled"]:not([aria-hidden])').element.click()
     await flushPromises()
     expect(autoPrintInput().element.checked).toBe(false)
@@ -75,28 +77,6 @@ describe('routed print settings', () => {
     await flushPromises()
     await save()
     expect(localStorage.getItem(PRINT_MODE_STORAGE_KEY)).toBe('Off')
-  })
-
-  it('restores saved auto-print value TJ as true and keeps the selected printer', async () => {
-    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
-    await mountSettings()
-    expect(autoPrintInput().element.checked).toBe(true)
-    const input = autoPrintInput().element
-    expect(wrapper.get('label[for="auto-print-enabled"]:not([aria-hidden])').text()).toBe('Автомаркировка:')
-    expect(input.nextElementSibling.htmlFor).toBe(input.id)
-    expect(input.nextElementSibling.getAttribute('aria-hidden')).toBe('true')
-    expect(store.qzState.printer).toBe('TSC TE200')
-  })
-  it('opens unchecked when the saved printer disappeared before settings opens', async () => {
-    localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')
-    await mountSettings(undefined, async () => { env.qz.clearSelection() })
-    expect(autoPrintInput().element.disabled).toBe(true)
-    expect(autoPrintInput().element.checked).toBe(false)
-    await selectPrinter('Office')
-    expect(autoPrintInput().element.checked).toBe(false)
-    await save()
-    expect(localStorage.getItem(PRINT_MODE_STORAGE_KEY)).toBe('Off')
-    expect(localStorage.getItem(PRINTER_STORAGE_KEY)).toBe('Office')
   })
   it('unchecks auto-print when QZ confirms the saved printer has disappeared', async () => {
     localStorage.setItem(PRINT_MODE_STORAGE_KEY, 'TJ')

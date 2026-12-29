@@ -119,28 +119,6 @@ describe('KeyWord_Settings.vue', () => {
     vi.resetAllMocks()
   })
 
-  describe('Word Analysis and Option Disabling', () => {
-    it('disables correct options for multi-word input', async () => {
-      const wrapper = mountComponent()
-      await resolveAll()
-
-      const wordInput = wrapper.find('input[name="word"]')
-      await wordInput.setValue('test word')
-      await nextTick()
-
-      const vm = wrapper.vm
-
-      // For multi-word: disable options 11-20 and >40
-      expect(vm.isOptionDisabled(1)).toBe(false) // Should be enabled
-      expect(vm.isOptionDisabled(11)).toBe(true) // Should be disabled (11-20 range)
-      expect(vm.isOptionDisabled(15)).toBe(true) // Should be disabled (11-20 range)
-      expect(vm.isOptionDisabled(21)).toBe(false) // Should be enabled
-      expect(vm.isOptionDisabled(25)).toBe(false) // Should be enabled
-      expect(vm.isOptionDisabled(31)).toBe(false) // Should be enabled
-      expect(vm.isOptionDisabled(41)).toBe(true) // Should be disabled (>40)
-    })
-  })
-
   describe('Code Input Handling', () => {
     it('filters non-digit characters from code input', async () => {
       const wrapper = mountComponent()

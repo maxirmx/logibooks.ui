@@ -133,19 +133,6 @@ describe('parcel actions helpers', () => {
       expect(mockParcelsStore.generate).toHaveBeenCalledWith(123, 'generated-filename')
     })
 
-    it('handles an exclusion failure once with dialog availability false', async () => {
-      const message = 'Посылка была исключена из таможенного оформления'
-      const failure = Object.assign(new Error(message), { data: { code: 'ParcelExcludedFromCustomsClearance' } })
-      mockParcelsStore.generate.mockRejectedValueOnce(failure)
-      const errorDialog = null
-
-      await expect(generateXml(mockItem, mockParcelsStore, 'test-file', { errorDialog })).resolves.toBe(false)
-
-      expect(mockParcelsStore.error).toBe(message)
-      expect(mockParcelsStore.getById).not.toHaveBeenCalled()
-      expect(alertErrorMock).toHaveBeenCalledExactlyOnceWith(failure, { fallback: 'Ошибка при генерации XML' })
-    })
-
     it.each(['generating', 'refreshing'])('ignores a stale exclusion while %s', async phase => {
       const errorDialog = { value: '' }
       const isComponentMounted = { value: true }

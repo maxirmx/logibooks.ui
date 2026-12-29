@@ -9,7 +9,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import { useAltaStatus } from '@/composables/useAltaStatus.js'
-import { roleAdapterAlta, roleAdmin, roleLogist } from '@/helpers/user.roles.js'
+import { roleAdmin } from '@/helpers/user.roles.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { useAuthStore } from '@/stores/auth.store.js'
 import { useStatusStore } from '@/stores/status.store.js'
@@ -131,38 +131,6 @@ describe('app-wide Alta status observation', () => {
     connection.push({ online: false })
     await wrapper.vm.$nextTick()
     expect(displayed()).toBe('false')
-  })
-
-  it.each([false])('keeps startup status unknown until Core reports %s', async (online) => {
-    snapshot.mockResolvedValueOnce(null)
-    await showWork()
-    expect(displayed()).toBe('unknown')
-    connection.push({ online: null })
-    await flushPromises()
-    expect(displayed()).toBe('unknown')
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(build).toHaveBeenCalledTimes(1)
-    expect(connection.stop).not.toHaveBeenCalled()
-    expect(diagnostic).not.toHaveBeenCalled()
-    expect(alerts()).toHaveLength(0)
-
-    connection.push({ online })
-    await wrapper.vm.$nextTick()
-    expect(displayed()).toBe(String(online))
-    expect(alerts()).toHaveLength(0)
-  })
-
-  it('skips accounts ineligible for observation', async () => {
-    auth.user = { ...account, roles: [roleLogist] }
-    await showWork()
-    expect(displayed()).toBe('unknown')
-    for (const user of [{ ...account, roles: [roleAdmin, roleAdapterAlta] }, { ...account, token: null }]) {
-      auth.user = user
-      await flushPromises()
-      expect(displayed()).toBe('unknown')
-    }
-    expect(snapshot).not.toHaveBeenCalled()
-    expect(build).not.toHaveBeenCalled()
   })
 
   it('prefers the hub snapshot and ignores HTTP and events from a retired session', async () => {

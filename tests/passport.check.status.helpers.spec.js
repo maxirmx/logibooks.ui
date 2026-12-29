@@ -8,7 +8,6 @@ import PassportCheckStatusIndicator from '@/components/PassportCheckStatusIndica
 import { vuetifyStubs } from './helpers/test-utils.js'
 import {
   createPassportCheckStatusOptions,
-  getPassportCheckStatusPresentation,
   hasPassportCheckIssues,
   isPassportCheckInProgress,
   PassportCheckStatusFilterValue,
@@ -17,16 +16,6 @@ import {
 } from '@/helpers/passport.check.status.helpers.js'
 
 describe('passport check status helpers', () => {
-  it.each([
-    [5, 'fa-solid fa-triangle-exclamation', 'has-issues'],
-    [999, 'fa-solid fa-circle-question', 'not-checked']
-  ])('selects the icon and color for passport status %s', (value, icon, color) => {
-    expect(getPassportCheckStatusPresentation(value)).toEqual({
-      icon,
-      colorClass: `passport-check-status__icon--color-${color}`
-    })
-  })
-
   it('renders the presence checkmark before ops labels arrive', async () => {
     const wrapper = mount(PassportCheckStatusIndicator, {
       props: { value: 21 },

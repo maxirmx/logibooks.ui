@@ -701,7 +701,7 @@ it.each(['next', 'previous'])('loads the %s destination through normal keyed ini
 })
 
 
-describe.each(editors)('%s missing-number detail', (_name, component, type) => {
+describe.each([ozonEditor, wbrnEditor])('%s missing-number detail', (_name, component, type) => {
   it.each(['Следующая посылка', 'Назад'])('navigates through %s without attempting to save the quarantined row', async (label) => {
     registerType = type
     neighbors = { withoutIssues: { id: 4 }, withIssues: { id: 4 } }

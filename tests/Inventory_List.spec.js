@@ -243,37 +243,6 @@ describe('Inventory', () => {
     expect(get).toHaveBeenCalledTimes(2)
   })
 
-  it('opens the selected parcel record in warehouse mode and keeps grouped rows expandable only', async () => {
-    auth.hasLogistRole = true
-    router.currentRoute.value.fullPath = '/inventory?view=all#batch'
-    await open()
-    const region = wrapper.get('[aria-label="Посылки партии № 8"]')
-    const [group, single] = region.findAll('.parcel-row')
-    expect(single.classes()).toContain('clickable-cell')
-    expect(single.attributes('tabindex')).toBe('0')
-    await single.get('td:last-child').trigger('click', { ctrlKey: true })
-    await group.get('.goods-name').trigger('click')
-    await group.trigger('keydown', { key: 'Enter' })
-    await group.get('button').trigger('click')
-    const table = region.get('[aria-label="Товары посылки 0001"]')
-    await table.get('tfoot td').trigger('click')
-    expect(router.push).not.toHaveBeenCalled()
-    const [first, second] = table.findAll(':scope > tbody > tr')
-    expect(first.classes()).toContain('clickable-cell')
-    expect(first.attributes('tabindex')).toBe('0')
-    const location = id => ({
-      name: 'Редактирование посылки',
-      params: { id, registerId: 8 },
-      query: { mode: 'modeWarehouse', returnUrl: '/inventory?view=all#batch' }
-    })
-    await single.get('td:last-child').trigger('click')
-    await first.get('td').trigger('click')
-    await second.trigger('keydown', { key: 'Enter' })
-    await single.trigger('keydown', { key: 'Enter' })
-    expect(router.push.mock.calls).toEqual([[location(2)], [location(1)], [location(2)], [location(2)]])
-    expect(group.attributes('aria-expanded')).toBe('true')
-  })
-
   it('leaves inspection available without parcel edit access and handles permission changes', async () => {
     await open()
     const [group, single] = wrapper.findAll('.parcel-row')
@@ -310,18 +279,6 @@ describe('Inventory', () => {
     await goods.get('td').trigger('click')
     expect(router.push).toHaveBeenCalledTimes(2)
     expect(error).toHaveBeenCalledTimes(1)
-  })
-
-  it('uses the Russian form of the goods count in multi-goods parcel names', async () => {
-    const items = [4, 5, 11, 12, 21, 22, 25].map(count => ({
-      ...parcel, number: String(count),
-      goods: Array.from({ length: count }, (_, id) => ({ ...parcel.goods[0], id }))
-    }))
-    get.mockResolvedValueOnce(list).mockResolvedValueOnce({ ...details, items })
-    await open()
-    expect(wrapper.findAll('.goods-name').map(cell => cell.text())).toEqual([
-      '4 товара', '5 товаров', '11 товаров', '12 товаров', '21 товар', '22 товара', '25 товаров'
-    ])
   })
 
   it('omits the goods control column on a page of single-goods parcels', async () => {

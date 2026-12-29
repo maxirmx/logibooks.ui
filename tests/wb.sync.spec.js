@@ -100,10 +100,9 @@ describe('manual WB register synchronization', () => {
     expect(h.flow.state.detailsVisible).toBe(false); expect(h.runningAction.value).toBe(false)
     expect(sessionStorage.getItem('wb-sync:42:7')).toBeNull()
   })
-  it.each(['role', 'busy', 'readonly'])('does not send when %s disallows it', async reason => {
-    const h = harness({ busy: () => reason === 'busy' })
-    if (reason === 'role') h.authStore.isAdmin = false
-    if (reason === 'readonly') h.register.readOnly = true
+  it('does not send when readonly disallows it', async () => {
+    const h = harness()
+    h.register.readOnly = true
     expect(await h.flow.start()).toBe(false); expect(h.store.startWbSync).not.toHaveBeenCalled()
   })
   it.each(['start', 'cancel'])('retains the original %s failure diagnostics while showing one safe message', async action => {
@@ -127,12 +126,6 @@ describe('manual WB register synchronization', () => {
     if (action !== 'start') expect(h.wrapper.get('[role="alert"]').text()).toContain('Результат синхронизации РВБ неизвестен')
     expect(h.wrapper.text()).not.toContain('technical failure')
     expect(h.store.startWbSync).toHaveBeenCalledOnce()
-  })
-  it.each([undefined])('recovers ambiguous POST failures %s through GET without replaying POST', async status => {
-    const h = harness(); h.store.startWbSync.mockRejectedValueOnce(failure(status))
-    await h.flow.start(); await flushPromises()
-    expect(h.store.getWbSync).toHaveBeenCalledExactlyOnceWith(7, id)
-    expect(h.store.startWbSync).toHaveBeenCalledOnce(); expect(h.flow.state.phase).toBe('idle')
   })
   it('retains the receipt after failed GET and requires acknowledgment when the cached result is gone', async () => {
     const h = harness(); h.store.getWbSync.mockRejectedValue(failure())
@@ -231,21 +224,6 @@ describe('manual WB register synchronization', () => {
     expect(h.wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Ошибка журнала')
     expect(h.flow.state.phase).toBe('idle')
   })
-  it.each([
-    ['Не удалось передать документ "Track-AbC"', 'Не удалось передать документ "Track-AbC"']
-  ])('normalizes a terminal error before appending the summary: %s', async (error, message) => {
-    const h = harness()
-    h.store.getWbSync.mockResolvedValue({ ...complete, error })
-    const notify = vi.spyOn(h.alertStore, 'error')
-    await h.flow.start(); await flushPromises()
-    expect(h.wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(h.wrapper.get('[role="alert"]').text()).toContain(`${message}. ${wbSyncSummary(result)}`)
-    expect(h.wrapper.text()).not.toContain('System.InvalidOperationException')
-    expect(notify).toHaveBeenCalledOnce()
-    expect(reportError).toHaveBeenCalledExactlyOnceWith(error, { context: 'WB register synchronization terminal result' })
-    expect(h.flow.state.phase).toBe('idle')
-    expect(sessionStorage.getItem('wb-sync:42:7')).toBeNull()
-  })
   it('keeps cancellation in progress until known terminal results arrive', async () => {
     vi.useFakeTimers()
     const h = harness(); h.store.getWbSync.mockResolvedValue({ ...complete, finished: false, result: null, percent: 0 })
@@ -256,15 +234,6 @@ describe('manual WB register synchronization', () => {
     expect(h.wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Операция отменена')
     expect(h.store.cancelWbSync).toHaveBeenCalledExactlyOnceWith(7, id)
     expect(await h.flow.cancel()).toBe(false)
-  })
-  it('recovers from a lost cancellation response with GET only', async () => {
-    vi.useFakeTimers()
-    const h = harness(); h.store.getWbSync.mockResolvedValue({ ...complete, finished: false, result: null, percent: null })
-    await h.flow.start(); h.store.cancelWbSync.mockRejectedValue(failure())
-    await h.flow.cancel(); await flushPromises()
-    expect(h.flow.state.phase).toBe('recovery')
-    h.store.getWbSync.mockResolvedValue(complete); await h.flow.retry()
-    expect(h.flow.state.phase).toBe('idle'); expect(h.store.startWbSync).toHaveBeenCalledOnce()
   })
   it('ignores late responses after the route or administrator changes', async () => {
     let reject

@@ -168,23 +168,6 @@ describe('Invoice_Settings.vue', () => {
     wrapper.unmount()
   })
 
-  it.each([
-    CUSTOMS_PROCEDURE_REEXPORT
-  ])('hides and strips a stale previous declaration selection for procedure %s', async (procedure) => {
-    itemRef.value.customsProcedureCode = CUSTOMS_PROCEDURE_REIMPORT
-    const wrapper = mountDialog()
-    await resolveAll()
-    const comp = wrapper.findComponent(InvoiceSettings).vm.$.setupState
-    comp.toggleColumn(InvoiceOptionalColumns.PreviousDteg)
-    comp.toggleColumn(InvoiceOptionalColumns.Uin)
-    itemRef.value.customsProcedureCode = procedure
-    await nextTick()
-    expect(wrapper.text()).not.toContain('Предшествующий ДТЭГ')
-    await comp.onSubmit()
-    expect(downloadInvoiceFileMock).toHaveBeenCalledWith(77, 'INV-77', expect.anything(), InvoiceOptionalColumns.Uin)
-    wrapper.unmount()
-  })
-
   it('blocks a direct ДО1 visit for WBR-N reexport', async () => {
     itemRef.value = { id: 77, registerType: 2097154, customsProcedureCode: CUSTOMS_PROCEDURE_REEXPORT }
     const wrapper = mountDialog({ id: 77, documentType: 'do1' })

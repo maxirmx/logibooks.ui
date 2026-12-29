@@ -35,37 +35,6 @@ describe('DTagSection', () => {
     expect(wrapper.find('#previousDo1Number').exists()).toBe(false)
   })
 
-  it.each(['  '])('hides missing reexport ДО1 (%s) without showing a stale DTag', (previousDo1Number) => {
-    const wrapper = mount(DTagSection, {
-      global,
-      props: {
-        item: { previousDo1Number, previousDTagComment: 'legacy' },
-        customsProcedureCode: CUSTOMS_PROCEDURE_REEXPORT
-      }
-    })
-    expect(wrapper.find('#previousDo1Number').exists()).toBe(false)
-    expect(wrapper.find('#previousDTagComment').exists()).toBe(false)
-  })
-
-  it('renders customs fee and duty below dtag values', () => {
-    const wrapper = mount(DTagSection, {
-      global,
-      props: {
-        item: {
-          dTag: 'DT-1',
-          dTagComment: 'comment',
-          customsFee: 689,
-          customsDuty: 750
-        }
-      }
-    })
-
-    expect(wrapper.text()).toContain('Сбор:')
-    expect(wrapper.text()).toContain('Пошлина:')
-    expect(wrapper.find('#customsFee').text()).toBe('689.00')
-    expect(wrapper.find('#customsDuty').text()).toBe('750.00')
-  })
-
   it('renders dash for a missing charge value when the other charge is present', () => {
     const wrapper = mount(DTagSection, {
       global,

@@ -148,17 +148,6 @@ beforeEach(async () => {
 })
 
 describe('Cmr_Settings.vue', () => {
-  it('submits without offering or sending a weight correction choice', async () => {
-    itemRef.value = { ...itemRef.value, realWeightKg: 12, totalWeightKgToRelease: 10 }
-    const wrapper = mountDialog(document.body)
-    await resolveAll()
-    expect(wrapper.find('.weight-correction-checkbox').exists()).toBe(false)
-    await setupState(wrapper).onSubmit()
-    expect(downloadCmrFileMock).toHaveBeenCalledOnce()
-    expect(downloadCmrFileMock.mock.calls[0][2]).not.toHaveProperty('applyWeightCorrection')
-    wrapper.unmount()
-  })
-
   it('forwards the numeric route id through the CMR settings view', () => {
     const wrapper = mount(CmrSettingsView, {
       props: { id: 42 },

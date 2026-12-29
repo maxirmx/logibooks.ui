@@ -61,6 +61,7 @@ import { getEligibleSplitTargetPosition } from '@/helpers/parcel.statuses.helper
 import CorrectedWeightDisplay from '@/components/CorrectedWeightDisplay.vue'
 import PassportCheckStatusIndicator from '@/components/PassportCheckStatusIndicator.vue'
 import ActionButton from '@/components/ActionButton.vue'
+import RegisterWeightUpdate from '@/l2/RegisterWeightUpdate.vue'
 import RegisterHeaderActionsBar from '@/components/RegisterHeaderActionsBar.vue'
 import FeacnCodeSelector from '@/components/FeacnCodeSelector.vue'
 import FeacnCodeCurrent from '@/components/FeacnCodeCurrent.vue'
@@ -208,6 +209,7 @@ const parcelsLoaded = useListPageBounds(parcels_page, maxPage,
   () => parcelsStore.visibleListPageAccepted)
 const isComponentMounted = ref(true)
 const runningAction = ref(false)
+const weightUpdate = ref(null)
 const registerHeading = computed(() => {
   if (registerLoading.value) return 'Загрузка...'
   return buildParcelListHeading(
@@ -617,8 +619,10 @@ function getGenericTemplateHeaders() {
         :disabled="generalActionsDisabled"
         :mutation-disabled="registersStore.item?.readOnly === true"
         :loading="runningAction || loading || isInitializing"
-        :progress-dialog-visible="validationState?.show || actionDialogState?.show || bulkStatusProgressVisible || assignTnvedProgressVisible || splitState.progress.show || reconciliationState.progress.show || wbSyncState.progress.show"
+        :progress-dialog-visible="validationState?.show || actionDialogState?.show || bulkStatusProgressVisible || assignTnvedProgressVisible || splitState.progress.show || reconciliationState.progress.show || wbSyncState.progress.show || weightUpdate?.progressVisible"
         :show-passport-check="showPassportVerification"
+        :show-weight-update="true"
+        @update-weights-from-file="weightUpdate.open()"
         @validate-sw="validateRegisterSwHeader"
         @validate-sw-ex="validateRegisterSwHeaderEx"
         @validate-fc="validateRegisterFcHeader"
@@ -651,6 +655,12 @@ function getGenericTemplateHeaders() {
         </template>
       </RegisterHeaderActionsBar>
     </div>
+    <RegisterWeightUpdate
+      ref="weightUpdate"
+      :register-id="props.registerId"
+      :disabled="generalActionsDisabled || runningAction || loading || isInitializing"
+      @running="runningAction = $event"
+    />
     <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />
 

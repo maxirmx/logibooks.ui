@@ -88,6 +88,8 @@ const startWbSync = vi.fn().mockResolvedValue({ simulation: true, finished: true
 const getWbSync = vi.fn()
 const startReconciliation = vi.fn().mockResolvedValue({ id: 'op' })
 const getReconciliation = vi.fn()
+const updateWeightsFromFile = vi.fn()
+const refreshDerived = vi.fn().mockResolvedValue(undefined)
 const getRegisterById = vi.fn().mockResolvedValue()
 const ensureOpsLoaded = vi.fn().mockResolvedValue()
 
@@ -256,7 +258,8 @@ vi.mock('@/stores/registers.store.js', () => ({
     item: registerItem,
     ops: registerOps,
     getById: getRegisterById,
-    refreshDerived: vi.fn().mockResolvedValue(undefined),
+    refreshDerived,
+    updateWeightsFromFile,
     startReconciliation,
     startWbSync,
     getWbSync,
@@ -404,8 +407,9 @@ const globalStubs = {
     template: '<div data-testid="register-heading">{{ heading }}</div>'
   },
   RegisterHeaderActionsBar: {
-    props: ['showPassportCheck'],
+    props: ['showPassportCheck', 'showWeightUpdate', 'progressDialogVisible'],
     emits: [
+      'update-weights-from-file',
       'validate-sw',
       'validate-sw-ex',
       'validate-fc',
@@ -429,6 +433,7 @@ const globalStubs = {
     ],
     template: `
       <div data-testid="register-header-actions" :data-show-passport-check="String(showPassportCheck)">
+        <button v-if="showWeightUpdate" data-testid="upload-weights" @click="$emit('update-weights-from-file')"></button>
         <slot name="before-reconciliation" />
         <button data-testid="validate-sw" @click="$emit('validate-sw')"></button>
         <button data-testid="validate-sw-ex" @click="$emit('validate-sw-ex')"></button>
@@ -577,6 +582,7 @@ function resetState() {
   registerItem.customsFee = 689
   registerItem.customsDuty = 750
   delete registerItem.readOnly
+  delete registerItem.realWeightKg
   routeQuery = {}
   restoreSelectedParcelIdSnapshot.mockReturnValue(null)
   ensureOpsLoaded.mockResolvedValue()
@@ -598,6 +604,83 @@ describe('WbrNParcels_List.vue', () => {
   }, 60_000)
 
   beforeEach(() => { setActivePinia(createPinia()); resetState() })
+
+  it('keeps the weight action out of the legacy WBR list', async () => {
+    const wrapper = mount(WbrParcelsList, { props: { registerId: 7 }, global: { stubs: globalStubs } })
+    await resolveAll()
+    expect(wrapper.find('[data-testid="upload-weights"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="register-weight-update-file-input"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('opens the WBR-N picker, shows a single file error and refreshes the current view on retry', async () => {
+    const wrapper = mount(WbrNParcelsList, { props: { registerId: 7 }, global: { stubs: { ...globalStubs,
+      'v-btn': { template: '<button><slot /></button>' }
+    } } })
+    await resolveAll()
+    const input = wrapper.get('[data-testid="register-weight-update-file-input"]')
+    const click = vi.spyOn(input.element, 'click').mockImplementation(() => {})
+    await wrapper.get('[data-testid="upload-weights"]').trigger('click')
+    expect(click).toHaveBeenCalledOnce()
+    const file = new File(['data'], 'wb.xlsx')
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    const msg = 'Не найдены столбцы реестра'
+    updateWeightsFromFile.mockRejectedValueOnce({ data: { msg, details: { missingColumns: ['ШК'] } } })
+    await input.trigger('change')
+    await resolveAll()
+    expect(wrapper.findAll('[data-testid="error-dialog-message"]')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(msg)
+    expect(wrapper.get('[data-testid="error-dialog-missing-columns"] li').text()).toBe('ШК')
+    expect(alertError).not.toHaveBeenCalled()
+    expect(refreshDerived).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="error-dialog-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="error-dialog-message"]').exists()).toBe(false)
+
+    const upload = Promise.withResolvers()
+    updateWeightsFromFile.mockReturnValueOnce(upload.promise)
+    await input.trigger('change')
+    expect(wrapper.vm.runningAction).toBe(true)
+    await input.trigger('change')
+    expect(updateWeightsFromFile).toHaveBeenCalledTimes(2)
+    expect(updateWeightsFromFile).toHaveBeenLastCalledWith(7, file)
+    upload.resolve({ success: true })
+    await resolveAll()
+    expect(wrapper.vm.runningAction).toBe(false)
+    expect(refreshDerived).toHaveBeenCalledExactlyOnceWith(7, { afterMutation: true })
+    wrapper.unmount()
+  })
+
+  it.each([{ realWeightKg: 3 }, { readOnly: true }])('guards picker and selection for locked WBR-N weights %o', async lock => {
+    Object.assign(registerItem, lock)
+    const wrapper = mount(WbrNParcelsList, { props: { registerId: 7 }, global: { stubs: globalStubs } })
+    await resolveAll()
+    const input = wrapper.get('[data-testid="register-weight-update-file-input"]')
+    const click = vi.spyOn(input.element, 'click').mockImplementation(() => {})
+    await wrapper.get('[data-testid="upload-weights"]').trigger('click')
+    Object.defineProperty(input.element, 'files', { value: [new File(['data'], 'wb.xlsx')] })
+    await input.trigger('change')
+    expect(click).not.toHaveBeenCalled()
+    expect(updateWeightsFromFile).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows a refresh failure once without asking to resubmit a successful WBR-N upload', async () => {
+    const wrapper = mount(WbrNParcelsList, { props: { registerId: 7 }, global: { stubs: globalStubs } })
+    await resolveAll()
+    const input = wrapper.get('[data-testid="register-weight-update-file-input"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['data'], 'wb.xlsx')] })
+    updateWeightsFromFile.mockResolvedValueOnce({ success: true })
+    refreshDerived.mockRejectedValueOnce(new Error('offline'))
+    alertError.mockImplementationOnce((error, { fallback }) => {
+      mockAlert.value = { id: 1, severity: 'error', message: fallback }
+    })
+    await input.trigger('change')
+    await resolveAll()
+    expect(wrapper.get('[data-testid="page-alert-region"]').text()).toContain('Веса обновлены')
+    expect(alertError).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="error-dialog-message"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 
   it('sends an eligible register through the WB action for an eligible non-Tajik administrator', async () => {
     authIsAdmin.value=true

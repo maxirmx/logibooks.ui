@@ -30,6 +30,7 @@ vi.mock('@/stores/auth.store.js', () => ({
   useAuthStore: () => authStore
 }))
 
+vi.mock('@/lists/Inventory_List.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/Printer_SettingsView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/User_LoginView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/User_RecoverView.vue', () => ({ default: { template: '<div />' } }))
@@ -139,10 +140,10 @@ describe('router guards', () => {
     authStore.isAdmin = false
     await router.push('/inventory')
     expect(router.currentRoute.value.path).toBe('/login')
-    authStore.isAdmin = true
+    authStore.isWhManagerPlus = true
     await router.push('/inventory')
     expect(router.currentRoute.value.path).toBe('/inventory')
-    expect(router.currentRoute.value.meta.reqAdmin).toBe(true)
+    expect(router.currentRoute.value.meta.reqWhManagerRole).toBe(true)
   })
 
   it('requires a warehouse role for print settings and preserves its return route', async () => {

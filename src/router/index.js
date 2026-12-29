@@ -109,7 +109,7 @@ const router = createRouter({
       path: '/inventory',
       name: 'Инвентаризация',
       component: () => import('@/lists/Inventory_List.vue'),
-      meta: { reqAdmin: true }
+      meta: { reqWhManagerRole: true }
     },
     {
       path: '/scanjobs',

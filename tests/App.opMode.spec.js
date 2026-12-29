@@ -163,10 +163,15 @@ describe('App navigation for registers', () => {
     wrapper.unmount()
   })
 
-  it('restricts the inventory link to administrators even inside the warehouse menu', async () => {
+  it('shows inventory to administrators, shift leads and warehouse managers', async () => {
     const wrapper = mountApp()
     expect(wrapper.get('a[href="/inventory"]').text()).toBe('Инвентаризация')
-    for (const roles of [[roleWhOperator, roleLogist], [roleShiftLead], [roleWhManager], [roleWhOperator]]) {
+    for (const role of [roleShiftLead, roleWhManager]) {
+      authStore.user.roles = [role]
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('a[href="/inventory"]').text()).toBe('Инвентаризация')
+    }
+    for (const roles of [[roleWhOperator, roleLogist], [roleWhOperator]]) {
       authStore.user.roles = roles
       await wrapper.vm.$nextTick()
       expect(wrapper.find('a[href="/inventory"]').exists()).toBe(false)

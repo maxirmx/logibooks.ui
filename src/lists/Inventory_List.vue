@@ -118,7 +118,7 @@ watch(data, result => {
 </script>
 
 <template>
-  <div v-if="auth.isAdmin" class="settings table-3 list-with-filters inventory">
+  <div v-if="auth.isWhManagerPlus" class="settings table-3 list-with-filters inventory">
     <div class="header-with-actions">
       <h1 class="primary-heading">Инвентаризация</h1>
       <div v-if="loading" class="header-actions header-actions-group">
@@ -135,7 +135,7 @@ watch(data, result => {
         class="responsive-filter-bar__item--regular responsive-filter-bar__item--grow" />
       <v-select v-model="category" label="Посылки" variant="solo" hide-details :items="categories" />
     </ResponsiveFilterBar>
-    <p v-if="!loading && data?.incomplete" role="status">Результаты неполные. Не показаны партии без данных ДО1 или сведений о выдаче.</p>
+    <p v-if="!loading && data?.incomplete" role="status">Результаты неполные. Для части партий нет данных ДО1 или не удалось определить зону посылок.</p>
     <div v-if="data" class="table-card">
       <v-data-table-server
         v-model:page="page"
@@ -186,7 +186,6 @@ watch(data, result => {
         <template #[`item.do1ReportNumber`]="{ item }">
           <span class="text-no-wrap">{{ item.do1ReportNumber }}</span>
           <div v-if="!item.summary" class="text-caption text-no-wrap">Данные ДО1 недоступны</div>
-          <div v-else-if="!item.summary.issued" class="text-caption text-no-wrap">Данные о выдаче недоступны</div>
         </template>
         <template #expanded-row="{ item, columns }">
           <tr>

@@ -55,10 +55,15 @@ export function useInventoryPage(path, filters, { page: savedPage, pageSize, fil
       filterKey.value = key
     }
   }, { immediate: true, flush: 'sync' })
-  watch([() => auth.user?.id, () => auth.isAdmin, filters, pageSize, revision], async ([userId, admin, criteria], previous, cleanup) => {
-    // Keep the focused sort header and accepted page count while replacing the rows.
-    data.value = admin && userId === previous[0] && data.value ? { ...data.value, items: [] } : null
-    if (!admin) return
+  const warehouseScope = computed(() => {
+    if (!auth.isWhManagerPlus) return null
+    return auth.isShiftLeadPlus ? 'all' : JSON.stringify(auth.user?.warehouseIds ?? [])
+  })
+  watch([() => auth.user?.id, warehouseScope, filters, pageSize, revision], async ([userId, scope, criteria], previous, cleanup) => {
+    // Retain the header and page count only while the same user has the same warehouse access.
+    data.value = scope && userId === previous[0] && scope === previous[1] && data.value
+      ? { ...data.value, items: [] } : null
+    if (!scope) return
     const controller = new globalThis.AbortController()
     const { signal } = controller
     cleanup(() => controller.abort())

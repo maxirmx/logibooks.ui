@@ -30,7 +30,7 @@ const parcelHeaders = [
   { title: 'ФИО', key: 'recipient', sortable: false },
   { title: 'Вес, кг', key: 'weight', sortable: false },
   { title: 'Выпуск', key: 'released' },
-  { title: 'Статус СВХ', key: 'issued' },
+  { title: 'Статус СВХ', key: 'zone' },
   { title: 'Дата и время выпуска', key: 'releaseDate' }
 ]
 const state = useListState('inventoryParcels', {
@@ -48,6 +48,7 @@ const { data, loading, page, pageSize, footer } = useInventoryPage(
 )
 const goodsSpan = parcelHeaders.findIndex(column => column.key === 'weight') + 1
 const hasExpandableGoods = item => item.goods.length > 1
+const zoneLabels = { 1: 'Выдано', 10: 'Зеленая зона', 20: 'Красная зона' }
 const pluralRules = new Intl.PluralRules('ru')
 const goodsForms = { one: 'товар', few: 'товара', many: 'товаров' }
 function goodsName(item) {
@@ -69,7 +70,7 @@ function toggleGoods(number) {
 const auth = useAuthStore()
 const scope = getCurrentScope()
 function canOpenParcel(goods) {
-  return auth.isAdmin && hasParcelEditRouteAccess(auth) && !loading.value && !!goods.id
+  return auth.isWhManagerPlus && hasParcelEditRouteAccess(auth) && !loading.value && !!goods.id
 }
 function openParcel(goods) {
   if (!canOpenParcel(goods)) return
@@ -146,7 +147,7 @@ function rowProps(item) {
           <td>{{ item.recipient }}</td>
           <td>{{ weight(item.weight) }}</td>
           <td>{{ item.released ? 'Да' : 'Нет' }}</td>
-          <td>{{ item.issued == null ? '—' : item.issued ? 'ДО2' : 'ДО1' }}</td>
+          <td>{{ zoneLabels[item.zone] ?? 'Неизвестно' }}</td>
           <td>
             <template v-if="item.releaseDate">{{ item.releaseDate.split('-').reverse().join('.') }} {{ item.releaseTime ?? '—' }}</template>
             <template v-else>—</template>

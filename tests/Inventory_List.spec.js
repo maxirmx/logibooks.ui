@@ -31,15 +31,15 @@ const batch = {
     ready: { count: 2, goodsCount: 2, weight: 4.5 }, stored: { count: 60, goodsCount: 63, weight: 67.5 } }
 }
 const list = {
-  items: [batch, { ...batch, id: 6, summary: { total: batch.summary.total } },
+  items: [batch, { ...batch, id: 6 },
     { ...batch, id: 1, sender: '', recipient: '', summary: null, documentId: null }],
   pagination, warehouses: [{ id: 1, name: 'Север' }]
 }
 const parcel = { number: '0001', recipient: 'Получатель', weight: 1.5, released: true,
-  releaseDate: '2026-12-10', releaseTime: '04:32', issued: false,
+  releaseDate: '2026-12-10', releaseTime: '04:32', zone: 10,
   goods: [{ id: 1, product: 'Ремень', weight: 0.3 }, { id: 2, product: 'Книга', weight: 1.2 }] }
-const details = { documentId: 7, pagination, items: [parcel, { ...parcel, number: '1', issued: true,
-  goods: [parcel.goods[1]] }, { ...parcel, number: '2', issued: null, released: false, releaseDate: null, releaseTime: null }] }
+const details = { documentId: 7, pagination, items: [parcel, { ...parcel, number: '1', zone: 1,
+  goods: [parcel.goods[1]] }, { ...parcel, number: '2', zone: 20, released: false, releaseDate: null, releaseTime: null }] }
 let wrapper, auth
 const get = fetchWrapper.get
 const field = {
@@ -70,7 +70,7 @@ describe('Inventory', () => {
     sessionStorage.removeItem(LIST_STATE_STORAGE_KEY)
     setActivePinia(createPinia())
     useListStateStore().setUser(42)
-    auth = reactive({ isAdmin: true, clearSession: vi.fn() })
+    auth = reactive({ isWhManagerPlus: true, isShiftLeadPlus: true, clearSession: vi.fn() })
     useAuthStore.mockReturnValue(auth)
     router.currentRoute.value = { path: '/inventory', fullPath: '/inventory' }
     router.push.mockReset().mockResolvedValue(undefined)
@@ -171,12 +171,15 @@ describe('Inventory', () => {
     expect(get).toHaveBeenCalledTimes(2)
     expect(wrapper.findAllComponents(PageAlertRegion)).toHaveLength(1)
     expect(wrapper.text()).toContain('Данные ДО1 недоступны')
-    expect(wrapper.text()).toContain('Данные о выдаче недоступны')
+    expect(wrapper.text()).not.toContain('Данные о выдаче недоступны')
     expect(wrapper.text()).toContain('67,500')
     expect(wrapper.text()).toContain('0,000')
     expect(wrapper.text()).toContain('10.12.2026')
     expect(wrapper.text()).toContain('04:32')
-    expect(wrapper.text()).toContain('ДО2')
+    expect(wrapper.text()).not.toContain('ДО2')
+    expect(wrapper.text()).toContain('Красная зона')
+    expect(wrapper.text()).toContain('Зеленая зона')
+    expect(wrapper.text()).toContain('Выдано')
     expect(wrapper.text()).toContain('Нет')
     const buttons = wrapper.findAll('.batch-toggle')
     expect(buttons[2].attributes('disabled')).toBeDefined()
@@ -207,6 +210,16 @@ describe('Inventory', () => {
     wrapper.findAllComponents(footer)[1].vm.$emit('update:itemsPerPage', 100)
     await flushPromises()
     expect(get.mock.calls.at(-1)[0]).toMatch(/page=1&pageSize=100/)
+  })
+
+  it('shows an unknown zone and asks the server to sort by warehouse zone', async () => {
+    get.mockResolvedValueOnce(list).mockResolvedValueOnce({ ...details, items: [{ ...parcel, zone: null }] })
+    await open()
+    const region = wrapper.get('[aria-label="Посылки партии № 8"]')
+    expect(region.text()).toContain('Неизвестно')
+    await region.findAll('th').find(cell => cell.text() === 'Статус СВХ').trigger('click')
+    await flushPromises()
+    expect(get.mock.calls.at(-1)[0]).toContain('sortBy=zone&sortOrder=asc')
   })
 
   it('toggles one goods table per batch from its caret, row or Enter like customs decisions', async () => {
@@ -379,17 +392,43 @@ describe('Inventory', () => {
     expect(router.replace).not.toHaveBeenCalled()
   })
 
-  it('blocks non-admin reads and rejects mismatched document details', async () => {
-    auth.isAdmin = false
+  it('reloads batches and parcels when access narrows and discards stale warehouse responses', async () => {
+    auth.user = { id: 42, warehouseIds: [1] }
+    await open()
+    expect(wrapper.text()).toContain('Книга')
+    const pending = Promise.withResolvers()
+    get.mockReturnValueOnce(pending.promise)
+    auth.isShiftLeadPlus = false
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('DEAL')
+    expect(wrapper.text()).not.toContain('Книга')
+    const signal = get.mock.calls.at(-1)[2].signal
+    auth.user.warehouseIds = [2]
+    await flushPromises()
+    expect(signal.aborted).toBe(true)
+    expect(wrapper.text()).toContain('Книга')
+    expect(wrapper.find('tr.edit-register-link').exists()).toBe(false)
+    expect(wrapper.findAll('.parcel-row')[1].attributes('aria-disabled')).toBe('true')
+    pending.resolve({ ...list, items: [{ ...batch, dealNumber: 'OLD' }] })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('OLD')
+    get.mockResolvedValueOnce({ ...list, warehouses: [], items: [] })
+    auth.user.warehouseIds = []
+    await flushPromises()
+    expect(wrapper.text()).toContain('Партии не найдены')
+  })
+
+  it('blocks unauthorized reads and rejects mismatched document details', async () => {
+    auth.isWhManagerPlus = false
     await open()
     expect(get).not.toHaveBeenCalled()
     get.mockResolvedValueOnce(list).mockResolvedValueOnce({ ...details, documentId: 88 })
-    auth.isAdmin = true
+    auth.isWhManagerPlus = true
     await flushPromises()
     expect(get).toHaveBeenCalledTimes(3)
     expect(wrapper.get('.batch-toggle').attributes('aria-expanded')).toBe('false')
     expect(wrapper.text()).not.toContain('Книга')
-    auth.isAdmin = false
+    auth.isWhManagerPlus = false
     await flushPromises()
     expect(wrapper.text()).toBe('')
   })

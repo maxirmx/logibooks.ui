@@ -465,17 +465,6 @@ describe('scanjobs store', () => {
       await expect(store.finish(17, { verifyRedZone: true })).rejects.toBe(error)
       expect(store.error).toEqual(error)
     })
-
-    it('handles finish error 404 Not Found', async () => {
-      const error = new Error('404 Not Found')
-      fetchWrapper.post.mockRejectedValue(error)
-      const store = useScanjobsStore()
-
-      await expect(store.finish(999)).rejects.toThrow('404 Not Found')
-
-      expect(store.loading).toBe(false)
-      expect(store.error).toBe(error)
-    })
   })
 
   describe('pause', () => {

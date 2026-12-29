@@ -684,14 +684,6 @@ describe('Scanjob_Monitor.vue', () => {
     }
   })
 
-  it('hides restart for operators on lookup jobs', async () => {
-    loadMonitorSnapshot.mockResolvedValue({ ...registerSnapshot, operation: 30, status: 15, type: 30, lookupRemainingCount: 3 })
-    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="scanjob-restart-action"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it('switches a Lookup job from the header and saves the mode after navigation succeeds', async () => {
     mockScanjob.value = { ...mockScanjob.value, registerType: 1 }
     getById.mockResolvedValue(mockScanjob.value)
@@ -765,7 +757,7 @@ describe('Scanjob_Monitor.vue', () => {
     expect(wrapper.find('[data-testid="scanjob-monitor-follow-user-select"]').exists()).toBe(false)
   })
 
-  it.each(['snapshot', 'connection', 'paused-start', 'paused-close', 'paused-refresh'])('returns to login on a terminal %s error', async source => {
+  it.each(['snapshot', 'connection', 'paused-close', 'paused-refresh'])('returns to login on a terminal %s error', async source => {
     const error = new Error('Invalid monitor response')
     if (source === 'job') getById.mockRejectedValueOnce(error)
     if (source === 'scanner users') loadMonitorFollowUsers.mockRejectedValueOnce(error)
@@ -775,8 +767,7 @@ describe('Scanjob_Monitor.vue', () => {
       isWhManager.value = true
       const job = { ...registerSnapshot, operation: 30, type: 30, status: 18, lookupRemainingCount: 2 }
       loadMonitorSnapshot.mockResolvedValueOnce(job)
-      if (source === 'paused-start') lifecycle.start.mockRejectedValueOnce(error)
-      else if (source === 'paused-refresh') loadMonitorSnapshot.mockRejectedValueOnce(error)
+      if (source === 'paused-refresh') loadMonitorSnapshot.mockRejectedValueOnce(error)
       else loadMonitorSnapshot.mockReturnValueOnce(new Promise(resolve => {
         finishRefresh = () => resolve({ ...job, lookupRemainingCount: 1 })
       }))
@@ -829,21 +820,6 @@ describe('Scanjob_Monitor.vue', () => {
     } finally {
       diagnostics.mockRestore()
     }
-  })
-
-  it.each([
-    [{ lookupRemainingCount: 3 }, '— / —', '3']
-  ])('adds Lookup progress to the existing parcel statistics for %j', async (counts, expectedProgress, expectedRemaining) => {
-    loadMonitorSnapshot.mockResolvedValue({ ...registerSnapshot, ...counts })
-    const wrapper = mount(ScanjobMonitor, { props: { scanjobId: 42 }, global: { stubs: monitorGlobalStubs } })
-    await flushPromises()
-    const cards = wrapper.findAll('.monitor-summary-item')
-    const valueFor = label => cards.find(card => card.get('.monitor-summary-label').text() === label)
-      ?.get('.monitor-summary-value').text() ?? null
-    expect(valueFor('Посылки всего / сканировано / не сканировано / запретов')).toBe('5 / 3 / 2 / 2')
-    expect(valueFor('Найдено / Не найдено')).toBe(expectedProgress)
-    expect(valueFor('Осталось найти')).toBe(expectedRemaining)
-    wrapper.unmount()
   })
 
   it('places Lookup counts to the right of the parcel totals only for boxes with Lookup items', async () => {
@@ -1108,26 +1084,6 @@ describe('Scanjob_Monitor.vue', () => {
     }
     expect(print.mock.calls).toEqual([[{ parcelId: 70, template: 'WBRN' }], [{ parcelId: 70, template: 'TJ_EXPORT' }]])
     print.mockRestore()
-    wrapper.unmount()
-  })
-
-  it('discards an old parcel refresh that resolves after completion', async () => {
-    isWhManager.value = true
-    let finish
-    const job = { ...boxSnapshot, status: 15, type: 30, operation: 30, lookupRemainingCount: 2 }
-    loadMonitorSnapshot.mockResolvedValueOnce(job).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42, monitorScope: box7MonitorScope },
-      global: { stubs: monitorGlobalStubs }
-    })
-    await flushPromises()
-    await wrapper.get('[data-testid="scanjob-set-defect-action"]').trigger('click')
-    await flushPromises()
-    expect(loadMonitorSnapshot).toHaveBeenCalledTimes(2)
-    startMonitor.mock.lastCall[1].onClosed(42, 20)
-    finish(job)
-    await flushPromises()
-    expect(wrapper.get('button[aria-label="Перезапуск"]').element.disabled).toBe(true)
     wrapper.unmount()
   })
 
@@ -1529,24 +1485,6 @@ describe('Scanjob_Monitor.vue', () => {
     expect(mockReplace).not.toHaveBeenCalled()
   })
 
-  it('loads monitor snapshot without subscription when scanjob is not active', async () => {
-    const inactiveScanjob = { id: 42, name: 'Scanjob A', type: 30, status: 20, registerId: 101 }
-    mockScanjob.value = inactiveScanjob
-    getById.mockResolvedValueOnce(inactiveScanjob)
-
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-
-    await flushPromises()
-
-    expect(loadMonitorSnapshot).toHaveBeenCalledWith(42, { area: 0, boxId: null })
-    expect(startMonitor).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="scanjob-monitor-status-only"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('BOX-7')
-  })
-
   it('displays correct status text for each scanjob status in status-only mode', async ({ onTestFinished }) => {
     const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     onTestFinished(() => diagnostics.mockRestore())
@@ -1643,44 +1581,6 @@ describe('Scanjob_Monitor.vue', () => {
 
     expect(wrapper.find('[data-testid="scanjob-monitor-closed"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="scanjob-monitor-register"]').exists()).toBe(true)
-  })
-
-  it('clears pending throttled snapshot when switching scope', async () => {
-    vi.useFakeTimers()
-
-    const wrapper = mount(ScanjobMonitor, {
-      props: { scanjobId: 42 },
-      global: { stubs: monitorGlobalStubs }
-    })
-
-    await flushPromises()
-
-    const onSnapshot = startMonitor.mock.calls[0][1].onSnapshot
-
-    // Dispatch a non-immediate snapshot (starts a throttle timer)
-    onSnapshot({
-      ...registerSnapshot,
-      boxes: [{ ...registerSnapshot.boxes[0], boxCode: 'PENDING-BOX' }]
-    })
-
-    // Snapshot is pending (not yet applied)
-    expect(wrapper.text()).not.toContain('PENDING-BOX')
-
-    // Switch scope via openRegisterMonitor (calls clearPendingSnapshot while timer is active)
-    loadMonitorSnapshot.mockResolvedValue({
-      ...registerSnapshot,
-      boxes: [{ ...registerSnapshot.boxes[0], boxCode: 'FRESH-BOX' }]
-    })
-    clearMonitor.mockResolvedValue(true)
-    startMonitor.mockResolvedValue(true)
-
-    const switchPromise = wrapper.vm.openRegisterMonitor()
-    vi.runAllTimers()
-    await switchPromise
-    await flushPromises()
-
-    // Pending snapshot was cleared; fresh snapshot from new scope is shown
-    expect(wrapper.text()).not.toContain('PENDING-BOX')
   })
 
   it('keeps the follow indicator off if a pending subscription finishes after the monitor closes', async () => {

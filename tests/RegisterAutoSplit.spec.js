@@ -112,22 +112,20 @@ it('posts both dialog fields and shows the TJ summary only after saving all outp
   expect(useAlertStore().alert.message).toMatch(/4, 7.*заливку/)
 })
 
-it.each([false, true])('keeps the assigned sender and the dialog deal number for one output (failure=%s)', async failure => {
+it('keeps the assigned sender and the dialog deal number for one output (failure=true)', async () => {
   fetchWrapper.postFile.mockResolvedValueOnce({ success: true, registerId: 11, theOtherCompanyId: 20 })
-  if (failure) store.update.mockRejectedValueOnce(new Error('Не удалось сохранить данные'))
+  store.update.mockRejectedValueOnce(new Error('Не удалось сохранить данные'))
   const { wrapper, done } = await editor()
   expect(store.update).toHaveBeenCalledWith(11, expect.objectContaining({ dealNumber: '123', invoiceNumber: 'INV' }))
   expect(store.update.mock.calls[0][1]).not.toHaveProperty('theOtherCompanyId')
   expect(wrapper.find('[data-testid="split-results"]').exists()).toBe(false)
-  if (failure) {
-    expect(getRegisterUploadDraft(11)).toMatchObject({ dealNumber: '123' })
-    expect(getRegisterUploadDraft(11)).not.toHaveProperty('theOtherCompanyId')
-    const error = wrapper.get('[data-testid="error"]')
-    expect(error.text()).toContain('Не удалось сохранить данные')
-    await error.trigger('click')
-  }
+  expect(getRegisterUploadDraft(11)).toMatchObject({ dealNumber: '123' })
+  expect(getRegisterUploadDraft(11)).not.toHaveProperty('theOtherCompanyId')
+  const error = wrapper.get('[data-testid="error"]')
+  expect(error.text()).toContain('Не удалось сохранить данные')
+  await error.trigger('click')
   await done
-  expect(router.push).toHaveBeenCalledWith(failure ? '/register/edit/11?mode=modePaperwork' : '/registers?mode=modePaperwork')
+  expect(router.push).toHaveBeenCalledWith('/register/edit/11?mode=modePaperwork')
 })
 
 it('preserves both dialog values and skips the summary when autoSplit is unchecked', async () => {

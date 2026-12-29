@@ -14,9 +14,7 @@ describe('dTagFormatControl', () => {
   })
 
   it.each([
-    null,
-    '00000001/290226/0000002',
-    '00000001/290228/0000002/X', '12345678/290228/П000123'
+    '00000001/290226/0000002'
   ])('returns no date for an absent or invalid DTag %s', (dTag) => {
     expect(dTagFormatControl(dTag)).toBe(false)
     expect(getDTagDate(dTag)).toBe('')

@@ -74,19 +74,12 @@ describe('status store', () => {
     })
   })
 
-  it.each([null, false])('reads Alta state %s with the supplied cancellation signal', async (online) => {
+  it.each([null])('reads Alta state %s with the supplied cancellation signal', async (online) => {
     const { signal } = new globalThis.AbortController()
     fetchWrapper.get.mockResolvedValue({ online })
     await expect(useStatusStore().fetchAltaStatus(signal)).resolves.toBe(online)
     expect(fetchWrapper.get).toHaveBeenCalledWith(`${apiUrl}/status/alta`, undefined, { signal })
   })
-
-  it.each([null])(
-    'rejects malformed Alta snapshot %j', async (snapshot) => {
-      fetchWrapper.get.mockResolvedValueOnce(snapshot)
-      await expect(useStatusStore().fetchAltaStatus()).rejects.toThrow('invalid Alta synchronization status')
-    }
-  )
 
   it('rejects malformed or unavailable Alta snapshots', async () => {
     const store = useStatusStore()

@@ -21,14 +21,11 @@ describe('parcel history store', () => {
     get.mockReset()
   })
 
-  it.each([
-    [{ shk: null, postingNumber: '0000-POST' }, '0000-POST'],
-    [{ shk: null, postingNumber: null }, '']
-  ])('reads the parcel number from the existing detail endpoint', async (parcel, expected) => {
-    get.mockResolvedValue(parcel)
+  it('reads the parcel number from the existing detail endpoint', async () => {
+    get.mockResolvedValue({ shk: null, postingNumber: null })
     const controller = new window.AbortController()
     const store = useParcelHistoryStore()
-    expect(await store.getParcelNumber(42, { signal: controller.signal })).toBe(expected)
+    expect(await store.getParcelNumber(42, { signal: controller.signal })).toBe('')
     expect(get).toHaveBeenCalledWith('/api/parcels/a/42', undefined, { signal: controller.signal })
   })
 

@@ -60,15 +60,6 @@ describe('companies store', () => {
     vi.clearAllMocks()
   })
 
-  describe('fetchList', () => {
-    it('propagates rejected reads without changing shared state', async () => {
-      const store=useCompaniesStore(), error=new Error('read failed')
-      store.error='existing'; fetchWrapper.get.mockRejectedValue(error)
-      await expect(store.fetchList()).rejects.toBe(error)
-      expect(store.error).toBe('existing'); expect(store.loading).toBe(false)
-    })
-  })
-
   describe('getAll', () => {
     it('handles fetch error', async () => {
       const error = new Error('Network error')

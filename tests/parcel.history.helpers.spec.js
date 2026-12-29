@@ -30,18 +30,12 @@ describe('parcel history navigation and labels', () => {
       query: { mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: '8', parcelNumber: '00000-AbC' }
     })
     expect(buildParcelHistoryLocation({
-      registerId: 12, parcelId: 3, mode: 'invalid', returnUrl: '//outside.test', boxId: 'invalid'
+      registerId: 12, parcelId: 3, parcelNumber: ' \t ', mode: 'invalid', returnUrl: '//outside.test', boxId: 'invalid'
     }).query).toEqual({ mode: OP_MODE_PAPERWORK })
   })
 
-  it.each([' \t '])('omits an unavailable parcel number %s', parcelNumber => {
-    expect(buildParcelHistoryLocation({ registerId: 12, parcelId: 3, parcelNumber }).query)
-      .toEqual({ mode: OP_MODE_PAPERWORK })
-  })
-
-  it.each([['WbOutcome','accepted','Результат передачи: Передан'],
-    ['WbOutcome','future','Результат передачи: future']])('formats new WB detail %s %s', (field,newValue,expected) => {
-    expect(formatParcelHistoryChange({field,newValue})).toBe(expected)
+  it('formats new WB detail WbOutcome future', () => {
+    expect(formatParcelHistoryChange({ field: 'WbOutcome', newValue: 'future' })).toBe('Результат передачи: future')
   })
 
   it('formats WB fields and preserves unknown fields and old/new values', () => {

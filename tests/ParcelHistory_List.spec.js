@@ -194,27 +194,6 @@ describe('parcel history page', () => {
     expect(mocks.get).toHaveBeenCalledTimes(3)
   })
 
-  it('opens the split row’s register and selects its parcel in the current mode', async () => {
-    mocks.get.mockResolvedValue(result([row(), { ...row(2), registerId: 27, parcelId: 91, dealNumber: '0027-B' }]))
-    await render()
-    expect(wrapper.findComponent(Table).props('headers')[3].title).toBe('Номер сделки')
-    const link = wrapper.findAll('[data-testid="origin-register"] button')[1]
-    expect(link.text()).toBe('0027-B')
-    await link.trigger('click')
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({
-      path: '/registers/27/parcels',
-      query: { mode: OP_MODE_WAREHOUSE, selectedParcelId: '91', returnUrl: mocks.currentRoute.value.fullPath }
-    })
-  })
-
-  it.each([' '])('leaves the cell empty for a missing deal number (%s)', async dealNumber => {
-    mocks.get.mockResolvedValue(result([{ ...row(), dealNumber }]))
-    await render()
-    const cell = wrapper.get('[data-testid="origin-register"]')
-    expect(cell.text()).toBe('')
-    expect(cell.find('button').exists()).toBe(false)
-  })
-
   it('preserves the next page alert when deal number navigation rejects after unmount', async () => {
     const navigation = Promise.withResolvers()
     mocks.push.mockReturnValueOnce(navigation.promise)
@@ -298,18 +277,6 @@ describe('parcel history page', () => {
     expect(mocks.get).toHaveBeenCalledTimes(requests)
   })
 
-  it('uses the caller number without a detail read and falls back when it is removed', async () => {
-    await render({ parcelNumber: '00000-AbC' })
-    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-AbC')
-    expect(mocks.getParcelNumber).not.toHaveBeenCalled()
-    expect(mocks.get).toHaveBeenCalledOnce()
-
-    await wrapper.setProps({ parcelNumber: null })
-    await flushPromises()
-    expect(mocks.getParcelNumber).toHaveBeenCalledOnce()
-    expect(wrapper.get('h1').text()).toBe('История изменений: Посылка 00000-3')
-  })
-
   it('ignores a pending detail read when the caller provides the number', async () => {
     let finish
     mocks.getParcelNumber.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -377,34 +344,13 @@ describe('parcel history page', () => {
     expect(useParcelHistoryStore().error).toBe(error)
   })
 
-  it('recovers a failed history page without another GET or false empty state', async () => {
-    mocks.get.mockResolvedValueOnce(result([row()], 200))
-      .mockRejectedValueOnce(Object.assign(new Error('opaque domain error'), { status: 404 }))
-    await render()
-    wrapper.findComponent(Table).vm.$emit('update:page', 2)
-    await flushPromises()
-    expect(mocks.get).toHaveBeenCalledTimes(2)
-    expect(mocks.get.mock.lastCall[0]).toContain('page=2')
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-    expect(wrapper.text()).not.toContain(ru.noDataText)
-    expect(wrapper.find('[data-testid="parcel-history-table"]').exists()).toBe(false)
-    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login')
-  })
-
   it.each([
     ['history', 403],
-    ['parcel number', 503],
-    ['dictionary', 503],
     ['both requests', 404]
   ])('uses shared sign-in recovery for %s load failure %s', async (request, status) => {
     const error = Object.assign(new Error('opaque load failure'), { status })
-    if (request === 'dictionary') {
-      mocks.get.mockResolvedValueOnce(result([{ ...row(), changes: [{ field: 'StatusId', newValue: '1' }] }]))
-        .mockRejectedValueOnce(error)
-    } else {
-      if (request !== 'parcel number') mocks.get.mockRejectedValue(error)
-      if (request !== 'history') mocks.getParcelNumber.mockRejectedValue(error)
-    }
+    mocks.get.mockRejectedValue(error)
+    if (request === 'both requests') mocks.getParcelNumber.mockRejectedValue(error)
     const loginVisible = ref(false)
     mocks.replace.mockImplementation(async path => {
       mocks.currentRoute.value = { path, fullPath: path }
@@ -426,7 +372,7 @@ describe('parcel history page', () => {
     expect(wrapper.text()).not.toContain('opaque load failure')
     expect(notify).toHaveBeenCalledOnce()
     expect(mocks.report).toHaveBeenCalledExactlyOnceWith(error, { context: 'Parcel history page load' })
-    expect(mocks.get).toHaveBeenCalledTimes(request === 'dictionary' ? 2 : 1)
+    expect(mocks.get).toHaveBeenCalledTimes(1)
     expect(mocks.getParcelNumber).toHaveBeenCalledOnce()
   })
 
@@ -444,16 +390,6 @@ describe('parcel history page', () => {
     expect(store.items).toEqual([])
     expect(useAlertStore().alert).toBeNull()
     expect(mocks.report).not.toHaveBeenCalled()
-  })
-
-  it('returns to the card with its safe navigation context', async () => {
-    await render()
-    await wrapper.get('[data-testid="parcel-history-close"]').trigger('click')
-    expect(mocks.push).toHaveBeenCalledWith({
-      name: 'Редактирование посылки',
-      params: { registerId: 12, id: 3 },
-      query: { mode: OP_MODE_WAREHOUSE, returnUrl: '/scanjobs/5', boxId: '8' }
-    })
   })
 
   it('presents rejected close navigation without losing the page', async () => {

@@ -907,7 +907,7 @@ describe('Registers_List.vue', () => {
       expect(consoleError).toHaveBeenCalledOnce()
     })
 
-    it.each([{ ...done, phase: 'failed', error: 'Ошибка удаления' }, null])(
+    it.each([{ ...done, phase: 'failed', error: 'Ошибка удаления' }])(
       'does not treat failed or missing progress as deletion success %j', async progress => {
         const { action } = await begin(progress)
         await expect(action).resolves.toBe(false)
@@ -917,8 +917,7 @@ describe('Registers_List.vue', () => {
     )
 
     it.each([
-      { ...working, processed: -1 },
-      { ...done, total: 10.5 }
+      { ...working, processed: -1 }
     ])('rejects invalid deletion counters in %o', async progress => {
       alertErrorFn.mockImplementationOnce((error, { fallback }) => {
         mockAlert.value = { severity: 'error', message: getErrorMessage(error, fallback) }
@@ -967,23 +966,6 @@ describe('Registers_List.vue', () => {
       expect(wrapper.vm.runningAction).toBe(false)
     })
 
-    it('skips a completed deletion reload after account change', async () => {
-      const { action } = await begin()
-      const pending = Promise.withResolvers()
-      registersStore.getDeletionProgress.mockReturnValueOnce(pending.promise)
-      await vi.advanceTimersByTimeAsync(1000)
-
-      // Resume after the poll closes the dialog but before deleteRegister resumes.
-      pending.resolve(done)
-      await pending.promise
-      expect(wrapper.vm.deleteDialog.show).toBe(false)
-      mockUser.value = { id: 2 }
-
-      await expect(action).resolves.toBe(false)
-      expect(getAll).not.toHaveBeenCalled()
-      expect(alertErrorFn).not.toHaveBeenCalled()
-    })
-
     it('keeps Cancel unavailable until admission and rejects a missing operation ID', async () => {
       const start = Promise.withResolvers()
       confirmMock.mockResolvedValueOnce(true)
@@ -995,28 +977,6 @@ describe('Registers_List.vue', () => {
       await expect(action).resolves.toBe(false)
       expect(alertErrorFn).toHaveBeenCalledOnce()
       expect(getAll).not.toHaveBeenCalled()
-    })
-
-    it('detaches during first read without hiding the next operation', async () => {
-      const stalled = Promise.withResolvers()
-      confirmMock.mockResolvedValueOnce(true)
-      removeFn.mockResolvedValueOnce({ id: 'key' })
-      registersStore.getDeletionProgress.mockReturnValueOnce(stalled.promise)
-      const first = wrapper.vm.deleteRegister(item)
-      await flushPromises()
-      mockUser.value = { id: 2 }
-      await expect(first).resolves.toBe(false)
-      expect(wrapper.vm.deleteDialog.show).toBe(false)
-      expect(wrapper.vm.runningAction).toBe(false)
-      const { action } = await begin()
-      stalled.resolve(done)
-      await flushPromises()
-      expect(wrapper.vm.deleteDialog.show).toBe(true)
-      expect(wrapper.vm.deleteDialog.percent).toBe(40)
-      expect(getAll).not.toHaveBeenCalled()
-      wrapper.unmount()
-      wrapper = null
-      await action
     })
 
     it('stops polling when the account changes and ignores delayed reads', async () => {

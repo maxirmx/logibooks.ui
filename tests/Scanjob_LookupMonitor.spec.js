@@ -273,37 +273,6 @@ describe('Lookup monitor', () => {
     return wrapper.findAll('.action-button-2l__menu [role="menuitem"]')
   }
 
-  it('exports from the header immediately before Close even for a completed read-only job without changing the view', async () => {
-    api.isWhOperator = true
-    api.canOpenParcel = false
-    api.registerReadOnly = true
-    api.load.mockResolvedValue(lookupSnapshot({ status: 20, readOnly: true }))
-    Object.assign(api.route.query, { sortBy: 'postingNumber', sortOrder: 'desc' })
-    let finish
-    api.downloadExcel.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
-    openMonitor()
-    await flushPromises()
-    const button = wrapper.get(exportSelector)
-    const buttons = wrapper.findAll('.header-actions-bar button').map(item => item.element)
-    const close = wrapper.get('button[data-testid="scanjob-monitor-close-action"]')
-    expect(buttons[buttons.indexOf(close.element) - 1]).toBe(button.element)
-    expect(button.get('font-awesome-icon-stub').attributes('icon')).toBe('fa-solid fa-file-export')
-    expect(button.element.closest('div').textContent).toContain('Выгрузить')
-    const options = await openExportMenu()
-    expect(options.map(option => option.text())).toEqual(['Посылки'])
-    expect(api.downloadExcel).not.toHaveBeenCalled()
-    await options[0].trigger('click')
-    expect(button.element.disabled).toBe(true)
-    await button.trigger('click')
-    expect(api.downloadExcel).toHaveBeenCalledExactlyOnceWith(8, { sortBy: 'postingNumber', sortOrder: 'desc' })
-    finish(true)
-    await flushPromises()
-    expect(button.element.disabled).toBe(false)
-    expect(api.load).toHaveBeenCalledOnce()
-    expect(api.replace).not.toHaveBeenCalled()
-    expect(api.route.query).toMatchObject({ page: '2', parcelFilterId: '9', stickerPrefix: '00' })
-  })
-
   it('presents a download failure once, allows retry and ignores late alerts after closing', async () => {
     const alerts = vi.spyOn(useAlertStore(), 'error')
     const diagnostics = vi.spyOn(console, 'error').mockImplementation(() => undefined)

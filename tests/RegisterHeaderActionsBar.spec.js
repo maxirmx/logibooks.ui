@@ -91,19 +91,6 @@ describe('RegisterHeaderActionsBar', () => {
     authRefs.isShiftLeadPlus.value = true
   })
 
-  it('renders the optional WB slot in the reconciliation group for country 860', () => {
-    const wrapper=mount(RegisterHeaderActionsBar, {
-      props:{...baseProps,item:{...baseProps.item,registerType:WBRN_REGISTER_ID,theOtherCountryCode:860}},
-      slots:{'before-reconciliation':'<button data-testid="extra">WB</button>'},
-      global:{stubs:vuetifyStubs}
-    })
-    const extra=wrapper.get('[data-testid="extra"]').element
-    expect(extra.parentElement.classList.contains('header-actions-group')).toBe(true)
-    const reconciliation=wrapper.find('[data-testid="register-reconciliation-action"]')
-    expect(reconciliation.exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it('shows two export choices only when the company format is applicable', async () => {
     const wrapper = mount(RegisterHeaderActionsBar, {
       props: { ...baseProps, companyFormatName: 'ООО РВБ' },

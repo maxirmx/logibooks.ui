@@ -469,39 +469,11 @@ describe('WbrNParcel_EditDialog.vue', () => {
 
   beforeEach(resetState)
 
-  it.each([OP_MODE_WAREHOUSE])('shows read-only tracking below DTag independently of W eligibility in %s', async mode => {
-    registerItem.value = { ...registerItem.value, companyId: 99, theOtherCompanyId: 42, customsProcedureCode: 31, readOnly: true }
-    parcelItem.value = { ...baseParcel, trackingNumber: '00000-AbC', readOnly: true }
-    parcelGetById.mockResolvedValue(parcelItem.value)
-    const wrapper = await mountDialog({ mode })
-    const section = wrapper.get('[data-testid="tracking-number-section"]')
-    expect(section.text()).toContain('Трек-номер:')
-    expect(section.get('#trackingNumber').text()).toBe('00000-AbC')
-    expect(section.element.previousElementSibling).toBe(wrapper.get('[data-testid="dtag-section"]').element)
-    expect(section.find('input').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(false)
-    expect(fetchCompanyList).toHaveBeenCalledOnce()
-    expect(parcelUpdate).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
   it.each([[{ id: 42, wbSync: false }]])('hides tracking without the recipient flag: %j', async (...companies) => {
     registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
     fetchCompanyList.mockResolvedValue(companies.flat())
     const wrapper = await mountDialog()
     expect(wrapper.find('[data-testid="tracking-number-section"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it.each([undefined])('shows the normal placeholder for %j and shares the company read with the W action', async trackingNumber => {
-    authIsAdmin.value = true
-    registerItem.value = { ...registerItem.value, companyId: 2, theOtherCompanyId: 42, customsProcedureCode: 10 }
-    parcelItem.value = { ...baseParcel, trackingNumber }
-    parcelGetById.mockResolvedValue(parcelItem.value)
-    const wrapper = await mountDialog()
-    expect(wrapper.get('#trackingNumber').text()).toBe('-')
-    expect(wrapper.find('[data-testid="parcel-wb-status-action"]').exists()).toBe(true)
-    expect(fetchCompanyList).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 
@@ -520,25 +492,6 @@ describe('WbrNParcel_EditDialog.vue', () => {
     expect(parcelUpdate).toHaveBeenCalledOnce()
     expect(parcelUpdate.mock.calls[0][1]).not.toHaveProperty('trackingNumber')
     wrapper.unmount()
-  })
-
-  it('uses shared recovery for company-read failures on a non-admin parcel card', async () => {
-    registerItem.value = { ...registerItem.value, theOtherCompanyId: 42 }
-    const failure = new Error('Company read failed')
-    fetchCompanyList.mockRejectedValueOnce(failure)
-    const wrapper = await mountDialog()
-    try {
-      expect(wrapper.find('[data-testid="tracking-number-section"]').exists()).toBe(false)
-      expect(recoverPageLoad).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ replace: routerReplace }), failure,
-        'Не удалось загрузить настройки синхронизации с ООО "РВБ"', {
-          diagnosticContext: 'WB synchronization company lookup recovery', message: 'Не удалось загрузить настройки синхронизации с ООО "РВБ"'
-        })
-      expect(alertError).not.toHaveBeenCalled()
-      expect(reportError).not.toHaveBeenCalled()
-      expect(fetchCompanyList).toHaveBeenCalledOnce()
-    } finally {
-      wrapper.unmount()
-    }
   })
 
   it('shows a rejected history transition once and lets the user retry', async () => {

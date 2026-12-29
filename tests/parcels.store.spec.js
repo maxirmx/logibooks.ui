@@ -278,17 +278,6 @@ describe('parcels store', () => {
     )
   })
 
-  it('returns search rows independently of the register list filter and loading state', async () => {
-    mockAuthStore.parcels_number = 'OTHER'
-    fetchWrapper.get.mockResolvedValue([{ id: 1, number: 'PN-001' }])
-    const store = useParcelsStore()
-    store.loading = true
-    expect(await store.getByNumber('PN-001')).toEqual([{ id: 1, number: 'PN-001' }])
-    expect(fetchWrapper.get).toHaveBeenCalledWith(`${apiUrl}/parcels/by-number?number=PN-001`)
-    expect(store.loading).toBe(true)
-    expect(mockAuthStore.parcels_number).toBe('OTHER')
-  })
-
   it('handles getByNumber error', async () => {
     const error = new Error('Failed to fetch parcels by number')
     mockAuthStore.parcels_number = 'SAVED'

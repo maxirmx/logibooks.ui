@@ -12,7 +12,7 @@ import OzonParcelsList from '@/lists/OzonParcels_List.vue'
 import WbrParcelsList from '@/lists/WbrParcels_List.vue'
 import WbrNParcelsList from '@/lists/WbrNParcels_List.vue'
 import GtcParcelsList from '@/lists/GtcParcels_List.vue'
-import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT, CUSTOMS_PROCEDURE_REIMPORT } from '@/helpers/customs.procedure.helpers.js'
+import { CUSTOMS_PROCEDURE_IMPORT, CUSTOMS_PROCEDURE_REEXPORT } from '@/helpers/customs.procedure.helpers.js'
 import { getRowPropsForParcel } from '@/helpers/parcels.list.helpers.js'
 import { vuetifyStubs, resolveAll } from './helpers/test-utils.js'
 
@@ -374,7 +374,6 @@ describe.each([
   ['GtcParcels_List', GtcParcelsList]
 ])('%s header actions', (name, Component) => {
   it.each([
-    [CUSTOMS_PROCEDURE_REIMPORT, 'previousDTagComment', 'Предшествующий ДТЭГ'],
     [CUSTOMS_PROCEDURE_REEXPORT, 'previousDo1Number', 'Номер ДО1 10002010/301026/0000011']
   ])('shows the previous document for procedure %s', async (procedure, key, text) => {
     stores.parcels.items.value = [

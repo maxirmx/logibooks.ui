@@ -11,7 +11,10 @@ import router from '@/router'
 import { Form } from 'vee-validate'
 import * as Yup from 'yup'
 import { storeToRefs } from 'pinia'
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onScopeDispose } from 'vue'
+import { useAppConfirm } from '@/composables/useAppConfirm.js'
+import { runWithConfirmation } from '@/helpers/confirmation.helpers.js'
+import { getErrorMessage } from '@/helpers/error.helpers.js'
 import ActionButton from '@/components/ActionButton.vue'
 import ActionDialog from '@/l2/ActionDialog.vue'
 import { useRegistersStore } from '@/stores/registers.store.js'
@@ -47,6 +50,9 @@ const optionalColumns = ref(InvoiceOptionalColumns.None)
 const isSubmitting = ref(false)
 
 const alertStore = useAlertStore()
+const confirm = useAppConfirm()
+let active = true
+onScopeDispose(() => { active = false })
 const { actionDialogState, showActionDialog, hideActionDialog } = useActionDialog()
 
 const allOptionalColumnOptions = [
@@ -92,13 +98,6 @@ const isFormDisabled = computed(() => isSubmitting.value || loading.value || !cu
   currentRegister.value.derivedTotalsPending === true ||
   (isDo1.value && !isImportCustomsProcedure(currentRegister.value.customsProcedureCode)))
 
-function normalizeError(e) {
-  if (!e) return ''
-  if (typeof e === 'string') return e
-  if (e?.message) return e.message
-  return String(e)
-}
-
 function isColumnSelected(column) {
   return (optionalColumns.value & column) === column
 }
@@ -122,15 +121,27 @@ async function onSubmit() {
   if (isFormDisabled.value) return
   isSubmitting.value = true
   try {
-    const operation = isDo1.value ? 'download-do1' : 'download-invoice'
-    showActionDialog(operation)
     if (isDo1.value) {
-      await registersStore.downloadDo1File(
-        currentRegister.value.id,
-        currentRegister.value.invoiceNumber,
-        sanitizedOptionalColumns.value
-      )
+      const { id, invoiceNumber } = currentRegister.value
+      const columns = sanitizedOptionalColumns.value
+      const completed = await runWithConfirmation({
+        code: 'Do1ReplacementConfirmationRequired',
+        confirmationText: 'Продолжить',
+        cancellationText: 'Отменить',
+        isActive: () => active && isDo1.value && currentRegister.value?.id === id,
+        confirm,
+        submit: async token => {
+          showActionDialog('download-do1')
+          try {
+            await registersStore.downloadDo1File(id, invoiceNumber, columns, token)
+          } finally {
+            hideActionDialog()
+          }
+        }
+      })
+      if (!completed) return
     } else {
+      showActionDialog('download-invoice')
       await registersStore.downloadInvoiceFile(
         currentRegister.value.id,
         currentRegister.value.invoiceNumber,
@@ -140,12 +151,9 @@ async function onSubmit() {
     }
     router.go(-1)
   } catch (err) {
-    const msg =
-      normalizeError(err) ||
-      (isDo1.value
-        ? 'Не удалось сформировать форму ДО1'
-        : 'Не удалось сформировать инвойс')
-    alertStore.error(msg)
+    alertStore.error(getErrorMessage(err, isDo1.value
+      ? 'Не удалось сформировать форму ДО1'
+      : 'Не удалось сформировать инвойс'))
   } finally {
     hideActionDialog()
     isSubmitting.value = false

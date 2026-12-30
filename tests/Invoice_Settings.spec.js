@@ -26,6 +26,8 @@ const getByIdMock = vi.fn(() => Promise.resolve())
 const downloadInvoiceFileMock = vi.fn(() => Promise.resolve())
 const downloadDo1FileMock = vi.fn(() => Promise.resolve())
 
+vi.mock('@/composables/useAppConfirm.js', () => ({ useAppConfirm: () => vi.fn() }))
+
 vi.mock('pinia', async () => {
   const actual = await vi.importActual('pinia')
   return {

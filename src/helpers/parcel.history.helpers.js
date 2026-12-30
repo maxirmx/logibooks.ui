@@ -9,6 +9,7 @@ import { CheckStatusCode } from './check.status.code.js'
 
 const fieldLabels = {
   StatusId: 'Статус посылки',
+  Zone: 'Зона хранения',
   CheckStatus: 'Статус проверки',
   StopWordIds: 'Стоп-слова и фразы',
   FeacnPrefixIds: 'Запреты по ТН ВЭД',
@@ -44,6 +45,7 @@ function formatAssociations(value, names) {
 
 function formatValue(field, value, lookups) {
   if (value === null || value === undefined || value === '') return 'не указано'
+  if (field === 'Zone') return lookups?.Zone?.get(Number(value)) ?? value
   if (field === 'StatusId') return lookups?.StatusId?.get(Number(value)) || 'Статус №' + value
   if (field === 'CheckStatus' && /^-?\d+$/.test(value)) {
     const code = Number(value)

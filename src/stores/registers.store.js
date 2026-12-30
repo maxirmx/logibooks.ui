@@ -943,13 +943,14 @@ export const useRegistersStore = defineStore('registers', () => {
    * @param {number} optionalColumns
    * @returns {string}
    */
-  function buildInvoiceRequestUrl(id, endpoint, optionalColumns) {
+  function buildInvoiceRequestUrl(id, endpoint, optionalColumns, confirmationToken) {
     const params = new URLSearchParams()
 
     if (optionalColumns !== InvoiceOptionalColumns.None) {
       params.set('optionalColumns', optionalColumns.toString())
     }
 
+    if (confirmationToken) params.set('confirmationToken', confirmationToken)
     const query = params.toString()
     return query ? `${baseUrl}/${id}/${endpoint}?${query}` : `${baseUrl}/${id}/${endpoint}`
   }
@@ -1034,7 +1035,8 @@ export const useRegistersStore = defineStore('registers', () => {
   async function downloadDo1File(
     id,
     invoiceNumber,
-    optionalColumns = InvoiceOptionalColumns.None
+    optionalColumns = InvoiceOptionalColumns.None,
+    confirmationToken
   ) {
     const allowedOptionalColumns =
       InvoiceOptionalColumns.BagNumber | InvoiceOptionalColumns.Uin | InvoiceOptionalColumns.Url
@@ -1051,7 +1053,7 @@ export const useRegistersStore = defineStore('registers', () => {
         String(trimmedInvoiceNumber).length > 0
       const filename = `ДО1_${hasInvoiceNumber ? trimmedInvoiceNumber : id}.xlsx`
       return await fetchWrapper.downloadFile(
-        buildInvoiceRequestUrl(id, 'download-do1', sanitizedOptionalColumns),
+        buildInvoiceRequestUrl(id, 'download-do1', sanitizedOptionalColumns, confirmationToken),
         filename
       )
     } catch (err) {

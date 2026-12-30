@@ -74,7 +74,7 @@ const { data, loading, page, pageSize, footer, refresh } = useInventoryPage('', 
 const warehouses = ref([])
 const openIds = computed(() => new Set(expanded.value))
 const expandedIds = computed(() => data.value?.items
-  .filter(batch => batch.summary && openIds.value.has(batch.id))
+  .filter(batch => openIds.value.has(batch.id))
   .map(batch => batch.id) ?? [])
 function batchRowProps({ item }) {
   if (!auth.hasLogistRole || loading.value) return {}
@@ -101,7 +101,7 @@ function toggle(id) {
     : [...openIds.value, id]
 }
 function toggleLabel(batch) {
-  const action = !batch.summary ? 'Данные ДО1 недоступны' : openIds.value.has(batch.id) ? 'Свернуть' : 'Развернуть'
+  const action = openIds.value.has(batch.id) ? 'Свернуть' : 'Развернуть'
   return `${action} — партия № ${batch.id}, ${batch.warehouse}`
 }
 function invalidate(batch) {
@@ -112,7 +112,7 @@ watch(data, result => {
   warehouses.value = result?.warehouses ?? []
   // Only a new session has no selection. An empty array means all batches were closed.
   if (!result || expanded.value !== null) return
-  const first = result.items.find(batch => batch.summary)
+  const first = result.items[0]
   if (first) expanded.value = [first.id]
 })
 </script>
@@ -135,7 +135,7 @@ watch(data, result => {
         class="responsive-filter-bar__item--regular responsive-filter-bar__item--grow" />
       <v-select v-model="category" label="Посылки" variant="solo" hide-details :items="categories" />
     </ResponsiveFilterBar>
-    <p v-if="!loading && data?.incomplete" role="status">Результаты неполные. Для части партий нет данных ДО1 или не удалось определить зону посылок.</p>
+    <p v-if="!loading && data?.incomplete" role="status">Результаты неполные. Не удалось определить зону части посылок.</p>
     <div v-if="data" class="table-card">
       <v-data-table-server
         v-model:page="page"
@@ -162,10 +162,10 @@ watch(data, result => {
         </template>
         <template #[`item.actions`]="{ item }">
           <div class="app-table-actions">
-            <ActionButton :item="item" class="batch-toggle" variant="blue" :disabled="!item.summary"
-              :icon="item.summary && openIds.has(item.id) ? 'fa-solid fa-caret-down' : 'fa-solid fa-caret-right'"
+            <ActionButton :item="item" class="batch-toggle" variant="blue"
+              :icon="openIds.has(item.id) ? 'fa-solid fa-caret-down' : 'fa-solid fa-caret-right'"
               :tooltip-text="toggleLabel(item)" :aria-label="toggleLabel(item)"
-              :aria-expanded="!!item.summary && openIds.has(item.id)"
+              :aria-expanded="openIds.has(item.id)"
               @click="toggle(item.id)" />
           </div>
         </template>
@@ -176,16 +176,14 @@ watch(data, result => {
           <SenderRecipientCell :item="item" :sender="item.sender" :recipient="item.recipient" />
         </template>
         <template v-for="{ key } in amounts" :key="key" #[`item.${key}`]="{ item }">
-          <div v-if="item.summary?.[key]" class="text-no-wrap">
+          <div class="text-no-wrap">
             <div>{{ weight(item.summary[key].weight) }}</div>
             <div>{{ counts.format(item.summary[key].count) }}<template
               v-if="item.summary[key].goodsCount > item.summary[key].count"> ({{ counts.format(item.summary[key].goodsCount) }})</template></div>
           </div>
-          <template v-else>—</template>
         </template>
         <template #[`item.do1ReportNumber`]="{ item }">
-          <span class="text-no-wrap">{{ item.do1ReportNumber }}</span>
-          <div v-if="!item.summary" class="text-caption text-no-wrap">Данные ДО1 недоступны</div>
+          <span class="text-no-wrap">{{ item.do1ReportNumber || 'Не указан' }}</span>
         </template>
         <template #expanded-row="{ item, columns }">
           <tr>

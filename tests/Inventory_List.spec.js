@@ -31,8 +31,8 @@ const batch = {
     ready: { count: 2, goodsCount: 2, weight: 4.5 }, stored: { count: 60, goodsCount: 63, weight: 67.5 } }
 }
 const list = {
-  items: [batch, { ...batch, id: 6 },
-    { ...batch, id: 1, sender: '', recipient: '', summary: null, documentId: null }],
+  items: [batch, { ...batch, id: 6, do1ReportNumber: '' },
+    { ...batch, id: 1, sender: '', recipient: '' }],
   pagination, warehouses: [{ id: 1, name: 'Север' }]
 }
 const parcel = { number: '0001', recipient: 'Получатель', weight: 1.5, released: true,
@@ -110,6 +110,7 @@ describe('Inventory', () => {
     expect(cells[7].text()).not.toContain('(0)')
     expect(cells[8].text()).toContain('60 (63)')
     expect(cells[9].get('span.text-no-wrap').text()).toBe('ДО1-8')
+    expect(table.findAll('tbody tr').filter(row => row.find('.batch-toggle').exists())[1].findAll('td')[9].text()).toBe('Не указан')
     await wrapper.get('[aria-label="Посылки партии № 8"] td button').trigger('click')
     for (const [i, key] of [[1, 'id'], [2, 'dealNumber'], [3, 'invoice'], [4, 'senderRecipient'], [9, 'do1ReportNumber']]) {
       await headers[i].trigger('click')
@@ -124,18 +125,17 @@ describe('Inventory', () => {
     auth.hasLogistRole = true
     router.currentRoute.value.fullPath = '/inventory?view=all#batch'
     await open()
-    const [first, second, unavailable] = wrapper.findAll('tr.edit-register-link')
+    const [first, second, third] = wrapper.findAll('tr.edit-register-link')
     expect(first.attributes('tabindex')).toBe('0')
     await first.get('.batch-toggle').trigger('keydown', { key: 'Enter' })
     await first.get('.batch-toggle').trigger('click')
     expect(first.get('.batch-toggle').attributes('aria-expanded')).toBe('false')
     await first.get('.batch-actions').trigger('click')
-    await unavailable.get('[aria-disabled="true"]').trigger('click')
     await first.get('.invoice-number').trigger('click', { ctrlKey: true })
     expect(router.push).not.toHaveBeenCalled()
     await first.get('.invoice-number').trigger('click')
     await second.trigger('keydown', { key: 'Enter' })
-    await unavailable.get('td:last-child').trigger('click')
+    await third.get('td:last-child').trigger('click')
     const location = id => ({
       name: 'Редактирование реестра', params: { id },
       query: { mode: 'modeWarehouse', returnUrl: '/inventory?view=all#batch' }
@@ -170,7 +170,7 @@ describe('Inventory', () => {
     await open()
     expect(get).toHaveBeenCalledTimes(2)
     expect(wrapper.findAllComponents(PageAlertRegion)).toHaveLength(1)
-    expect(wrapper.text()).toContain('Данные ДО1 недоступны')
+    expect(wrapper.text()).not.toContain('Данные ДО1 недоступны')
     expect(wrapper.text()).toContain('67,500')
     expect(wrapper.text()).toContain('0,000')
     const parcels = wrapper.get('[aria-label="Посылки партии № 8"]')
@@ -185,11 +185,8 @@ describe('Inventory', () => {
     expect(wrapper.text()).toContain('Выдано')
     expect(wrapper.text()).toContain('Нет')
     const buttons = wrapper.findAll('.batch-toggle')
-    expect(buttons[2].attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[aria-disabled="true"][tabindex="0"]').attributes('aria-label')).toContain('Север')
+    expect(buttons[2].attributes('disabled')).toBeUndefined()
     expect(buttons[2].attributes('aria-label')).toContain('Север')
-    await buttons[2].trigger('click')
-    expect(get).toHaveBeenCalledTimes(2)
     const goods = wrapper.get('[aria-label="Посылки партии № 8"] td button')
     await goods.trigger('click')
     expect(wrapper.get('[aria-label="Товары посылки 0001"]').text()).toContain('0,300')

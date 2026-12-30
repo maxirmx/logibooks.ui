@@ -16,6 +16,7 @@ import { useBoxesStore } from '@/stores/boxes.store.js'
 import { useParcelsStore } from '@/stores/parcels.store.js'
 import { useRegistersStore } from '@/stores/registers.store.js'
 
+vi.mock('@/composables/useAppConfirm.js', () => ({ useAppConfirm: () => vi.fn() }))
 vi.mock('@/helpers/config.js', () => ({ apiUrl: '/api' }))
 vi.mock('@/router', () => ({ default: { go: vi.fn() } }))
 vi.mock('@/helpers/fetch.wrapper.js', () => ({ fetchWrapper: { postFile: vi.fn(), get: vi.fn() } }))

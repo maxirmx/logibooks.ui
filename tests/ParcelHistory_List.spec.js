@@ -10,6 +10,7 @@ import { ru } from 'vuetify/locale'
 import { flushPromises, mount } from '@vue/test-utils'
 import ParcelHistoryView from '@/views/ParcelHistory_View.vue'
 import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
+import { useWarehousesStore } from '@/stores/warehouses.store.js'
 import { useKeyWordsStore } from '@/stores/key.words.store.js'
 import { useAlertStore } from '@/stores/alert.store.js'
 import { OP_MODE_WAREHOUSE } from '@/helpers/op.mode.js'
@@ -138,6 +139,40 @@ describe('parcel history page', () => {
   })
 
   afterEach(() => wrapper?.unmount())
+
+  it.each(['', 'Вне склада'])('uses warehouse ops verbatim for a cleared zone (%s)', async (none) => {
+    mocks.get.mockResolvedValueOnce(result([
+      { ...row(), changes: [{ field: 'Zone', oldValue: '20', newValue: '1' }] },
+      { ...row(2, 'Исключена при разделении'), changes: [] },
+      { ...row(3), changes: [
+        { field: 'StatusId', oldValue: '2', newValue: '3' },
+        { field: 'Zone', oldValue: '1', newValue: '99' }
+      ] }
+    ])).mockResolvedValueOnce([]).mockResolvedValueOnce({
+      zones: [{ value: 20, name: 'Зона А' }, { value: 1, name: none }]
+    })
+    await render()
+    expect(mocks.get.mock.calls.filter(([url]) => url.endsWith('/warehouses/ops'))).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="parcel-history-changes"] li').map(item => item.element.textContent))
+      .toEqual(['Зона хранения: Зона А → ' + none, 'Статус посылки: Статус №2 → Статус №3',
+        'Зона хранения: ' + none + ' → 99'])
+    expect(wrapper.text()).toContain('Исключена при разделении')
+  })
+
+  it('shares the pending warehouse ops request and reports a failure once', async () => {
+    const pending = Promise.withResolvers()
+    mocks.get.mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(result([{ ...row(), changes: [{ field: 'Zone', newValue: '10' }] }]))
+    const error = new Error('zone lookup failed')
+    const request = expect(useWarehousesStore().ensureOpsLoaded()).rejects.toBe(error)
+    await render()
+    expect(mocks.get).toHaveBeenCalledTimes(2)
+    pending.reject(error)
+    await request
+    await flushPromises()
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+  })
 
   it('prioritizes an expired session even if another dictionary fails first', async () => {
     const changes = [{ field: 'StatusId', newValue: '1' }, { field: 'StopWordIds', newValue: '[2]' }]

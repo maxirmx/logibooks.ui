@@ -11,6 +11,7 @@ import { useAlertStore } from '@/stores/alert.store.js'
 import { useParcelHistoryStore } from '@/stores/parcel.history.store.js'
 import { useParcelStatusesStore } from '@/stores/parcel.statuses.store.js'
 import { useStopWordsStore } from '@/stores/stop.words.store.js'
+import { useWarehousesStore } from '@/stores/warehouses.store.js'
 import { useKeyWordsStore } from '@/stores/key.words.store.js'
 import { useListState } from '@/composables/useListState.js'
 import { useListPageBounds } from '@/composables/useListPageBounds.js'
@@ -42,6 +43,7 @@ const authStore = useAuthStore()
 const alertStore = useAlertStore()
 const historyStore = useParcelHistoryStore()
 const { items, totalCount, userOptions, reasonOptions, loading } = storeToRefs(historyStore)
+const warehouses = useWarehousesStore()
 const dictionaries = {
   StatusId: [useParcelStatusesStore(), 'parcelStatuses', 'title'],
   StopWordIds: [useStopWordsStore(), 'stopWords', 'word'],
@@ -55,6 +57,7 @@ const neededDictionaries = computed(() => Object.entries(dictionaries)
 const prefixCodes = ref(new Map())
 const lookups = computed(() => ({
   FeacnPrefixIds: prefixCodes.value,
+  Zone: new Map(warehouses.ops.zones.map(zone => [Number(zone.value), zone.name])),
   ...Object.fromEntries(neededDictionaries.value.map(
     ([field, [store, collection, label]]) => [field, new Map(store[collection].map(row => [row.id, row[label]]))]
   ))
@@ -154,7 +157,9 @@ async function loadHistory() {
     if (!active || request !== latestLoadRequestId) return
     prefixCodes.value = new Map(Object.entries(history.feacnPrefixCodes ?? {}).map(([id, code]) => [Number(id), code]))
     historyDataLoaded.value = true
-    const results = await Promise.allSettled(neededDictionaries.value.map(([, [store]]) => store.ensureLoaded()))
+    const requests = neededDictionaries.value.map(([, [store]]) => store.ensureLoaded())
+    if (pageFields.value.has('Zone')) requests.push(warehouses.ensureOpsLoaded())
+    const results = await Promise.allSettled(requests)
     if (currentController.signal.aborted || !active || request !== latestLoadRequestId) return
     const failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
     if (failures.length) {

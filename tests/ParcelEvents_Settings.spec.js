@@ -311,6 +311,18 @@ describe('ParcelEvents_Settings.vue', () => {
     expect(wrapper.find('[data-testid="parcel-event-row-1001"]').exists()).toBe(false)
   })
 
+  it.each(['', 'Вне склада'])('keeps the ops name %s and saves explicit clearing as 1', async (name) => {
+    mockOps.value.zones[0].name = name
+    const wrapper = mountComponent()
+    await resolveAll()
+    const select = wrapper.get('#zone-select-1001')
+    expect(select.get('option[value="1"]').text()).toBe(name)
+    await select.setValue('1')
+    await wrapper.get('[data-testid="save-button"]').trigger('click')
+    await resolveAll()
+    expect(updateMany.mock.calls[0][0][0].zone).toBe(1)
+  })
+
   it('handles empty ("Не менять") status selection as 0', async () => {
     const wrapper = mountComponent()
     await resolveAll()

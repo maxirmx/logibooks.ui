@@ -23,7 +23,7 @@ vi.mock('@/router', () => ({ default: { go: vi.fn() } }))
 vi.mock('@/helpers/fetch.wrapper.js', () => ({ fetchWrapper: { postFile: vi.fn(), get: vi.fn() } }))
 vi.mock('@/stores/auth.store.js', () => ({ useAuthStore: () => auth }))
 
-let auth, registers, parcels, boxes, wrapper, diagnostic, route, pinia
+let auth, registers, parcels, boxes, wrapper, diagnostic, route, pinia, pageAlerts
 
 async function startUpload() {
   const upload = Promise.withResolvers()
@@ -53,6 +53,8 @@ describe('register weight upload ownership', () => {
     registers.items = [{ id: 7 }, { id: 8 }]
     parcels.items = [7, 8].map(registerId => ({ registerId, adjustedWeightKg: 3 }))
     boxes.boxes = [7, 8].map(registerId => ({ registerId, weightKg: 3 }))
+    // Mount the alert host first so the retry button uses the upload wrapper's stubs.
+    pageAlerts = mount(PageAlertRegion, { global: { plugins: [pinia] } })
     wrapper = mount(RegisterWeightUpdate, {
       props: { registerId: 7 },
       global: { plugins: [pinia], provide: { [routeLocationKey]: route }, stubs: {
@@ -70,6 +72,7 @@ describe('register weight upload ownership', () => {
 
   afterEach(() => {
     if (wrapper.exists()) wrapper.unmount()
+    pageAlerts.unmount()
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
@@ -120,7 +123,6 @@ describe('register weight upload ownership', () => {
   })
 
   it('keeps the operation locked and retries only the failed progress read', async () => {
-    const pageAlerts = mount(PageAlertRegion, { global: { plugins: [pinia] } })
     registers.getWeightUpdateProgress.mockRejectedValueOnce(new Error('offline'))
     fetchWrapper.get.mockResolvedValueOnce({ id: 7 })
     const upload = await startUpload()
@@ -138,7 +140,6 @@ describe('register weight upload ownership', () => {
     expect(wrapper.emitted('running')).toEqual([[true], [false]])
     expect(pageAlerts.find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="weight-retry-status"]').exists()).toBe(false)
-    pageAlerts.unmount()
   })
 
   it('releases a pending status retry when the register changes', async () => {

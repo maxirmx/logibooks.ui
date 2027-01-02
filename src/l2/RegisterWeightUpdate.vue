@@ -75,33 +75,38 @@ async function cancelUpload() {
 
 async function waitForUpdate(run) {
   if (!run.handle) throw new Error(unknownOutcome)
+  let retryDelay = 1000
   // Continue tracking a replacement view for this account, without touching its dialog.
   while (run.accountId === auth.user?.id) {
     let progress
     const cancelling = run.cancelRequested
     try {
       progress = await registers.getWeightUpdateProgress(run.id, run.handle)
+      retryDelay = 1000
     } catch (error) {
       if (!cancelling && run.cancelRequested) {
         reportError(error, { context: 'Superseded weight update status before cancellation' })
         continue
       }
-      if (current !== run) {
-        reportError(error, { context: 'Weight update status after navigation' })
-        return false
-      }
       if ([400, 401, 403, 404].includes(error?.status)) {
         throw new Error(unknownOutcome, { cause: error })
       }
-      // Keep the action lock and the original handle. Retry only the status read.
-      reportError(error, { context: 'Register weight update progress' })
-      hideActionDialog()
-      run.alertId = alerts.error('Не удалось получить состояние обновления веса. Проверьте результат операции.')
-      await new Promise(resolve => { retryStatus.value = resolve })
-      if (current !== run) return false
-      retryStatus.value = null
-      alerts.dismiss(run.alertId)
-      showActionDialog('update-register-weights')
+      if (retryDelay === 1000) reportError(error, { context: 'Register weight update progress' })
+      if (current === run) {
+        hideActionDialog()
+        run.alertId = alerts.error('Не удалось получить состояние обновления веса. Проверьте результат операции.')
+        await new Promise(resolve => { retryStatus.value = resolve })
+      }
+      if (current === run) {
+        retryStatus.value = null
+        alerts.dismiss(run.alertId)
+        showActionDialog('update-register-weights')
+      } else {
+        // Navigation can release a pending retry or precede the failure. Only the dialog
+        // has gone away, so keep polling the admitted handle with backoff.
+        await new Promise(resolve => setTimeout(resolve, retryDelay))
+        retryDelay = Math.min(retryDelay * 2, 30000)
+      }
       continue
     }
     if (run.accountId !== auth.user?.id) return false

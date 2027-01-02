@@ -65,7 +65,8 @@ describe('register weight upload ownership', () => {
           template: '<div v-if="actionDialog.show">{{ actionDialog.title }} {{ actionDialog.percent }}<button v-if="cancellable" :disabled="cancelling" @click="$emit(\'cancel\')">Отменить</button><span>{{ alert?.message }}</span></div>',
           computed: { alert: () => useAlertStore().alert }
         },
-        ErrorDialog: { props: ['message'], template: '<p role="alert">{{ message }}</p>' }
+        'v-dialog': { template: '<div role="alert"><slot /></div>' },
+        AppDialogFrame: { template: '<div><slot /><slot name="actions" /></div>' }
       } }
     })
   })
@@ -142,7 +143,83 @@ describe('register weight upload ownership', () => {
     expect(wrapper.find('[data-testid="weight-retry-status"]').exists()).toBe(false)
   })
 
-  it('releases a pending status retry when the register changes', async () => {
+  it.each(['before', 'after'])('tracks a status failure %s navigation until the replacement boxes page is current', async timing => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const pending = Promise.withResolvers()
+    const error = new Error('offline')
+    registers.getWeightUpdateProgress
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'cleaning', finished: false })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    if (timing === 'before') {
+      pending.reject(error)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="weight-retry-status"]').exists()).toBe(true)
+    }
+
+    wrapper.unmount()
+    Object.assign(route, { name: 'Коробки', params: { registerId: '7' } })
+    fetchWrapper.get.mockResolvedValueOnce([{ registerId: 7, weightKg: 3 }])
+    await boxes.getAll(7)
+    fetchWrapper.get.mockClear()
+    if (timing === 'after') pending.reject(error)
+    await flushPromises()
+    expect(diagnostic).toHaveBeenCalledOnce()
+    expect(pageAlerts.find('[role="alert"]').exists()).toBe(false)
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(fetchWrapper.get).not.toHaveBeenCalled()
+    expect(boxes.boxes[0].weightKg).toBe(3)
+
+    fetchWrapper.get.mockResolvedValueOnce({ id: 7, totalWeightKg: 5 })
+      .mockResolvedValueOnce([{ registerId: 7, weightKg: 5 }])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(registers.getWeightUpdateProgress.mock.calls).toEqual([[7, 'op'], [7, 'op'], [7, 'op']])
+    expect(fetchWrapper.postFile).toHaveBeenCalledOnce()
+    expect(fetchWrapper.get).toHaveBeenCalledTimes(2)
+    expect(registers.item.totalWeightKg).toBe(5)
+    expect(boxes.boxes[0].weightKg).toBe(5)
+    expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('backs off after navigation and stops retries when the account changes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    registers.getWeightUpdateProgress.mockRejectedValue(new Error('offline'))
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    wrapper.unmount()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledTimes(3)
+    auth.user = { id: 2 }
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledTimes(3)
+    expect(diagnostic).toHaveBeenCalledOnce()
+    expect(fetchWrapper.get).not.toHaveBeenCalled()
+    expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('stops tracking an expired handle after navigation without publishing to the new page', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const upload = await startUpload()
+    wrapper.unmount()
+    registers.getWeightUpdateProgress.mockRejectedValueOnce(Object.assign(new Error('expired'), { status: 404 }))
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledOnce()
+    expect(diagnostic).toHaveBeenCalledOnce()
+    expect(fetchWrapper.get).not.toHaveBeenCalled()
+    expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('releases the retry control and invalidates the original register when it finishes off screen', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
     registers.getWeightUpdateProgress.mockRejectedValueOnce(new Error('offline'))
     const upload = await startUpload()
     upload.resolve({ id: 'op' })
@@ -153,6 +230,9 @@ describe('register weight upload ownership', () => {
     expect(useAlertStore().alert).toBeNull()
     expect(registers.getWeightUpdateProgress).toHaveBeenCalledOnce()
     expect(wrapper.emitted('running')).toEqual([[true], [false]])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(registers.items[0].derivedTotalsPending).toBe(true)
+    expect(fetchWrapper.get).not.toHaveBeenCalled()
   })
 
   it.each(['expired', 'wrong handle', 'invalid phase', 'invalid result', 'missing handle'])('fails closed on %s without reporting success', async cause => {
@@ -204,6 +284,27 @@ describe('register weight upload ownership', () => {
     expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
     expect(wrapper.vm.progressVisible).toBe(false)
     expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('shows the worker validation message and workbook columns once after admission', async () => {
+    const message = 'Файл не соответствует формату реестра.'
+    registers.getWeightUpdateProgress.mockResolvedValueOnce({
+      handleId: 'op', phase: 'failed', finished: true, error: message,
+      result: { success: false, errMsg: message, missingHeaders: ['OldWeight'], missingColumns: ['Вес брутто'] }
+    })
+    fetchWrapper.get.mockResolvedValueOnce({ id: 7 })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledExactlyOnceWith(7, 'op')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(message)
+    expect(wrapper.get('[data-testid="error-dialog-missing-headers"] li').text()).toBe('OldWeight')
+    expect(wrapper.get('[data-testid="error-dialog-missing-columns"] li').text()).toBe('Вес брутто')
+    expect(useAlertStore().alert).toBeNull()
+    await wrapper.get('[data-testid="error-dialog-close"]').trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(fetchWrapper.postFile).toHaveBeenCalledOnce()
   })
 
   it('shows a worker error without workbook details in the dialog once', async () => {

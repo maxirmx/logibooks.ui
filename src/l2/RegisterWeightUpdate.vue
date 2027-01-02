@@ -160,10 +160,11 @@ function open() {
   if (allowed()) openExcelFilePicker(input.value)
 }
 
-function showError(error) {
+function showError(error, warning) {
   const payload = error?.data?.details ?? error?.data ?? error
+  const message = getErrorMessage(payload?.errMsg || error, 'Не удалось обновить вес посылок из файла реестра')
   failure.value = {
-    message: payload?.errMsg || getErrorMessage(error, 'Не удалось обновить вес посылок из файла реестра'),
+    message: warning ? `${message} ${warning}` : message,
     missingHeaders: payload?.missingHeaders || [],
     missingColumns: payload?.missingColumns || []
   }
@@ -181,6 +182,7 @@ async function selectFile(event) {
   emit('running', true)
   showActionDialog('update-register-weights')
   let terminal
+  let refreshWarning
   try {
     const admission = await registers.updateWeightsFromFile(id, file)
     const run = { id, accountId, handle: admission?.id, cancelRequested: false }
@@ -209,7 +211,10 @@ async function selectFile(event) {
       const fallback = terminal.phase === 'completed'
         ? 'Веса обновлены, но не удалось обновить данные реестра'
         : 'Не удалось обновить данные реестра. Обновите страницу и проверьте вес посылок.'
-      alerts.error(error, { fallback })
+      if (terminal.error) reportError(error, { context: 'Register weight update refresh' })
+      // Only the original upload dialog can present both failures together.
+      if (terminal.error && uploadScope === scope) refreshWarning = fallback
+      else alerts.error(error, { fallback })
     } else if (uploadScope === scope) {
       if (current) reportError(error, { context: 'Register weight update progress' })
       showError(error)
@@ -219,7 +224,7 @@ async function selectFile(event) {
   } finally {
     if (uploadScope === scope) {
       finishUpload()
-      if (terminal?.error) showError(terminal.result ?? { errMsg: terminal.error })
+      if (terminal?.error) showError(terminal.result ?? { errMsg: terminal.error }, refreshWarning)
     }
   }
 }

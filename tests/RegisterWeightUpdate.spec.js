@@ -307,6 +307,58 @@ describe('register weight upload ownership', () => {
     expect(fetchWrapper.postFile).toHaveBeenCalledOnce()
   })
 
+  it.each(['failed', 'unknown'])('combines worker outcome "%s" and a refresh failure in one dialog', async phase => {
+    const message = phase === 'failed' ? 'Неизвестный столбец в файле ABC.xlsx.' : 'Результат обновления веса неизвестен.'
+    const result = phase === 'failed'
+      ? { success: false, errMsg: message, missingHeaders: ['OldWeight'], missingColumns: ['Вес брутто'] }
+      : null
+    registers.getWeightUpdateProgress.mockResolvedValueOnce({ handleId: 'op', phase, finished: true, error: message, result })
+    const error = new Error('internal refresh exception')
+    fetchWrapper.get.mockRejectedValueOnce(error)
+    const publish = vi.spyOn(useAlertStore(), 'error')
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="error-dialog-message"]').text()).toBe(
+      message + ' Не удалось обновить данные реестра. Обновите страницу и проверьте вес посылок.'
+    )
+    if (result) {
+      expect(wrapper.get('[data-testid="error-dialog-missing-headers"] li').text()).toBe('OldWeight')
+      expect(wrapper.get('[data-testid="error-dialog-missing-columns"] li').text()).toBe('Вес брутто')
+    }
+    expect(publish).not.toHaveBeenCalled()
+    expect(pageAlerts.find('[role="alert"]').exists()).toBe(false)
+    expect(diagnostic).toHaveBeenCalledExactlyOnceWith(error, { context: 'Register weight update refresh' })
+    await wrapper.get('[data-testid="error-dialog-close"]').trigger('click')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(useAlertStore().alert).toBeNull()
+    expect(fetchWrapper.postFile).toHaveBeenCalledOnce()
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+  })
+
+  it('keeps the refresh alert on a replacement page after the worker failed', async () => {
+    registers.getWeightUpdateProgress.mockResolvedValueOnce({
+      handleId: 'op', phase: 'failed', finished: true, error: 'Ошибка обработки файла.'
+    })
+    const refresh = Promise.withResolvers()
+    fetchWrapper.get.mockReturnValueOnce(refresh.promise)
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+    wrapper.unmount()
+    Object.assign(route, { name: 'Коробки', params: { registerId: '7' } })
+    const error = new Error('offline')
+    refresh.reject(error)
+    await flushPromises()
+
+    expect(pageAlerts.findAll('[role="alert"]')).toHaveLength(1)
+    expect(pageAlerts.get('[role="alert"]').text()).toContain('Не удалось обновить данные реестра.')
+    expect(diagnostic).toHaveBeenCalledExactlyOnceWith(error, { context: 'Register weight update refresh' })
+  })
+
   it('shows a worker error without workbook details in the dialog once', async () => {
     registers.getWeightUpdateProgress.mockResolvedValueOnce({
       handleId: 'op', phase: 'failed', finished: true, error: 'Изменения запрещены для реестра [id=7]'

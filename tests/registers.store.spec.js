@@ -297,6 +297,19 @@ describe('registers store', () => {
   })
 
   describe('updateWeightsFromFile method', () => {
+    it('uses the background operation URLs and propagates progress and cancellation failures', async () => {
+      const store = useRegistersStore()
+      const url = apiUrl + '/registers/42/weights/updates'
+      fetchWrapper.postFile.mockResolvedValueOnce({ id: 'op' })
+      expect(await store.updateWeightsFromFile(42, new File(['data'], 'ozon.xlsx'))).toEqual({ id: 'op' })
+      expect(fetchWrapper.postFile).toHaveBeenCalledWith(url, expect.any(FormData))
+      fetchWrapper.get.mockRejectedValueOnce(new Error('offline'))
+      await expect(store.getWeightUpdateProgress(42, 'a/b')).rejects.toThrow('offline')
+      expect(fetchWrapper.get).toHaveBeenCalledWith(url + '/a%2Fb')
+      fetchWrapper.post.mockRejectedValueOnce(new Error('offline'))
+      await expect(store.cancelWeightUpdate(42, 'a/b')).rejects.toThrow('offline')
+      expect(fetchWrapper.post).toHaveBeenCalledWith(url + '/a%2Fb/cancel', {})
+    })
     it('propagates weight upload errors without changing the register list state', async () => {
       const error = new Error('weight upload failed')
       fetchWrapper.postFile.mockRejectedValue(error)

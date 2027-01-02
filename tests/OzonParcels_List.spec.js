@@ -28,6 +28,7 @@ const mockTotalCount = ref(5)
 const selectedParcelId = ref(null)
 const mockBulkAssignTnved = vi.fn().mockResolvedValue(true)
 const mockUpdateWeightsFromFile = vi.fn()
+const weightProgress = vi.fn()
 const mockGetRegister = vi.fn().mockResolvedValue()
 const mockRefreshCachedDetail = vi.fn().mockResolvedValue(undefined)
 const alertSuccess = vi.fn()
@@ -172,6 +173,7 @@ vi.mock('@/stores/registers.store.js', () => ({
     getById: mockGetRegister,
     refreshDerived: vi.fn().mockResolvedValue(),
     updateWeightsFromFile: mockUpdateWeightsFromFile,
+    getWeightUpdateProgress: weightProgress,
     ensureOpsLoaded: vi.fn().mockResolvedValue(),
     getTransportationDocument: vi.fn(() => 'Документ')
   })
@@ -284,16 +286,8 @@ describe('OzonParcels_List.vue – multi-select', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     mockBulkAssignTnved.mockResolvedValue(true)
-    mockUpdateWeightsFromFile.mockResolvedValue({
-      processedRows: 4,
-      skippedRows: 0,
-      unmatchedRows: 1,
-      supersededRows: 0,
-      updatedParcels: 2,
-      unchangedParcels: 1,
-      totalWeightKgBefore: 3,
-      totalWeightKgAfter: 4
-    })
+    mockUpdateWeightsFromFile.mockResolvedValue({ id: 'op' })
+    weightProgress.mockResolvedValue({ handleId: 'op', finished: true, phase: 'completed', result: { success: true } })
     mockGetRegister.mockResolvedValue()
     selectedParcelId.value = null
     mockRegisterItem.value = { dealNumber: 'D-1' }
@@ -375,7 +369,7 @@ describe('OzonParcels_List.vue – multi-select', () => {
 
   it.each([
     'Дублирующийся заголовок столбца: Вес'
-  ])('renders the resolved 422 error once and allows retry: %s', async (message) => {
+  ])('renders the terminal workbook error once and allows retry: %s', async (message) => {
     wrapper.unmount()
     wrapper = mount(OzonParcels_List, {
       props: { registerId: 1 },
@@ -386,7 +380,8 @@ describe('OzonParcels_List.vue – multi-select', () => {
     onTestFinished(() => wrapper.unmount())
     await resolveAll()
     vi.clearAllMocks()
-    mockUpdateWeightsFromFile.mockResolvedValue({ success: false, errMsg: message, missingHeaders: [], missingColumns: [] })
+    weightProgress.mockResolvedValue({ handleId: 'op', finished: true, phase: 'failed', error: message,
+      result: { success: false, errMsg: message, missingHeaders: [], missingColumns: [] } })
     const file = new File(['data'], 'duplicate-weights.xlsx')
     const input = { files: [file], value: file.name }
 

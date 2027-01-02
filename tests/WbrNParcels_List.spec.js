@@ -260,6 +260,7 @@ vi.mock('@/stores/registers.store.js', () => ({
     getById: getRegisterById,
     refreshDerived,
     updateWeightsFromFile,
+    getWeightUpdateProgress: async () => ({ handleId: 'op', finished: true, phase: 'completed', result: { success: true } }),
     startReconciliation,
     startWbSync,
     getWbSync,
@@ -643,7 +644,7 @@ describe('WbrNParcels_List.vue', () => {
     await input.trigger('change')
     expect(updateWeightsFromFile).toHaveBeenCalledTimes(2)
     expect(updateWeightsFromFile).toHaveBeenLastCalledWith(7, file)
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await resolveAll()
     expect(wrapper.vm.runningAction).toBe(false)
     expect(refreshDerived).toHaveBeenCalledExactlyOnceWith(7, { afterMutation: true })
@@ -669,7 +670,7 @@ describe('WbrNParcels_List.vue', () => {
     await resolveAll()
     const input = wrapper.get('[data-testid="register-weight-update-file-input"]')
     Object.defineProperty(input.element, 'files', { value: [new File(['data'], 'wb.xlsx')] })
-    updateWeightsFromFile.mockResolvedValueOnce({ success: true })
+    updateWeightsFromFile.mockResolvedValueOnce({ id: 'op' })
     refreshDerived.mockRejectedValueOnce(new Error('offline'))
     alertError.mockImplementationOnce((error, { fallback }) => {
       mockAlert.value = { id: 1, severity: 'error', message: fallback }

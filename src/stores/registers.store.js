@@ -504,7 +504,15 @@ export const useRegistersStore = defineStore('registers', () => {
     // The upload dialog owns progress and errors. A later page may already be using the list state.
     const formData = new FormData()
     formData.append('file', file)
-    return fetchWrapper.postFile(`${baseUrl}/${registerId}/weights/upload`, formData)
+    return fetchWrapper.postFile(`${baseUrl}/${registerId}/weights/updates`, formData)
+  }
+
+  function getWeightUpdateProgress(id, handle) {
+    return fetchWrapper.get(`${baseUrl}/${id}/weights/updates/${encodeURIComponent(handle)}`)
+  }
+
+  function cancelWeightUpdate(id, handle) {
+    return fetchWrapper.post(`${baseUrl}/${id}/weights/updates/${encodeURIComponent(handle)}/cancel`, {})
   }
 
   function invalidateDerived(id) {
@@ -1374,6 +1382,8 @@ export const useRegistersStore = defineStore('registers', () => {
     startReconciliation,
     getReconciliation,
     updateWeightsFromFile,
+    getWeightUpdateProgress,
+    cancelWeightUpdate,
     getById,
     refreshReadOnlyRegister,
     markRegisterReadOnly,

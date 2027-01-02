@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { flushPromises, mount } from '@vue/test-utils'
+import PageAlertRegion from '@/components/PageAlertRegion.vue'
 import RegisterWeightUpdate from '@/l2/RegisterWeightUpdate.vue'
 import InvoiceSettings from '@/dialogs/Invoice_Settings.vue'
 import * as errors from '@/helpers/error.helpers.js'
@@ -43,6 +44,9 @@ describe('register weight upload ownership', () => {
     pinia = createPinia()
     setActivePinia(pinia)
     registers = useRegistersStore()
+    vi.spyOn(registers, 'getWeightUpdateProgress').mockResolvedValue({
+      handleId: 'op', phase: 'completed', finished: true, result: { success: true }
+    })
     parcels = useParcelsStore()
     boxes = useBoxesStore()
     registers.item = { id: 7 }
@@ -51,13 +55,178 @@ describe('register weight upload ownership', () => {
     boxes.boxes = [7, 8].map(registerId => ({ registerId, weightKg: 3 }))
     wrapper = mount(RegisterWeightUpdate, {
       props: { registerId: 7 },
-      global: { plugins: [pinia], provide: { [routeLocationKey]: route }, stubs: { ActionDialog: true, ErrorDialog: true } }
+      global: { plugins: [pinia], provide: { [routeLocationKey]: route }, stubs: {
+        'v-btn': { template: '<button type="button"><slot /></button>' },
+        ActionDialog: {
+          props: ['actionDialog', 'cancellable', 'cancelling'],
+          emits: ['cancel'],
+          template: '<div v-if="actionDialog.show">{{ actionDialog.title }} {{ actionDialog.percent }}<button v-if="cancellable" :disabled="cancelling" @click="$emit(\'cancel\')">Отменить</button><span>{{ alert?.message }}</span></div>',
+          computed: { alert: () => useAlertStore().alert }
+        },
+        ErrorDialog: { props: ['message'], template: '<p role="alert">{{ message }}</p>' }
+      } }
     })
   })
 
   afterEach(() => {
     if (wrapper.exists()) wrapper.unmount()
+    vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  it('reloads the committed snapshot once after terminal cancellation cleanup', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    registers.getWeightUpdateProgress
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'saving', finished: false, total: 4, processed: 2 })
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'cancelling', finished: false })
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'cancelled', finished: true })
+    fetchWrapper.get.mockResolvedValueOnce({ id: 7, totalWeightKg: 3 })
+    const cancel = vi.spyOn(registers, 'cancelWeightUpdate').mockResolvedValue({ finished: false })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Обновление веса посылок 50')
+    await wrapper.get('button').trigger('click')
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(7, 'op')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.text()).toContain('Отмена обновления веса')
+    expect(wrapper.get('button').element.disabled).toBe(true)
+    expect(fetchWrapper.get).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.vm.progressVisible).toBe(false)
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+    expect(registers.item.totalWeightKg).toBe(3)
+    expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('shows cancellation failure once, keeps polling and reloads a committed update', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    registers.getWeightUpdateProgress
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'reading', finished: false })
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'committing', finished: false })
+    vi.spyOn(registers, 'cancelWeightUpdate').mockRejectedValue(new Error('offline'))
+    fetchWrapper.get.mockResolvedValueOnce({ id: 7 })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Не удалось отменить обновление веса')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.find('button').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+    expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('keeps the operation locked and retries only the failed progress read', async () => {
+    const pageAlerts = mount(PageAlertRegion, { global: { plugins: [pinia] } })
+    registers.getWeightUpdateProgress.mockRejectedValueOnce(new Error('offline'))
+    fetchWrapper.get.mockResolvedValueOnce({ id: 7 })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    expect(pageAlerts.get('[role="alert"]').text()).toContain('Не удалось получить состояние обновления веса')
+    expect(wrapper.vm.progressVisible).toBe(false)
+    expect(wrapper.emitted('running')).toEqual([[true]])
+    await wrapper.get('input').trigger('change')
+    await wrapper.get('[data-testid="weight-retry-status"]').trigger('click')
+    await flushPromises()
+    expect(registers.getWeightUpdateProgress.mock.calls).toEqual([[7, 'op'], [7, 'op']])
+    expect(fetchWrapper.postFile).toHaveBeenCalledOnce()
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+    expect(wrapper.emitted('running')).toEqual([[true], [false]])
+    expect(pageAlerts.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="weight-retry-status"]').exists()).toBe(false)
+    pageAlerts.unmount()
+  })
+
+  it('releases a pending status retry when the register changes', async () => {
+    registers.getWeightUpdateProgress.mockRejectedValueOnce(new Error('offline'))
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    await wrapper.setProps({ registerId: 8 })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="weight-retry-status"]').exists()).toBe(false)
+    expect(useAlertStore().alert).toBeNull()
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('running')).toEqual([[true], [false]])
+  })
+
+  it.each(['expired', 'wrong handle', 'invalid phase', 'invalid result', 'missing handle'])('fails closed on %s without reporting success', async cause => {
+    if (cause === 'expired') registers.getWeightUpdateProgress.mockRejectedValueOnce(Object.assign(new Error('expired'), { status: 404 }))
+    else if (cause !== 'missing handle') registers.getWeightUpdateProgress.mockResolvedValueOnce({
+      handleId: cause === 'wrong handle' ? 'other' : 'op', phase: 'invalid', finished: cause !== 'invalid phase'
+    })
+    const upload = await startUpload()
+    upload.resolve(cause === 'missing handle' ? {} : { id: 'op' })
+    await flushPromises()
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Обновите страницу и проверьте вес посылок')
+    expect(diagnostic).toHaveBeenCalledOnce()
+    expect(fetchWrapper.get).not.toHaveBeenCalled()
+    expect(wrapper.vm.progressVisible).toBe(false)
+  })
+
+  it('refreshes an uncertain commit without presenting it as successful', async () => {
+    registers.getWeightUpdateProgress.mockResolvedValueOnce({
+      handleId: 'op', phase: 'unknown', finished: true, error: 'Результат обновления веса неизвестен.'
+    })
+    fetchWrapper.get.mockResolvedValueOnce({ id: 7, totalWeightKg: 5 })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Результат обновления веса неизвестен')
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+    expect(registers.item.totalWeightKg).toBe(5)
+    expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('keeps waiting for cleanup when a pre-cancellation progress read fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const pending = Promise.withResolvers()
+    registers.getWeightUpdateProgress
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'reading', finished: false })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ handleId: 'op', phase: 'cancelled', finished: true })
+    vi.spyOn(registers, 'cancelWeightUpdate').mockResolvedValue({ finished: false })
+    fetchWrapper.get.mockResolvedValueOnce({ id: 7 })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+    await wrapper.get('button').trigger('click')
+    pending.reject(new Error('offline'))
+    await flushPromises()
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledTimes(3)
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+    expect(wrapper.vm.progressVisible).toBe(false)
+    expect(useAlertStore().alert).toBeNull()
+  })
+
+  it('shows a worker error without workbook details in the dialog once', async () => {
+    registers.getWeightUpdateProgress.mockResolvedValueOnce({
+      handleId: 'op', phase: 'failed', finished: true, error: 'Изменения запрещены для реестра [id=7]'
+    })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Изменения запрещены')
+    expect(useAlertStore().alert).toBeNull()
+    expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/7')
+  })
+
+  it('stops polling when the account changes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    registers.getWeightUpdateProgress.mockResolvedValueOnce({ handleId: 'op', phase: 'queued', finished: false })
+    const upload = await startUpload()
+    upload.resolve({ id: 'op' })
+    await flushPromises()
+    auth.user = null
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(registers.getWeightUpdateProgress).toHaveBeenCalledOnce()
+    expect(wrapper.vm.progressVisible).toBe(false)
   })
 
   it('invalidates only the original cached weights after unmount without starting a read', async () => {
@@ -65,7 +234,7 @@ describe('register weight upload ownership', () => {
     wrapper.unmount()
     route.params = { id: '8' }
     registers.item = { id: 8 }
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
 
     expect(fetchWrapper.get).not.toHaveBeenCalled()
@@ -98,7 +267,7 @@ describe('register weight upload ownership', () => {
     else await parcels.getAll(7)
     fetchWrapper.get.mockClear()
     fetchWrapper.get.mockResolvedValueOnce({ id: 7, totalWeightKg: 5 }).mockResolvedValueOnce(snapshot(5))
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
     expect(fetchWrapper.get).toHaveBeenCalledTimes(2)
     expect(registers.item).toMatchObject({ id: 7, totalWeightKg: 5 })
@@ -123,7 +292,7 @@ describe('register weight upload ownership', () => {
     await option.setValue(true)
     const refresh = Promise.withResolvers()
     fetchWrapper.get.mockReturnValueOnce(refresh.promise)
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
     expect(option.element.disabled).toBe(true)
     if (success) refresh.resolve({ ...register, totalWeightKg: 5 })
@@ -145,7 +314,7 @@ describe('register weight upload ownership', () => {
     registers.item = { id: 7, transportationTypeCode: 2, totalWeightKg: 3, totalWeightKgToRelease: 2 }
     const saved = { id: 7, transportationTypeCode: 1, totalWeightKg: 5, totalWeightKgToRelease: 4, derivedTotalsPending: false }
     fetchWrapper.get.mockResolvedValueOnce({ ...saved })
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
     expect(registers.item).toEqual({ ...saved, transportationTypeCode: 2 })
     expect(registers.items[0]).toMatchObject(saved)
@@ -158,7 +327,7 @@ describe('register weight upload ownership', () => {
     const upload = await startUpload()
     const register = Promise.withResolvers()
     fetchWrapper.get.mockReturnValueOnce(register.promise)
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
     boxes.clearVisibleList(7)
     register.resolve({ id: 7 })
@@ -174,7 +343,7 @@ describe('register weight upload ownership', () => {
     const old = Promise.withResolvers()
     const current = Promise.withResolvers()
     fetchWrapper.get.mockResolvedValueOnce({ id: 7 }).mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
     auth.user = { id: 2 }
     const load = boxes.getById(42)
@@ -195,7 +364,7 @@ describe('register weight upload ownership', () => {
     await wrapper.setProps({ registerId: 8 })
     expect(wrapper.vm.progressVisible).toBe(false)
     const second = await startUpload()
-    first.resolve({ success: true })
+    first.resolve({ id: 'op' })
     await flushPromises()
     expect(fetchWrapper.get).not.toHaveBeenCalled()
     expect(registers.items[0].derivedTotalsPending).toBe(true)
@@ -203,7 +372,7 @@ describe('register weight upload ownership', () => {
     expect(wrapper.emitted('running')).toEqual([[true], [false], [true]])
 
     fetchWrapper.get.mockResolvedValueOnce({ id: 8, totalWeightKg: 5 })
-    second.resolve({ success: true })
+    second.resolve({ id: 'op' })
     await flushPromises()
     expect(fetchWrapper.get).toHaveBeenCalledExactlyOnceWith('/api/registers/8')
     expect(registers.item.totalWeightKg).toBe(5)
@@ -228,7 +397,7 @@ describe('register weight upload ownership', () => {
     const old = Promise.withResolvers()
     const current = Promise.withResolvers()
     fetchWrapper.get.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
     expect(fetchWrapper.get).toHaveBeenCalledOnce()
 
@@ -259,7 +428,7 @@ describe('register weight upload ownership', () => {
     if (phase !== 'register') fetchWrapper.get.mockResolvedValueOnce({ id: 7 })
     if (phase === 'parcels') fetchWrapper.get.mockResolvedValueOnce([])
     fetchWrapper.get.mockReturnValueOnce(pending.promise)
-    upload.resolve({ success: true })
+    upload.resolve({ id: 'op' })
     await flushPromises()
     const calls = ['register', 'boxes', 'parcels'].indexOf(phase) + 1
     expect(fetchWrapper.get).toHaveBeenCalledTimes(calls)
@@ -282,7 +451,7 @@ describe('register weight upload ownership', () => {
     const pending = Promise.withResolvers()
     if (phase === 'refresh') {
       fetchWrapper.get.mockReturnValueOnce(pending.promise)
-      upload.resolve({ success: true })
+      upload.resolve({ id: 'op' })
       await flushPromises()
       expect(fetchWrapper.get).toHaveBeenCalledOnce()
     }

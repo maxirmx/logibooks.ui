@@ -1,6 +1,6 @@
 {
   "name": "logibooks-ui",
-  "version": "1.47.2",
+  "version": "1.47.3",
   "engines": {
     "npm": ">=11.19.1"
   },
@@ -36,7 +36,6 @@
     "yup": "^1.2.0"
   },
   "overrides": {
-    "glob": "^14.0.3",
     "minimatch": "^11.0.3",
     "js-beautify": "^2.0.3"
   },

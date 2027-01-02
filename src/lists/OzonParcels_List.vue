@@ -622,7 +622,7 @@ function getGenericTemplateHeaders() {
     <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />
 
-    <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable" />
+    <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable && !weightUpdate?.progressVisible" />
     <ParcelReadOnlyNotice v-if="registersStore.item?.readOnly" view="list" />
 
     <ParcelFilterSelectors

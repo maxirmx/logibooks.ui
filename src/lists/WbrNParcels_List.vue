@@ -664,7 +664,7 @@ function getGenericTemplateHeaders() {
     <RegisterCustomsSummary :register-id="props.registerId" :register="registersStore.item" />
     <hr class="hr" />
 
-    <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable" />
+    <PageAlertRegion v-if="!showAssignTnvedDialog && !showParcelStatusBulkDialog && !xmlDialog.cancellable && !weightUpdate?.progressVisible" />
     <WbSyncDialogs :state="wbSyncState" @cancel="wbSync.cancel" @retry="wbSync.retry" @acknowledge="wbSync.acknowledgeUnknown" @close="wbSyncState.detailsVisible = false" />
     <RegisterSplitDialogs :state="splitState" @cancel="split.cancel" @retry="split.retry" @acknowledge="split.acknowledgeUnknown" @close="splitState.summaryVisible = false" />
     <input ref="reconciliationFileInput" type="file" :accept="reconciliation.accept" multiple hidden data-testid="reconciliation-file-input" @change="reconciliation.selectFiles" />
